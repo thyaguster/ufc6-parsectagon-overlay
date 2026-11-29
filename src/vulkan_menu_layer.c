@@ -356,11 +356,15 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
     if(fx)fx=prepare_effects(d,s,f,&look,&effect_constants);
     if(fx&&s->fx_trace_stage==1){log_line("Photo GPU resources prepared.");s->fx_trace_stage=2;}
 
+    /* Include-overlay captures must read the final GPU result: the full-screen
+       scrim/grid is not part of the CPU menu raster. Keep a separate clean
+       buffer only when the startup recognizer also needs this frame. */
+    int capture_presented=capture&&include_overlay&&draw;
     Capture shot={0},raw_probe={0},tab_shot={0};
     if(readback&&(!s->capture_supported||!allocate_capture(d,s,&shot))){
         free_capture(d,&shot);free_capture(d,&raw_probe);if(capture&&screenshot_result)screenshot_result(FALSE);capture=probe=readback=0;
     }
-    if(probe&&fx&&!allocate_capture(d,s,&raw_probe)){free_capture(d,&raw_probe);probe=0;readback=capture;}
+    if(probe&&(fx||capture_presented)&&!allocate_capture(d,s,&raw_probe)){free_capture(d,&raw_probe);probe=0;readback=capture;}
     if(tab_probe&&!allocate_capture_bytes(d,28,&tab_shot)){free_capture(d,&tab_shot);tab_probe=0;}
     if(!draw&&!readback&&!fx&&!tab_probe){ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);}
     if(draw&&!blend&&(s->format==VK_FORMAT_R8G8B8A8_UNORM||s->format==VK_FORMAT_R8G8B8A8_SRGB)){
@@ -380,7 +384,7 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
     VkImageLayout current_layout=VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
     VkImageLayout overlay_layout=blend?VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     image_transition(d,s,f,index,current_layout,fx||readback||tab_probe?VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:overlay_layout);current_layout=fx||readback||tab_probe?VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:overlay_layout;
-    if(readback&&(!fx||probe))record_readback(d,s,f,index,fx?raw_probe.buffer:shot.buffer);
+    if(readback&&(!fx||probe))record_readback(d,s,f,index,raw_probe.buffer?raw_probe.buffer:shot.buffer);
     if(tab_probe){
         uint32_t y=(uint32_t)((uint64_t)s->extent.height*72/1440);
         for(uint32_t i=0;i<7;++i){
@@ -394,7 +398,7 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
         d->CmdPipelineBarrier(f->command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,0,NULL,1,&host,0,NULL);
     }
     if(fx){draw_effects(d,s,f,index,&effect_constants);current_layout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        if(capture){image_transition(d,s,f,index,current_layout,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);current_layout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;record_readback(d,s,f,index,shot.buffer);}}
+        if(capture&&!capture_presented){image_transition(d,s,f,index,current_layout,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);current_layout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;record_readback(d,s,f,index,shot.buffer);}}
     if(draw&&(fx||current_layout!=overlay_layout)){image_transition(d,s,f,index,current_layout,overlay_layout);current_layout=overlay_layout;}
     VkBufferImageCopy copy={.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},
         .imageOffset={(int32_t)overlay_x,(int32_t)overlay_y,0},
@@ -416,6 +420,11 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
         d->CmdPipelineBarrier(f->command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,0,NULL,1,&host_check,0,NULL);
     }
 #endif
+    if(capture_presented&&readback){
+        image_transition(d,s,f,index,current_layout,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        current_layout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        record_readback(d,s,f,index,shot.buffer);
+    }
     image_transition(d,s,f,index,current_layout,VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
     result=d->EndCommandBuffer(f->command);
     if(result!=VK_SUCCESS){s->failed=1;free_capture(d,&shot);free_capture(d,&raw_probe);free_capture(d,&tab_shot);if(capture&&screenshot_result)screenshot_result(FALSE);ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);}
@@ -472,7 +481,7 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
                 startup_probe_frame(raw_probe.mapped?raw_probe.mapped:shot.mapped,s->extent.width,s->extent.height);
             }
             if(capture){
-                int composed=!include_overlay||!draw||screenshot_overlay_compose(shot.mapped,s->extent.width,s->extent.height,f->pixels,menu_width,menu_height,overlay_x,overlay_y,blend,rgba,s->format==VK_FORMAT_R8G8B8A8_SRGB||s->format==VK_FORMAT_B8G8R8A8_SRGB);
+                int composed=capture_presented||!include_overlay||!draw||screenshot_overlay_compose(shot.mapped,s->extent.width,s->extent.height,f->pixels,menu_width,menu_height,overlay_x,overlay_y,blend,rgba,s->format==VK_FORMAT_R8G8B8A8_SRGB||s->format==VK_FORMAT_B8G8R8A8_SRGB);
 #ifdef PHOTO_BLEND_GPU_TEST
                 if(composed&&include_overlay&&draw&&blend&&have_alpha_sample){unsigned char *pixel=(unsigned char*)shot.mapped+((size_t)(overlay_y+menu_height/2)*s->extent.width+overlay_x+8)*4;for(int channel=0;channel<3;++channel)if(abs((int)pixel[channel]-(int)alpha_sample[channel])>2)blend_test_failed++;}
 #endif

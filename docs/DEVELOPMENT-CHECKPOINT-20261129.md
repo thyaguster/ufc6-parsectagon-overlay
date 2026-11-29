@@ -48,3 +48,9 @@ Next: complete actual FPV head-mesh hiding, review its restoration on camera/fig
 ## Gallery correction
 
 The initial gallery forced legacy Top Bar layout 1. It has been replaced with 26 captures from a freshly compiled test DLL; the main pages now use the actual installed Dynamic Octagon layout 11, preset 14, Parsectagon theme, rounded panels and 125% scale. Settings subpages follow the modern tab route rather than rendering obsolete standalone pages. See the [current gallery](SCREENSHOTS.md). Historical Top Bar clipping notes above refer to that legacy layout.
+
+## Screenshot backdrop capture follow-up
+
+The user confirmed the modern Dynamic Octagon interface with in-game screenshots, but the full-screen cage/grid backdrop was missing from the PNGs. The capture path read the frame before GPU overlay rendering and recomposed only the CPU menu raster. Overlay-inclusive screenshots now read the final GPU composition, including the scrim/grid, rather than rebuilding that composition on the CPU. Clean screenshots and startup-recognizer frames remain separate.
+
+`python tests/run_scrim_capture_gpu.py` passed on a real Vulkan device: the clean frame's unobstructed game pixels stayed uniform, both overlay-inclusive captures contained the identical GPU backdrop outside the menu, and concurrent startup probing remained supported. The fixture uses a distinct layer name and disables implicit layers to avoid accidentally testing the installed layer. Its PNG output stays inside the isolated workspace. The production layer also compiles with warnings treated as errors. This follow-up still needs an in-game screenshot check and is not included in the original v0.9.95 installer asset.
