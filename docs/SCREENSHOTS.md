@@ -1,129 +1,73 @@
-# Screenshot gallery — v0.9.36
+# Current overlay screenshots — v0.9.95 preview
 
-For the latest development UI, see the [2026-11-29 checkpoint gallery](DEVELOPMENT-CHECKPOINT-20261129.md#fresh-ui-previews). The older gallery below is retained as historical evidence.
+Regenerated on 2026-11-29 using a freshly compiled current UI test renderer and fixture data. Main pages use the installed Dynamic Octagon configuration (layout 11, preset 14, rounded panels, Parsectagon theme, 125% scale). These are UI previews, not new in-game captures. Historical images remain in the repository but are not used in this gallery.
 
-Appearance: **Amber**, **Rounded** boxes, **Xbox** icons, **18 px** font, **125%** UI scale and **Tall** window.
+[Back to README](../README.md) · [Known issues and checkpoint](DEVELOPMENT-CHECKPOINT-20261129.md)
 
-The page previews below are rendered by the current v0.9.36 overlay. Sample replay/career values are used for previews; confirmation actions are not executed. The retained full-game examples are identified separately. Windows tools retain their own styling.
+## Quick actions and favorites
 
-[Back to README](../README.md)
+![Quick actions and favorites](screenshots/checkpoint-20261129/actions.png)
 
-## New replay and game controls
+## Cheats
 
-![photo panel replay](screenshots/photo-panel-replay.png)
+![Cheats](screenshots/checkpoint-20261129/cheats.png)
 
-![decision replays](screenshots/decision-replays.png)
+## Photo
 
-![next hit ko](screenshots/next-hit-ko.png)
+![Photo](screenshots/checkpoint-20261129/photo.png)
 
-## Current overlay pages
+## FPV controls — head hiding remains unfinished
 
-<table>
-<tr>
-<td width="50%"><img src="screenshots/appearance.png" alt="appearance"><br>appearance</td>
-<td width="50%"><img src="screenshots/career-money-confirm.png" alt="career money confirm"><br>career money confirm</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/career-points-confirm.png" alt="career points confirm"><br>career points confirm</td>
-<td width="50%"><img src="screenshots/controls.png" alt="controls"><br>controls</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/files-support.png" alt="files support"><br>files support</td>
-<td width="50%"><img src="screenshots/fitness-confirm.png" alt="fitness confirm"><br>fitness confirm</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/game-button-icons.png" alt="game button icons"><br>game button icons</td>
-<td width="50%"><img src="screenshots/game-icons-confirm-playstation.png" alt="game icons confirm playstation"><br>game icons confirm playstation</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/game-icons-confirm-xbox.png" alt="game icons confirm xbox"><br>game icons confirm xbox</td>
-<td width="50%"><img src="screenshots/game-launcher.png" alt="game launcher"><br>game launcher</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/keybinds.png" alt="keybinds"><br>keybinds</td>
-<td width="50%"><img src="screenshots/live-cheats.png" alt="live cheats"><br>live cheats</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/main-menu.png" alt="main menu"><br>main menu</td>
-<td width="50%"><img src="screenshots/notification.png" alt="notification"><br>notification</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/performance-discard-confirm.png" alt="performance discard confirm"><br>performance discard confirm</td>
-<td width="50%"><img src="screenshots/performance-restart-confirm.png" alt="performance restart confirm"><br>performance restart confirm</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/performance.png" alt="performance"><br>performance</td>
-<td width="50%"><img src="screenshots/photo-controls.png" alt="photo controls"><br>photo controls</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/photo-effects.png" alt="photo effects"><br>photo effects</td>
-<td width="50%"><img src="screenshots/photo-mode-options.png" alt="photo mode options"><br>photo mode options</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/photo-panel-camera.png" alt="photo panel camera"><br>photo panel camera</td>
-<td width="50%"><img src="screenshots/photo-panel-effects.png" alt="photo panel effects"><br>photo panel effects</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/photo-panel-watermark.png" alt="photo panel watermark"><br>photo panel watermark</td>
-<td width="50%"><img src="screenshots/photo-watermark.png" alt="photo watermark"><br>photo watermark</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/quit-game-confirm.png" alt="quit game confirm"><br>quit game confirm</td>
-<td width="50%"><img src="screenshots/reset-confirmation.png" alt="reset confirmation"><br>reset confirmation</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/restart-game-confirm.png" alt="restart game confirm"><br>restart game confirm</td>
-<td width="50%"><img src="screenshots/restart-pc.png" alt="restart pc"><br>restart pc</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/savegame-backups.png" alt="savegame backups"><br>savegame backups</td>
-<td width="50%"><img src="screenshots/screenshot-saved.png" alt="screenshot saved"><br>screenshot saved</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/settings.png" alt="settings"><br>settings</td>
-<td width="50%"><img src="screenshots/shortcut-editor.png" alt="shortcut editor"><br>shortcut editor</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/shutdown-pc-confirm.png" alt="shutdown pc confirm"><br>shutdown pc confirm</td>
-<td width="50%"><img src="screenshots/sparring-grades-confirm.png" alt="sparring grades confirm"><br>sparring grades confirm</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/startup-bypass-confirm.png" alt="startup bypass confirm"><br>startup bypass confirm</td>
-<td width="50%"><img src="screenshots/startup-restore-confirm.png" alt="startup restore confirm"><br>startup restore confirm</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/startup-screens.png" alt="startup screens"><br>startup screens</td>
-<td width="50%"><img src="screenshots/theme.png" alt="theme"><br>theme</td>
-</tr>
-<tr>
-<td width="50%"><img src="screenshots/training-days-confirm.png" alt="training days confirm"><br>training days confirm</td>
-</tr>
-</table>
+![FPV controls — head hiding remains unfinished](screenshots/checkpoint-20261129/fpv-experimental.png)
 
-## Current full-game captures
+## Settings
 
-Actual 2560 × 1440 frames from v0.9.36, captured through the overlay with Include overlay in screenshots enabled.
+![Settings](screenshots/checkpoint-20261129/settings.png)
 
-![replay in game](screenshots/replay-in-game.png)
+## Appearance
 
-![photo controls in game](screenshots/photo-controls-in-game.png)
+![Appearance](screenshots/checkpoint-20261129/appearance.png)
 
-![cheats in game](screenshots/cheats-in-game.png)
+## Controls
 
-![game launcher in game](screenshots/game-launcher-in-game.png)
+![Controls](screenshots/checkpoint-20261129/controls.png)
 
-![overlay in game](screenshots/overlay-in-game.png)
+## Game and launcher
 
-![settings in game](screenshots/settings-in-game.png)
+![Game and launcher](screenshots/checkpoint-20261129/game-launcher.png)
 
-## Other full-game examples
+## Files and support
 
-These v0.9.26 captures illustrate unchanged features with the same appearance.
+![Files and support](screenshots/checkpoint-20261129/files-support.png)
 
-![photo effects in game](screenshots/photo-effects-in-game.png)
+## Performance — unavailable fixture values
 
-![photo watermark in game](screenshots/photo-watermark-in-game.png)
+![Performance — unavailable fixture values](screenshots/checkpoint-20261129/performance.png)
 
-![performance in game](screenshots/performance-in-game.png)
+## Career and fighter controls
 
-![startup in game](screenshots/startup-in-game.png)
+![Career and fighter controls](screenshots/checkpoint-20261129/career-stats.png)
+
+## Controller icons
+
+![Controller icons](screenshots/checkpoint-20261129/game-icons.png)
+
+## Themes
+
+![Themes](screenshots/checkpoint-20261129/theme.png)
+
+## Top Drop Ribbon
+
+![Top Drop Ribbon](screenshots/checkpoint-20261129/top-drop-ribbon.png)
+
+## Top Bar + Flyout
+
+![Top Bar + Flyout](screenshots/checkpoint-20261129/top-bar-flyout.png)
+
+## Top Bento Deck
+
+![Top Bento Deck](screenshots/checkpoint-20261129/top-bento.png)
+
+## Dynamic Octagon
+
+![Dynamic Octagon](screenshots/checkpoint-20261129/dynamic-octagon.png)

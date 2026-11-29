@@ -44,3 +44,7 @@ These images come from the current test DLL's real UI renderer with fixture data
 The local `ufc4_xbox_gnf.zip` and `ufc23_xbox_gnf.zip` packs contain game-format textures and are excluded from this public source checkpoint, along with generated per-game archives and binaries. Code can discover these optional local packs; standalone build scripts that explicitly bundle them require the developer to supply them locally. Bundled Kenney input prompt PNG packs use the existing CC0 prompt-art license; retain `src/assets/controller-prompts/License.txt` when redistributing that artwork.
 
 Next: complete actual FPV head-mesh hiding, review its restoration on camera/fighter changes, and validate the existing UI and navigation gates before a stable release.
+
+## Gallery correction
+
+The initial gallery forced legacy Top Bar layout 1. It has been replaced with 26 captures from a freshly compiled test DLL; the main pages now use the actual installed Dynamic Octagon layout 11, preset 14, Parsectagon theme, rounded panels and 125% scale. Settings subpages follow the modern tab route rather than rendering obsolete standalone pages. See the [current gallery](SCREENSHOTS.md). Historical Top Bar clipping notes above refer to that legacy layout.

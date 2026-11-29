@@ -33,25 +33,31 @@
 
 > **Upgrading from `ufc6-actions-overlay`:** `ufc6-parsectagon-overlay` is the direct successor to [ufc6-actions-overlay](https://github.com/thyaguster/ufc6-actions-overlay) and shares the same verified engine hooks, controller-icon patcher, Photo Mode, Replay controls, and Career/Live cheats. Keep `ufc6_pthread_original.dll` intact in `bin\`.
 
-![UFC 6 Parsectagon Overlay running in-game](docs/screenshots/ingame/ingame-topbar-apex.jpg)
+Current Dynamic Octagon UI at 125% scale (fixture data; not an in-game capture):
+
+![Current Dynamic Octagon layout](docs/screenshots/checkpoint-20261129/dynamic-octagon.png)
 
 ---
 
-## UI Types & Presets (In-Game)
+## UI Types & Presets
+
+All previews below were regenerated from the current UI renderer on 2026-11-29. The main tabs and settings use the installed Dynamic Octagon layout, Parsectagon theme, rounded panels and 125% scale. Values are fixture data; live game availability may differ. The layout comparison also includes legacy layouts.
 
 Switch layouts or 1-click presets live inside the overlay under **Settings → Master preset** or **Appearance & theme → Layout style** (no config editing required):
 
-| Layout / Preset | In-Game View |
+| Layout | Current renderer preview |
 | :--- | :--- |
-| **Parsectagon Apex** (Top Bar + Glass) | ![Top Bar Apex In-Game](docs/screenshots/ingame/ingame-topbar-apex.jpg) |
-| **Octagon Pill** (Floating Island + Pill) | ![Floating Island Pill In-Game](docs/screenshots/ingame/ingame-island-pill.jpg) |
-| **Side Blade** (Left-Docked Console Rail) | ![Side Blade In-Game](docs/screenshots/ingame/ingame-sideblade.jpg) |
-| **Bottom Command Dock** (Bottom-Centered Dock) | ![Bottom Dock In-Game](docs/screenshots/ingame/ingame-bottomdock.jpg) |
-| **Bento Split Deck** (2-Column Dashboard) | ![Bento Deck In-Game](docs/screenshots/ingame/ingame-bento.jpg) |
-| **Broadcast Lower-Third** (Corner PPV Card) | ![Broadcast Card In-Game](docs/screenshots/ingame/ingame-broadcast.jpg) |
-| **Octagon Split Hub** (Octagon Badge + Panel) | ![Octagon Hub In-Game](docs/screenshots/ingame/ingame-octagon.jpg) |
-| **Championship Solid** (Top Bar + Opaque) | ![Top Bar Solid](docs/screenshots/showcase/ui-topbar-solid.png) |
-| **Stealth Island** (Floating Island + Glass) | ![Floating Island Glass](docs/screenshots/showcase/ui-island-glass.png) |
+| **Parsectagon Apex** (Top Bar + Glass) | ![Top Bar Apex preview](docs/screenshots/checkpoint-20261129/topbar.png) |
+| **Octagon Pill** (Floating Island + Pill) | ![Floating Island Pill preview](docs/screenshots/checkpoint-20261129/island.png) |
+| **Side Blade** (Left-Docked Console Rail) | ![Side Blade preview](docs/screenshots/checkpoint-20261129/sideblade.png) |
+| **Bottom Command Dock** (Bottom-Centered Dock) | ![Bottom Dock preview](docs/screenshots/checkpoint-20261129/bottomdock.png) |
+| **Bento Split Deck** (2-Column Dashboard) | ![Bento Deck preview](docs/screenshots/checkpoint-20261129/bento.png) |
+| **Broadcast Lower-Third** (Corner PPV Card) | ![Broadcast Card preview](docs/screenshots/checkpoint-20261129/broadcast.png) |
+| **Octagon Split Hub** (Octagon Badge + Panel) | ![Octagon Hub preview](docs/screenshots/checkpoint-20261129/octagon.png) |
+| **Top Drop Ribbon** | ![Top Drop Ribbon](docs/screenshots/checkpoint-20261129/top-drop-ribbon.png) |
+| **Top Bar + Flyout** | ![Top Bar + Flyout](docs/screenshots/checkpoint-20261129/top-bar-flyout.png) |
+| **Top Bento Deck** | ![Top Bento Deck](docs/screenshots/checkpoint-20261129/top-bento.png) |
+| **Dynamic Octagon** | ![Dynamic Octagon](docs/screenshots/checkpoint-20261129/dynamic-octagon.png) |
 
 ---
 
@@ -60,22 +66,22 @@ Switch layouts or 1-click presets live inside the overlay under **Settings → M
 Use **LB / RB** (or **L1 / R1** on PlayStation) to switch tabs, **D-Pad / Left Stick** to navigate, **A / Cross** to confirm, and **B / Circle** to go back or close.
 
 ### Main Tabs
-| Actions | Live Cheats |
+| Quick actions & favorites | Live Cheats |
 | :---: | :---: |
-| ![Actions Tab](docs/screenshots/showcase/tab-actions.png) | ![Cheats Tab](docs/screenshots/showcase/tab-cheats.png) |
+| ![Actions Tab](docs/screenshots/checkpoint-20261129/actions.png) | ![Cheats Tab](docs/screenshots/checkpoint-20261129/cheats.png) |
 | **Photo Mode** | **Settings** |
-| ![Photo Tab](docs/screenshots/showcase/tab-photo.png) | ![Settings Tab](docs/screenshots/showcase/tab-settings.png) |
+| ![Photo Tab](docs/screenshots/checkpoint-20261129/photo.png) | ![Settings Tab](docs/screenshots/checkpoint-20261129/settings.png) |
 
 ### Settings & Tool Subpages
 | Appearance & Theme | Controls & Keybinds |
 | :---: | :---: |
-| ![Appearance](docs/screenshots/showcase/page-appearance.png) | ![Controls](docs/screenshots/showcase/page-controls.png) |
+| ![Appearance](docs/screenshots/checkpoint-20261129/appearance.png) | ![Controls](docs/screenshots/checkpoint-20261129/controls.png) |
 | **Game & Launcher** | **Performance Settings** |
-| ![Game & Launcher](docs/screenshots/showcase/page-game-launcher.png) | ![Performance](docs/screenshots/showcase/page-performance.png) |
+| ![Game & Launcher](docs/screenshots/checkpoint-20261129/game-launcher.png) | ![Performance](docs/screenshots/checkpoint-20261129/performance.png) |
 | **Files & Support** | **Photo Effects & Filters** |
-| ![Files & Support](docs/screenshots/showcase/page-files-support.png) | ![Photo Effects](docs/screenshots/showcase/page-photo-effects.png) |
-| **FPV / POV Camera (Beta)** | **Setup & Clean Kyty Installer** |
-| ![FPV Camera](docs/screenshots/showcase/tab-photo-fpv.png) | ![Setup](docs/screenshots/setup.png) |
+| ![Files & Support](docs/screenshots/checkpoint-20261129/files-support.png) | ![Photo Effects](docs/screenshots/checkpoint-20261129/photo-effects.png) |
+| **FPV / POV Camera (Beta)** | **Controller icon options** |
+| ![FPV Camera](docs/screenshots/checkpoint-20261129/fpv-experimental.png) | ![Controller icon options](docs/screenshots/checkpoint-20261129/game-icons.png) |
 
 ---
 
@@ -83,9 +89,7 @@ Use **LB / RB** (or **L1 / R1** on PlayStation) to switch tabs, **D-Pad / Left S
 
 Choose from **Parsectagon**, **Green**, **Blue**, **Red**, **Purple**, **Amber**, or **From config** (`ufc6-overlay-theme.cfg`):
 
-| Parsectagon | Blue | Green |
-| :---: | :---: | :---: |
-| ![Parsectagon Theme](docs/screenshots/showcase/page-theme-parsectagon.png) | ![Blue Theme](docs/screenshots/showcase/page-theme-blue.png) | ![Green Theme](docs/screenshots/showcase/page-theme-green.png) |
+![Current theme selection page](docs/screenshots/checkpoint-20261129/theme.png)
 
 ---
 

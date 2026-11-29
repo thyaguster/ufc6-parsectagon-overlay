@@ -12,7 +12,7 @@ folder = root / '.build' / 'publish-preview'
 folder.mkdir(parents=True, exist_ok=True)
 import shutil
 shutil.copy2(root / 'dist/quit_menu_test.dll', folder / 'quit_menu_test.dll')
-(folder / 'ufc6-quit-menu.test.ini').write_text('[Menu]\nUIScale=100\nFontSize=18\nLayoutStyle=1\nWelcomeSeen=1\n')
+(folder / 'ufc6-quit-menu.test.ini').write_text('[Menu]\nUIScale=125\nFontSize=18\nLayoutStyle=11\nMasterPreset=14\nThemeChoice=6\nBoxStyle=3\nWindowSize=2\nWelcomeSeen=1\n')
 dll = c.CDLL(str(folder / 'quit_menu_test.dll'))
 u = c.WinDLL('user32', use_last_error=True)
 k = c.WinDLL('kernel32', use_last_error=True)
@@ -33,7 +33,7 @@ tabs = re.search(r'enum \{ (TOPBAR_QUICK.*?) \};', header).group(1).split(', ')
 out = root / 'docs/screenshots/checkpoint-20261129'
 out.mkdir(parents=True, exist_ok=True)
 manifest = []
-def capture(name, page='PAGE_MAIN', tab='TOPBAR_QUICK', layout=1, fpv=0):
+def capture(name, page='PAGE_MAIN', tab='TOPBAR_QUICK', layout=11, fpv=0):
     dll.MenuTestLayoutStyle(layout)
     dll.MenuTestCapturePage(pages.index(page),tabs.index(tab),0,fpv)
     width,height = c.c_uint(),c.c_uint()
@@ -45,9 +45,9 @@ def capture(name, page='PAGE_MAIN', tab='TOPBAR_QUICK', layout=1, fpv=0):
 for tab,name in [('TOPBAR_QUICK','actions'),('TOPBAR_CHEATS','cheats'),('TOPBAR_PHOTO','photo'),('TOPBAR_SETTINGS','settings')]:
     capture(name,tab=tab)
 capture('fpv-experimental',tab='TOPBAR_PHOTO',fpv=1)
-for style,name in [(8,'top-drop-ribbon'),(9,'top-bar-flyout'),(10,'top-bento'),(11,'dynamic-octagon')]:
+for style,name in [(0,'classic'),(1,'topbar'),(2,'island'),(3,'sideblade'),(4,'bottomdock'),(5,'bento'),(6,'broadcast'),(7,'octagon'),(8,'top-drop-ribbon'),(9,'top-bar-flyout'),(10,'top-bento'),(11,'dynamic-octagon')]:
     capture(name,layout=style)
-for page,name in [('PAGE_APPEARANCE','appearance'),('PAGE_FIGHTER_STATS','career-stats'),('PAGE_GAME_ICONS','game-icons')]:
+for page,name in [('PAGE_APPEARANCE','appearance'),('PAGE_THEME','theme'),('PAGE_FIGHTER_STATS','career-stats'),('PAGE_GAME_ICONS','game-icons'),('PAGE_CONTROLS','controls'),('PAGE_GAME_SETTINGS','game-launcher'),('PAGE_TOOLS','files-support'),('PAGE_PERFORMANCE','performance'),('PAGE_PHOTO_EFFECTS','photo-effects')]:
     capture(name,page=page,tab='TOPBAR_SETTINGS')
 (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 print(f'Captured {len(manifest)} current-renderer previews in {out}')

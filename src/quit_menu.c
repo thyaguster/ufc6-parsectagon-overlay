@@ -5235,7 +5235,20 @@ __declspec(dllexport) void MenuTestCapturePage(int page,int tab,int selection,in
     if(page>=PAGE_MAIN&&page<=PAGE_FAVORITE_SEARCH&&tab>=0&&tab<TOPBAR_COUNT){
         menu.page=page;menu.topbar_tab=tab;menu.selection=selection;menu.fpv_mode=fpv;
         menu.visible=1;menu.draining=0;menu.armed=0;
+        menu.settings_subtab=0;menu.cheats_subtab=0;menu.stat_category=0;
+        if(menu_is_top_edge_layout(&menu)){
+            const int sections[]={PAGE_APPEARANCE,PAGE_CONTROLS,PAGE_GAME_SETTINGS,PAGE_TOOLS};
+            for(int i=0;i<4;++i)if(page==sections[i]){
+                menu.page=PAGE_MAIN;menu.topbar_tab=TOPBAR_SETTINGS;menu.settings_subtab=i;
+            }
+        }
     }
+    LeaveCriticalSection(&lock);
+}
+__declspec(dllexport) void MenuTestCaptureSubtabs(int cheats,int stats){
+    EnterCriticalSection(&lock);
+    if(cheats>=0&&cheats<=4)menu.cheats_subtab=cheats;
+    if(stats>=0&&stats<=3)menu.stat_category=stats;
     LeaveCriticalSection(&lock);
 }
 __declspec(dllexport) void MenuTestLegacySettings(void){EnterCriticalSection(&lock);menu.settings_legacy=1;menu.page=PAGE_SETTINGS;menu.selection=0;menu.visible=1;menu.armed=0;LeaveCriticalSection(&lock);}

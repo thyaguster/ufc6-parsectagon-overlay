@@ -3,45 +3,117 @@
     "file": "actions.png",
     "page": "PAGE_MAIN",
     "tab": "TOPBAR_QUICK",
-    "layout": 1,
-    "width": 1280,
-    "height": 480,
+    "layout": 11,
+    "width": 1200,
+    "height": 371,
     "fixture": true
   },
   {
     "file": "cheats.png",
     "page": "PAGE_MAIN",
     "tab": "TOPBAR_CHEATS",
-    "layout": 1,
-    "width": 1280,
-    "height": 480,
+    "layout": 11,
+    "width": 1200,
+    "height": 345,
     "fixture": true
   },
   {
     "file": "photo.png",
     "page": "PAGE_MAIN",
     "tab": "TOPBAR_PHOTO",
-    "layout": 1,
-    "width": 1280,
-    "height": 480,
+    "layout": 11,
+    "width": 1200,
+    "height": 430,
     "fixture": true
   },
   {
     "file": "settings.png",
     "page": "PAGE_MAIN",
     "tab": "TOPBAR_SETTINGS",
-    "layout": 1,
-    "width": 1280,
-    "height": 480,
+    "layout": 11,
+    "width": 1325,
+    "height": 697,
     "fixture": true
   },
   {
     "file": "fpv-experimental.png",
     "page": "PAGE_MAIN",
     "tab": "TOPBAR_PHOTO",
+    "layout": 11,
+    "width": 1200,
+    "height": 547,
+    "fixture": true
+  },
+  {
+    "file": "classic.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_QUICK",
+    "layout": 0,
+    "width": 712,
+    "height": 532,
+    "fixture": true
+  },
+  {
+    "file": "topbar.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_QUICK",
     "layout": 1,
-    "width": 1280,
-    "height": 480,
+    "width": 1600,
+    "height": 600,
+    "fixture": true
+  },
+  {
+    "file": "island.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_QUICK",
+    "layout": 2,
+    "width": 1100,
+    "height": 562,
+    "fixture": true
+  },
+  {
+    "file": "sideblade.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_QUICK",
+    "layout": 3,
+    "width": 775,
+    "height": 587,
+    "fixture": true
+  },
+  {
+    "file": "bottomdock.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_QUICK",
+    "layout": 4,
+    "width": 1125,
+    "height": 575,
+    "fixture": true
+  },
+  {
+    "file": "bento.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_QUICK",
+    "layout": 5,
+    "width": 1175,
+    "height": 600,
+    "fixture": true
+  },
+  {
+    "file": "broadcast.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_QUICK",
+    "layout": 6,
+    "width": 725,
+    "height": 525,
+    "fixture": true
+  },
+  {
+    "file": "octagon.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_QUICK",
+    "layout": 7,
+    "width": 1050,
+    "height": 550,
     "fixture": true
   },
   {
@@ -49,8 +121,8 @@
     "page": "PAGE_MAIN",
     "tab": "TOPBAR_QUICK",
     "layout": 8,
-    "width": 1120,
-    "height": 282,
+    "width": 1400,
+    "height": 352,
     "fixture": true
   },
   {
@@ -58,8 +130,8 @@
     "page": "PAGE_MAIN",
     "tab": "TOPBAR_QUICK",
     "layout": 9,
-    "width": 480,
-    "height": 470,
+    "width": 600,
+    "height": 587,
     "fixture": true
   },
   {
@@ -67,8 +139,8 @@
     "page": "PAGE_MAIN",
     "tab": "TOPBAR_QUICK",
     "layout": 10,
-    "width": 980,
-    "height": 390,
+    "width": 1225,
+    "height": 487,
     "fixture": true
   },
   {
@@ -76,35 +148,89 @@
     "page": "PAGE_MAIN",
     "tab": "TOPBAR_QUICK",
     "layout": 11,
-    "width": 960,
-    "height": 297,
+    "width": 1200,
+    "height": 371,
     "fixture": true
   },
   {
     "file": "appearance.png",
     "page": "PAGE_APPEARANCE",
     "tab": "TOPBAR_SETTINGS",
-    "layout": 1,
-    "width": 900,
-    "height": 628,
+    "layout": 11,
+    "width": 1325,
+    "height": 697,
+    "fixture": true
+  },
+  {
+    "file": "theme.png",
+    "page": "PAGE_THEME",
+    "tab": "TOPBAR_SETTINGS",
+    "layout": 11,
+    "width": 1200,
+    "height": 560,
     "fixture": true
   },
   {
     "file": "career-stats.png",
     "page": "PAGE_FIGHTER_STATS",
     "tab": "TOPBAR_SETTINGS",
-    "layout": 1,
-    "width": 900,
-    "height": 628,
+    "layout": 11,
+    "width": 1200,
+    "height": 515,
     "fixture": true
   },
   {
     "file": "game-icons.png",
     "page": "PAGE_GAME_ICONS",
     "tab": "TOPBAR_SETTINGS",
-    "layout": 1,
-    "width": 900,
-    "height": 436,
+    "layout": 11,
+    "width": 1200,
+    "height": 455,
+    "fixture": true
+  },
+  {
+    "file": "controls.png",
+    "page": "PAGE_CONTROLS",
+    "tab": "TOPBAR_SETTINGS",
+    "layout": 11,
+    "width": 1325,
+    "height": 567,
+    "fixture": true
+  },
+  {
+    "file": "game-launcher.png",
+    "page": "PAGE_GAME_SETTINGS",
+    "tab": "TOPBAR_SETTINGS",
+    "layout": 11,
+    "width": 1325,
+    "height": 762,
+    "fixture": true
+  },
+  {
+    "file": "files-support.png",
+    "page": "PAGE_TOOLS",
+    "tab": "TOPBAR_SETTINGS",
+    "layout": 11,
+    "width": 1325,
+    "height": 697,
+    "fixture": true
+  },
+  {
+    "file": "performance.png",
+    "page": "PAGE_PERFORMANCE",
+    "tab": "TOPBAR_SETTINGS",
+    "layout": 11,
+    "width": 1200,
+    "height": 560,
+    "fixture": true
+  },
+  {
+    "file": "photo-effects.png",
+    "page": "PAGE_PHOTO_EFFECTS",
+    "tab": "TOPBAR_SETTINGS",
+    "layout": 11,
+    "width": 1200,
+    "height": 560,
     "fixture": true
   }
 ]
