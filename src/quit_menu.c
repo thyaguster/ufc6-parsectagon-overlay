@@ -369,8 +369,7 @@ static const wchar_t *move_group_label(int g){static const wchar_t *names[]={L"A
 static int ufc4_row_unavailable(int page,int index,int setting_id){
 #ifdef UFC4_OVERLAY
     if(page==PAGE_CHEATS&&index>=3&&index<=11)return 1;
-    if(page==PAGE_MAIN&&index==MAIN_PHOTO)return 1;
-    if(setting_id==SETTING_LAUNCHER||setting_id==SETTING_AVATAR_REPAIR||setting_id==SETTING_AVATAR_ALWAYS||
+    if(setting_id==SETTING_LAUNCHER||
        setting_id==SETTING_DECISION_REPLAY||setting_id==SETTING_INSTANT_REPLAY||setting_id==SETTING_STARTUP_PATCH||
        setting_id==SETTING_UPDATE||setting_id==SETTING_DIAGNOSTICS)return 1;
 #else
@@ -621,8 +620,8 @@ static void action(int result) {
     if (result != MENU_NONE) PostThreadMessageW(ui_thread, WM_MENU_ACTION, result, 0);
 }
 static void navigate_device(int index,uint32_t pressed,int stick){
-    const uint32_t navigation[]={PAD_B,PAD_LB,PAD_RB,PAD_UP,PAD_DOWN,PAD_LEFT,PAD_RIGHT,PAD_A,PAD_X,PAD_Y};
-    if(wait_access_release||!native_allowed(&devices[index])||launcher_setup_active||input_redirected()||!menu.visible||!menu.armed||menu.capturing||!(pressed&(PAD_B|PAD_LB|PAD_RB|PAD_UP|PAD_DOWN|PAD_LEFT|PAD_RIGHT|PAD_A|PAD_X|PAD_Y)))return;
+    const uint32_t navigation[]={PAD_B,PAD_LB,PAD_RB,PAD_LT,PAD_RT,PAD_UP,PAD_DOWN,PAD_LEFT,PAD_RIGHT,PAD_STICK_UP,PAD_STICK_DOWN,PAD_STICK_LEFT,PAD_STICK_RIGHT,PAD_A,PAD_X,PAD_Y};
+    if(wait_access_release||!native_allowed(&devices[index])||launcher_setup_active||input_redirected()||!menu.visible||!menu.armed||menu.capturing||!(pressed&(PAD_B|PAD_LB|PAD_RB|PAD_LT|PAD_RT|PAD_UP|PAD_DOWN|PAD_LEFT|PAD_RIGHT|PAD_STICK_UP|PAD_STICK_DOWN|PAD_STICK_LEFT|PAD_STICK_RIGHT|PAD_A|PAD_X|PAD_Y)))return;
     if(raw_navigation){
         if(raw_owner>=0)return;
         /* Guide can be reported by an XInput bridge while actual navigation
@@ -655,8 +654,11 @@ static void hooked_axis(void *controller, int id, int axis, int value) {
     EnterCriticalSection(&lock);
     InputDevice *d = device_for(controller, id);
     if (d && axis >= 0 && axis < 6){
-        uint32_t before=native_menu_stick(d->axes[0],d->axes[1]);d->axes[axis]=value;
+        uint32_t before=native_menu_stick(d->axes[0],d->axes[1]);
+        uint32_t before_trig=native_menu_triggers(d->axes[4],d->axes[5]);
+        d->axes[axis]=value;
         if(axis<2)navigate_device((int)(d-devices),native_menu_stick(d->axes[0],d->axes[1])&~before,1);
+        else if(axis==4||axis==5)navigate_device((int)(d-devices),native_menu_triggers(d->axes[4],d->axes[5])&~before_trig,0);
     }
     if (!menu.visible && !menu.draining && !photo_mode_blocks_input())
         original_axis(controller, id, axis, value);
@@ -728,6 +730,7 @@ static void save_settings(void) {
     saved=WritePrivateProfileStringW(L"Menu",L"LongevityProtection",longevity_setting?L"1":L"0",settings_path)&&saved;
     swprintf(value,24,L"%d",training_setting);saved=WritePrivateProfileStringW(L"Menu",L"TrainingRewardMultiplier",value,settings_path)&&saved;
     swprintf(value,24,L"%d",move_xp_setting);saved=WritePrivateProfileStringW(L"Menu",L"MoveXpMultiplier",value,settings_path)&&saved;
+    swprintf(value,24,L"%d",menu.photo_speed);saved=WritePrivateProfileStringW(L"Menu",L"PhotoSpeed",value,settings_path)&&saved;
     EnterCriticalSection(&lock);saved=photo_effects_save(&menu.effects,settings_path)&&saved;saved=preferences_save(&preferences,settings_path)&&saved; settings_save_failed=!saved; LeaveCriticalSection(&lock);
     log_line(saved ? "Overlay settings saved." : "Could not save overlay settings.");
 }
@@ -1610,32 +1613,335 @@ static void draw_favorite_tab_row(HDC dc, RECT label_rect, RECT control_rect, in
         value_chip(dc, control_rect, L"Open", focused, 0);
     }
 }
-static void draw_modern_tab_rows(HDC dc, RECT panel, int start_y, int item_h, int gap, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const int *cheat_states, const int *cheat_enabled, int ko_state) {
+static void draw_focus_bar(HDC dc, RECT r, COLORREF col) {
+    RECT bar = { r.left + 2, r.top + 6, r.left + 6, r.bottom - 6 };
+    HBRUSH b = CreateSolidBrush(col);
+    FillRect(dc, &bar, b);
+    DeleteObject(b);
+}
+static void draw_inline_subtabs(HDC dc, RECT bar, const wchar_t *const *names, int count, int active, int ui_box, int is_pill_ui, const OverlayTheme *theme, int ps) {
+    int tw = count >= 5 ? 104 : 124;
+    int tgap = 6;
+    int total = count * tw + (count - 1) * tgap;
+    int sx = (bar.left + bar.right - total) / 2;
+    int cy = (bar.top + bar.bottom) / 2;
+    controller_artwork_draw(dc, sx - 34, cy - 10, 28, 20, PAD_LT, ps);
+    for (int i = 0; i < count; ++i) {
+        RECT tb = { sx + i * (tw + tgap), bar.top + 2, sx + (i + 1) * tw + i * tgap, bar.bottom - 2 };
+        int act = (i == active);
+        if (act) row_surface(dc, tb, ui_box, is_pill_ui ? 13 : 6, theme->accent, theme->focus_border);
+        else row_surface(dc, tb, ui_box, is_pill_ui ? 13 : 6, RGB(18, 22, 32), theme->border);
+        text(dc, font_small, names[i], tb, act ? RGB(255, 255, 255) : theme->muted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
+    controller_artwork_draw(dc, sx + total + 6, cy - 10, 28, 20, PAD_RT, ps);
+}
+static void draw_inline_cheats_body(HDC dc, RECT drawer, int body_top, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const CareerSnapshot *career_state, const int *cheat_states, const int *cheat_enabled, int ko_state, int ui_box, int is_pill_ui) {
+    int ps = state->playstation_icons;
+#ifndef UFC4_OVERLAY
+    static const wchar_t *sub_names[5] = { L"Live Fight", L"Career", L"Stand-Up", L"Grappling", L"Health" };
+    int sub = (state->cheats_subtab >= 0 && state->cheats_subtab < 5) ? state->cheats_subtab : 0;
+    RECT subbar = { drawer.left + 14, body_top, drawer.right - 14, body_top + 30 };
+    draw_inline_subtabs(dc, subbar, sub_names, 5, sub, ui_box, is_pill_ui, theme, ps);
+    int content_top = subbar.bottom + 10;
+#else
+    int sub = 0;
+    int content_top = body_top + 4;
+#endif
+    if (sub == 0) {
+        int col_gap = 12, row_gap = 10, item_h = 46;
+        int cw = (drawer.right - drawer.left - 32 - col_gap) / 2;
+        int ctrl_w = 148;
+#ifdef UFC4_OVERLAY
+        const wchar_t *cht_items[5] = { L"Player 1 Infinite Stamina", L"Player 1 No Damage (HP)", L"Next Hit KO", L"Unlock DLC & vanity items", L"Savegame backups..." };
+        int cnt = 5;
+#else
+        const wchar_t *cht_items[4] = { L"Player 1 Infinite Stamina", L"Player 1 No Damage (HP)", L"Next Hit KO", L"Savegame backups..." };
+        int cnt = 4;
+#endif
+        for (int i = 0; i < cnt; ++i) {
+            int row_i = i / 2, col_i = i % 2;
+            int rx = drawer.left + 16 + col_i * (cw + col_gap);
+            int y = content_top + row_i * (item_h + row_gap);
+            RECT row_rect = { rx, y, rx + cw, y + item_h };
+            int focused = (i == state->selection);
+            COLORREF stripe = i == 0 ? RGB(245, 190, 55) : i == 1 ? RGB(239, 68, 68) : i == 2 ? RGB(168, 85, 247) : RGB(56, 189, 248);
+            row_surface(dc, row_rect, ui_box, is_pill_ui ? 13 : 6, focused ? RGB(32, 40, 56) : RGB(14, 18, 25), focused ? theme->focus_border : theme->border);
+            draw_focus_bar(dc, row_rect, stripe);
+            RECT label_rect = { row_rect.left + 18, row_rect.top, row_rect.right - ctrl_w - 14, row_rect.bottom };
+            RECT control_rect = { row_rect.right - ctrl_w - 10, row_rect.top + 8, row_rect.right - 10, row_rect.bottom - 8 };
+            text(dc, font_main, cht_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            if (i == 0 || i == 1) {
+                int which = i == 0 ? LIVE_STAMINA : LIVE_HEALTH;
+                if (cheat_states[which] == LIVE_LAUNCHER) value_chip(dc, control_rect, L"PORTHEON", focused, 0);
+                else if (cheat_states[which] == LIVE_GAME) value_chip(dc, control_rect, L"Game setting", focused, 0);
+                else if (cheat_states[which] == LIVE_WAIT && cheat_enabled[which]) value_chip(dc, control_rect, L"Pending", focused, 0);
+                else toggle_switch(dc, control_rect, cheat_enabled[which], focused);
+            } else if (i == 2) {
+                toggle_switch(dc, control_rect, ko_state == 1, focused);
+#ifdef UFC4_OVERLAY
+            } else if (i == 3) {
+                toggle_switch(dc, control_rect, state->unlock_dlc, focused);
+#endif
+            } else {
+                value_chip(dc, control_rect, L"Open", focused, 0);
+            }
+        }
+        return;
+    }
+#ifndef UFC4_OVERLAY
+    int col_gap = 10, row_gap = 10, card_h = 62;
+    int cw = (drawer.right - drawer.left - 32 - col_gap * 2) / 3;
+    if (sub == 1) {
+        static const wchar_t *c_titles[9] = {
+            L"Add Money", L"Add Skill Points", L"Longevity Protection",
+            L"Training Multiplier", L"Move XP Multiplier", L"Max Learned Moves",
+            L"Sparring Grades (A)", L"Training Camp Days", L"Fighter Fitness"
+        };
+        for (int idx = 0; idx < 9; ++idx) {
+            int row_i = idx / 3, col_i = idx % 3;
+            int cx = drawer.left + 16 + col_i * (cw + col_gap);
+            int cy = content_top + row_i * (card_h + row_gap);
+            RECT cr = { cx, cy, cx + cw, cy + card_h };
+            int foc = (state->selection == idx);
+            row_surface(dc, cr, ui_box, is_pill_ui ? 12 : 6, foc ? RGB(32, 40, 56) : RGB(14, 18, 25), foc ? theme->focus_border : theme->border);
+            if (foc) draw_focus_bar(dc, cr, theme->accent);
+            RECT lr = { cr.left + 12, cr.top + 6, cr.right - 12, cr.top + 28 };
+            text(dc, font_small, c_titles[idx], lr, foc ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            wchar_t vbuf[48] = { 0 }; int pct = -1; COLORREF bar_col = theme->accent;
+            if (idx == 0 || idx == 1) {
+                wchar_t amt[32]; format_number(menu_career_amount(state, idx), amt);
+                swprintf(vbuf, 48, idx == 0 ? L"< +$%ls >" : L"< +%ls SP >", amt);
+                pct = (state->career_amount_index[idx] + 1) * 100 / (idx == 0 ? 5 : 9);
+                bar_col = RGB(34, 197, 94);
+            } else if (idx == 2) {
+                RECT tr = { cr.right - 68, cr.top + 32, cr.right - 12, cr.bottom - 8 };
+                toggle_switch(dc, tr, career_state && career_state->longevity_requested, foc);
+                RECT sr = { cr.left + 12, cr.top + 32, cr.right - 74, cr.bottom - 8 };
+                text(dc, font_small, (career_state && career_state->longevity_requested) ? L"Protected" : L"Normal", sr, (career_state && career_state->longevity_requested) ? RGB(120, 240, 160) : theme->muted, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            } else if (idx == 3 || idx == 4) {
+                int mult = idx == 3 ? menu_training_multiplier(state) : menu_move_xp_multiplier(state);
+                swprintf(vbuf, 48, mult == 1 ? L"1x (Off)" : L"%dx", mult);
+                pct = (idx == 3 ? state->training_multiplier_index : state->move_xp_multiplier_index) * 33;
+                if (mult == 10) pct = 100;
+                bar_col = mult > 1 ? RGB(96, 165, 250) : theme->muted;
+            } else if (idx == 5) {
+                swprintf(vbuf, 48, L"< %ls >", move_group_label(state->move_group_index));
+                pct = 100; bar_col = RGB(168, 85, 247);
+            } else if (idx == 6) {
+                wcscpy(vbuf, (career_state && career_state->sparring_grades_ready) ? L"Set All A" : L"Open Camp");
+                pct = (career_state && career_state->sparring_grades_ready) ? 100 : 0; bar_col = RGB(250, 204, 21);
+            } else if (idx == 7) {
+                if (career_state && career_state->training_ready) { swprintf(vbuf, 48, L"%u/7 Days", (unsigned)career_state->training_days); pct = (int)(career_state->training_days * 100 / 7); }
+                else { wcscpy(vbuf, L"Refill 7"); pct = 0; }
+                bar_col = RGB(56, 189, 248);
+            } else if (idx == 8) {
+                if (career_state && career_state->fitness_ready) { unsigned fpct = (unsigned)(career_state->fitness / 100); swprintf(vbuf, 48, L"%u%%", fpct); pct = (int)(fpct > 100 ? 100 : fpct); }
+                else { wcscpy(vbuf, L"Restore"); pct = 0; }
+                bar_col = RGB(34, 197, 94);
+            }
+            if (idx != 2) {
+                RECT vr = { cr.left + 12, cr.top + 30, cr.left + 116, cr.bottom - 6 };
+                text(dc, font_small, vbuf, vr, foc ? RGB(255, 255, 255) : bar_col, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                if (pct >= 0) {
+                    int tr_l = cr.left + 118, tr_r = cr.right - 14, tr_cy = cr.top + 43;
+                    RECT track = { tr_l, tr_cy - 3, tr_r, tr_cy + 3 };
+                    HBRUSH tb = CreateSolidBrush(RGB(32, 38, 52)); FillRect(dc, &track, tb); DeleteObject(tb);
+                    int fill_w = (tr_r - tr_l) * (pct > 100 ? 100 : pct) / 100;
+                    if (fill_w > 0) { RECT fill_r = { tr_l, tr_cy - 3, tr_l + fill_w, tr_cy + 3 }; HBRUSH fb = CreateSolidBrush(bar_col); FillRect(dc, &fill_r, fb); DeleteObject(fb); }
+                    int bx = tr_l + fill_w, rad = foc ? 6 : 4;
+                    HBRUSH bb = CreateSolidBrush(RGB(255, 255, 255)); HPEN bp = CreatePen(PS_SOLID, foc ? 2 : 1, foc ? theme->accent : bar_col);
+                    HGDIOBJ ob2 = SelectObject(dc, bb), op2 = SelectObject(dc, bp); Ellipse(dc, bx - rad, tr_cy - rad, bx + rad, tr_cy + rad);
+                    SelectObject(dc, ob2); SelectObject(dc, op2); DeleteObject(bb); DeleteObject(bp);
+                }
+            }
+        }
+        return;
+    }
+    static const wchar_t *short_stat_names[CAREER_STAT_COUNT] = {
+        L"Punch Speed", L"Punch Power", L"Accuracy", L"Blocking", L"Head Movement", L"Footwork", L"Switch Stance", L"Kick Speed", L"Kick Power",
+        L"Takedowns", L"Takedown Defense", L"Top Control", L"Bottom Control", L"Sub Offense", L"Sub Defense", L"Ground Striking", L"Clinch Striking", L"Clinch Control", L"Clinch Throws",
+        L"Cardio", L"Chin", L"Body", L"Legs", L"Recovery", L"Cut Resistance"
+    };
+    int cat = sub - 1;
+    int cat_start = menu_stat_cat_start(cat), cat_cnt = menu_stat_cat_count(cat);
+    int act_w = (drawer.right - drawer.left - 32 - col_gap) / 2;
+    const wchar_t *act_labels[2] = { L"Max All Stats (100)", L"Boost All Stats (+5)" };
+    for (int a = 0; a < 2; ++a) {
+        RECT ar = { drawer.left + 16 + a * (act_w + col_gap), content_top, drawer.left + 16 + (a + 1) * act_w + a * col_gap, content_top + 34 };
+        int foc = (state->selection == a);
+        row_surface(dc, ar, ui_box, is_pill_ui ? 12 : 6, foc ? theme->accent : RGB(22, 28, 40), foc ? theme->focus_border : theme->border);
+        text(dc, font_small, act_labels[a], ar, foc ? RGB(255, 255, 255) : theme->text, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
+    int grid_top = content_top + 44;
+    for (int idx = 0; idx < cat_cnt; ++idx) {
+        int si = cat_start + idx, row_i = idx / 3, col_i = idx % 3;
+        int cx = drawer.left + 16 + col_i * (cw + col_gap), cy = grid_top + row_i * (card_h + row_gap);
+        RECT cr = { cx, cy, cx + cw, cy + card_h };
+        int foc = (state->selection == 2 + idx);
+        row_surface(dc, cr, ui_box, is_pill_ui ? 12 : 6, foc ? RGB(32, 40, 56) : RGB(14, 18, 25), foc ? theme->focus_border : theme->border);
+        if (foc) draw_focus_bar(dc, cr, theme->accent);
+        RECT lr = { cr.left + 12, cr.top + 6, cr.right - 12, cr.top + 28 };
+        text(dc, font_small, short_stat_names[si], lr, foc ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        int has_val = (career_state && career_state->stats_ready && si < CAREER_STAT_COUNT);
+        unsigned val = has_val ? (unsigned)career_state->stats[si] : 0;
+        wchar_t vbuf[16]; if (has_val) swprintf(vbuf, 16, L"%u", val); else wcscpy(vbuf, L"--");
+        RECT vr = { cr.left + 12, cr.top + 30, cr.left + 48, cr.bottom - 6 };
+        COLORREF val_col = !has_val ? theme->muted : (val >= 95 ? RGB(34, 197, 94) : (val >= 88 ? RGB(96, 165, 250) : theme->accent));
+        text(dc, font_main, vbuf, vr, foc ? RGB(255, 255, 255) : val_col, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        int tr_l = cr.left + 52, tr_r = cr.right - 16, tr_cy = cr.top + 43;
+        RECT track = { tr_l, tr_cy - 3, tr_r, tr_cy + 3 };
+        HBRUSH tb = CreateSolidBrush(RGB(32, 38, 52)); FillRect(dc, &track, tb); DeleteObject(tb);
+        if (has_val) {
+            int clamped = (int)(val > 100 ? 100 : val);
+            int fill_w = (tr_r - tr_l) * clamped / 100;
+            RECT fill_r = { tr_l, tr_cy - 3, tr_l + fill_w, tr_cy + 3 };
+            HBRUSH fb = CreateSolidBrush(val_col); FillRect(dc, &fill_r, fb); DeleteObject(fb);
+            int bx = tr_l + fill_w, rad = foc ? 7 : 5;
+            HBRUSH bb = CreateSolidBrush(RGB(255, 255, 255)); HPEN bp = CreatePen(PS_SOLID, foc ? 2 : 1, foc ? theme->accent : val_col);
+            HGDIOBJ ob2 = SelectObject(dc, bb), op2 = SelectObject(dc, bp); Ellipse(dc, bx - rad, tr_cy - rad, bx + rad, tr_cy + rad);
+            SelectObject(dc, ob2); SelectObject(dc, op2); DeleteObject(bb); DeleteObject(bp);
+        }
+    }
+#endif
+    (void)bindings;
+}
+static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, int conflict, int ui_box, int is_pill_ui) {
+    static const wchar_t *stabs[4] = { L"Appearance", L"Controls", L"Game & Replay", L"System & Tools" };
+    static const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items",L"UI style",L"Background",L"Background opacity",L"Background preset"};
+    int stab = (state->settings_subtab >= 0 && state->settings_subtab < 4) ? state->settings_subtab : 0;
+    int spage = topbar_settings_page(state);
+    int cnt = topbar_settings_count(state);
+    RECT subbar = { drawer.left + 14, body_top, drawer.right - 14, body_top + 30 };
+    draw_inline_subtabs(dc, subbar, stabs, 4, stab, ui_box, is_pill_ui, theme, state->playstation_icons);
+
+    int col_gap = 12, row_h = 38, row_gap = 6;
+    int cw = (drawer.right - drawer.left - 32 - col_gap) / 2;
+    int ctrl_w = 152;
+    int cur_y = subbar.bottom + 8, sec_col = 0;
+    const wchar_t *foc_desc = L"Stick / D-Pad Up-Down to move · D-Pad ◄► to adjust · LT/RT for sub-tabs.";
+
+    for (int i = 0; i < cnt; ++i) {
+        int id = menu_setting_id(spage, i);
+        const wchar_t *sec = NULL;
+        if (stab == 0) {
+            if (i == 0) sec = L"INTERFACE & THEME";
+            else if (i == 4) sec = L"BACKGROUND & FOCUS";
+            else if (i == 7) sec = L"INPUT & BEHAVIOR";
+        } else if (stab == 1) {
+            if (i == 0) sec = L"CONTROLLER & BINDINGS";
+        } else if (stab == 2) {
+            if (i == 0) sec = L"LAUNCHER & STARTUP";
+            else if (i == 6) sec = L"AUDIO, REPLAYS & ONLINE";
+        } else {
+            if (i == 0) sec = L"SCREENSHOTS & UPDATES";
+            else if (i == 4) sec = L"COMMUNITY & RESET";
+        }
+        if (sec) {
+            if (sec_col == 1) { cur_y += row_h + row_gap; sec_col = 0; }
+            if (i > 0) cur_y += 3;
+            RECT sl = { drawer.left + 18, cur_y, drawer.left + 250, cur_y + 18 };
+            text(dc, font_stat_label, sec, sl, theme->accent, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            RECT line_r = { drawer.left + 210, cur_y + 9, drawer.right - 18, cur_y + 10 };
+            HBRUSH lb = CreateSolidBrush(theme->border); FillRect(dc, &line_r, lb); DeleteObject(lb);
+            cur_y += 20;
+        }
+        int col = sec_col;
+        int rx = drawer.left + 16 + col * (cw + col_gap);
+        RECT row_r = { rx, cur_y, rx + cw, cur_y + row_h };
+        int focused = (i == state->selection);
+        row_surface(dc, row_r, ui_box, is_pill_ui ? 12 : 6, focused ? RGB(32, 40, 56) : RGB(14, 18, 25), focused ? theme->focus_border : theme->border);
+        if (focused) draw_focus_bar(dc, row_r, theme->accent);
+        RECT label_r = { row_r.left + 14, row_r.top, row_r.right - ctrl_w - 8, row_r.bottom };
+        RECT control_r = { row_r.right - ctrl_w - 8, row_r.top + 5, row_r.right - 8, row_r.bottom - 5 };
+        text(dc, font_small, setting_labels[id], label_r, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+
+        const wchar_t *val = NULL; int toggle = -1, arrows = 0; wchar_t tmp[48];
+        switch (id) {
+            case SETTING_UI_STYLE: val = menu_is_modern_ui(state->layout_style) ? L"Modern" : L"Classic"; arrows = 1; if (focused) foc_desc = L"Modern uses sleek top-edge pills and cards. Classic keeps the original boxed layouts."; break;
+            case SETTING_LAYOUT_STYLE: val = layout_style_names[state->layout_style]; arrows = 1; if (focused) foc_desc = L"Choose a layout within the selected UI Style."; break;
+            case SETTING_THEME: val = theme_choices[bindings->theme_choice]; if (focused) foc_desc = L"Open color theme presets or load custom #RRGGBB colors."; break;
+            case SETTING_SCALE: swprintf(tmp, 48, L"%d%%", menu_scale(state)); val = tmp; arrows = 1; if (focused) foc_desc = L"Scale the overlay size from 50% to 300%. Press A to reset to default."; break;
+            case SETTING_SCRIM_MODE: { static const wchar_t *m[] = { L"Off", L"Full Screen", L"Top Half" }; val = m[state->scrim_mode >= 0 && state->scrim_mode <= 2 ? state->scrim_mode : 1]; arrows = 1; if (focused) foc_desc = L"Dim the game behind the overlay (Full Screen, feathered Top Half, or Off)."; break; }
+            case SETTING_SCRIM_PRESET: { static const wchar_t *p[] = { L"Octagon Arena", L"Fight Night", L"Championship Gold", L"Carbon Mesh", L"Pure Black" }; val = p[state->scrim_preset >= 0 && state->scrim_preset < 5 ? state->scrim_preset : 0]; arrows = 1; if (focused) foc_desc = L"Choose a GPU-rendered arena spotlight & cage mesh background style."; break; }
+            case SETTING_SCRIM_OPACITY: if (focused) foc_desc = L"Adjust background dim intensity from 0% to 85% in 5% steps (D-Pad ◄►)."; break;
+            case SETTING_ICONS: val = state->playstation_icons == OVERLAY_ICONS_XBOX ? L"Xbox" : state->playstation_icons == OVERLAY_ICONS_KEYBOARD ? L"Keyboard" : L"PlayStation"; arrows = 1; if (focused) foc_desc = L"Switch button prompt icons shown inside the overlay."; break;
+            case SETTING_FAVORITES_FIRST: toggle = state->open_favorites_first; if (focused) foc_desc = L"Prioritize pinned favorites when opening the overlay."; break;
+            case SETTING_KEYBINDS: val = L"Open"; if (focused) foc_desc = L"Customize keyboard hotkeys and controller button combos."; break;
+            case SETTING_GUIDE: toggle = menu_guide_enabled(state); if (focused) foc_desc = L"Allow the Xbox / Guide button to open and close the overlay."; break;
+            case SETTING_GAMEBAR: toggle = !conflict; if (focused) foc_desc = L"Toggle Windows Game Bar shortcut conflict prevention."; break;
+            case SETTING_ACCESS: val = state->first_player_only ? L"Player 1 Only" : L"All Pads"; arrows = 1; if (focused) foc_desc = L"Restrict overlay navigation to Player 1 or allow all connected controllers."; break;
+            case SETTING_AUTO_LAUNCH: toggle = menu_auto_launch(state); if (focused) foc_desc = L"Automatically relaunch the game after a PC restart."; break;
+            case SETTING_SKIP_SPLASHES: toggle = state->skip_splashes; if (focused) foc_desc = L"Skip intro splash screens on startup."; break;
+            case SETTING_SUPPRESS_ONLINE_NOTICES: toggle = state->suppress_online_notices; if (focused) foc_desc = L"Hide offline/server connection warning popups."; break;
+            case SETTING_AUDIO_FOCUS: toggle = state->mute_background; if (focused) foc_desc = L"Automatically mute game audio when UFC 6 is not the active window."; break;
+            case SETTING_DECISION_REPLAY: toggle = state->decision_replays; if (focused) foc_desc = L"Offer post-fight replays after decision wins."; break;
+            case SETTING_INSTANT_REPLAY: toggle = state->instant_replay; if (focused) foc_desc = L"Enable Instant Replay inside the in-game pause menu for new offline fights."; break;
+            case SETTING_REPLACE_ONLINE: toggle = state->replace_online_tab; if (focused) foc_desc = L"Replace the in-game Online tab with the Parsectagon multiplayer lobby."; break;
+            case SETTING_GAME_ICONS: val = L"Launch"; if (focused) foc_desc = L"Launch the Controller Icons Mod tool to customize in-game button icons."; break;
+            case SETTING_SCREENSHOT_UI: toggle = state->screenshot_include_ui; if (focused) foc_desc = L"Include the overlay itself when saving screenshots."; break;
+            default: val = L"Open"; break;
+        }
+        if (id == SETTING_SCRIM_OPACITY) {
+            int opv = (state->scrim_opacity >= 0 && state->scrim_opacity <= 85) ? state->scrim_opacity : 20;
+            wchar_t opb[16]; swprintf(opb, 16, L"%d%%", opv);
+            RECT vr = { control_r.left, control_r.top, control_r.left + 40, control_r.bottom };
+            text(dc, font_small, opb, vr, focused ? RGB(255, 255, 255) : theme->accent, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            int tr_l = control_r.left + 42, tr_r = control_r.right - 8, tr_cy = (control_r.top + control_r.bottom) / 2;
+            RECT track = { tr_l, tr_cy - 3, tr_r, tr_cy + 3 }; HBRUSH tb = CreateSolidBrush(RGB(32, 38, 52)); FillRect(dc, &track, tb); DeleteObject(tb);
+            int fw = (tr_r - tr_l) * opv / 85;
+            if (fw > 0) { RECT fr = { tr_l, tr_cy - 3, tr_l + fw, tr_cy + 3 }; HBRUSH fb = CreateSolidBrush(theme->accent); FillRect(dc, &fr, fb); DeleteObject(fb); }
+            int bx = tr_l + fw, rad = focused ? 6 : 4;
+            HBRUSH bb = CreateSolidBrush(RGB(255, 255, 255)); HPEN bp = CreatePen(PS_SOLID, focused ? 2 : 1, theme->accent);
+            HGDIOBJ ob2 = SelectObject(dc, bb), op2 = SelectObject(dc, bp); Ellipse(dc, bx - rad, tr_cy - rad, bx + rad, tr_cy + rad);
+            SelectObject(dc, ob2); SelectObject(dc, op2); DeleteObject(bb); DeleteObject(bp);
+        } else if (toggle >= 0) {
+            toggle_switch(dc, control_r, toggle, focused);
+        } else {
+            value_chip(dc, control_r, val ? val : L"Open", focused, arrows);
+        }
+        if (sec_col == 1 || i == cnt - 1) { cur_y += row_h + row_gap; sec_col = 0; } else { sec_col = 1; }
+    }
+    RECT info_r = { drawer.left + 16, drawer.bottom - 68, drawer.right - 16, drawer.bottom - 42 };
+    row_surface(dc, info_r, ui_box, is_pill_ui ? 10 : 6, RGB(12, 16, 24), theme->border);
+    RECT info_t = { info_r.left + 12, info_r.top, info_r.right - 12, info_r.bottom };
+    text(dc, font_small, foc_desc, info_t, RGB(220, 228, 240), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+}
+static void draw_modern_tab_rows_ex(HDC dc, RECT panel, int start_y, int item_h, int gap, int columns, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const int *cheat_states, const int *cheat_enabled, int ko_state) {
     int style = bindings->box_style;
     int item_count = topbar_tab_rows_for(state);
-    if (item_count > 8) { item_h = 28; gap = 4; }
-    else if (item_count > 6) { item_h = 34; gap = 5; }
-    int ctrl_w = (panel.right - panel.left) < 460 ? 132 : 156;
+    int rows_needed = columns == 2 ? (item_count + 1) / 2 : item_count;
+    if (rows_needed > 8) { item_h = 28; gap = 4; }
+    else if (rows_needed > 6) { item_h = 34; gap = 5; }
+    int col_gap = 10;
+    int avail_w = (panel.right - panel.left) - 32;
+    int col_w = columns == 2 ? (avail_w - col_gap) / 2 : avail_w;
+    int ctrl_w = col_w < 420 ? 116 : (col_w < 460 ? 132 : 156);
     for (int i = 0; i < item_count; ++i) {
-        int y = start_y + i * (item_h + gap);
-        RECT row_rect = { panel.left + 16, y, panel.right - 16, y + item_h };
+        int row_i = columns == 2 ? (i / 2) : i;
+        int col_i = columns == 2 ? (i % 2) : 0;
+        int rx = panel.left + 16 + col_i * (col_w + col_gap);
+        int y = start_y + row_i * (item_h + gap);
+        RECT row_rect = { rx, y, rx + col_w, y + item_h };
         int focused = (i == state->selection);
-        COLORREF fill = focused ? theme->focus : RGB(14, 18, 25);
+        COLORREF fill = focused ? RGB(32, 40, 56) : RGB(14, 18, 25);
         COLORREF stroke = focused ? theme->focus_border : theme->border;
         row_surface(dc, row_rect, style, style == 3 ? 14 : 6, fill, stroke);
+        if (focused) draw_focus_bar(dc, row_rect, theme->accent);
 
-        RECT label_rect = { row_rect.left + 16, row_rect.top, row_rect.right - ctrl_w - 16, row_rect.bottom };
-        RECT control_rect = { row_rect.right - ctrl_w - 12, row_rect.top + 6, row_rect.right - 12, row_rect.bottom - 6 };
+        RECT label_rect = { row_rect.left + 16, row_rect.top, row_rect.right - ctrl_w - 14, row_rect.bottom };
+        RECT control_rect = { row_rect.right - ctrl_w - 10, row_rect.top + 6, row_rect.right - 10, row_rect.bottom - 6 };
 
-        if (state->topbar_tab == TOPBAR_FAVORITES) {
-            draw_favorite_tab_row(dc, label_rect, control_rect, i, focused, state, theme, cheat_states, cheat_enabled, ko_state);
-        } else if (state->topbar_tab == TOPBAR_ACTIONS) {
-            const wchar_t *act_items[] = { L"Resume game", L"Take screenshot", L"Restart game...", L"Quit game...", L"Post-fight report..." };
-            text(dc, font_main, act_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-            if (i == 0) value_chip(dc, control_rect, L"Back to Octagon", focused, 0);
-            else if (i == 1) value_chip(dc, control_rect, L"Save PNG", focused, 0);
-            else if (i == 4) value_chip(dc, control_rect, L"View", focused, 0);
-            else value_chip(dc, control_rect, L"Confirm", focused, 0);
+        if (state->topbar_tab == TOPBAR_QUICK) {
+            if (i < 5) {
+                const wchar_t *act_items[] = { L"Resume game", L"Take screenshot", L"Restart game...", L"Quit game...", L"Post-fight report..." };
+                text(dc, font_main, act_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                if (i == 0) value_chip(dc, control_rect, L"Back to Octagon", focused, 0);
+                else if (i == 1) value_chip(dc, control_rect, L"Save PNG", focused, 0);
+                else if (i == 4) value_chip(dc, control_rect, L"View", focused, 0);
+                else value_chip(dc, control_rect, L"Confirm", focused, 0);
+            } else {
+                draw_favorite_tab_row(dc, label_rect, control_rect, i - 5, focused, state, theme, cheat_states, cheat_enabled, ko_state);
+            }
         } else if (state->topbar_tab == TOPBAR_LOBBY) {
             const wchar_t *lob_items[] = { L"Parsectagon Lobby Home", L"Browse fight rooms", L"Parsec Stream Quality Presets", L"Host a fight room" };
             text(dc, font_main, lob_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
@@ -1645,9 +1951,9 @@ static void draw_modern_tab_rows(HDC dc, RECT panel, int start_y, int item_h, in
             else value_chip(dc, control_rect, L"Host Fight", focused, 0);
         } else if (state->topbar_tab == TOPBAR_CHEATS) {
 #ifdef UFC4_OVERLAY
-            const wchar_t *cht_items[] = { L"Player 1 Infinite Stamina", L"Player 1 No Damage", L"Next Hit KO (25s)", L"Unlock DLC & vanity items", L"Savegame backups..." };
+            const wchar_t *cht_items[] = { L"Player 1 Infinite Stamina", L"Player 1 No Damage (HP)", L"Next Hit KO", L"Unlock DLC & vanity items", L"Savegame backups..." };
 #else
-            const wchar_t *cht_items[] = { L"Player 1 Infinite Stamina", L"Player 1 No Damage", L"Next Hit KO (25s)", L"Career cheats...", L"Savegame backups..." };
+            const wchar_t *cht_items[] = { L"Player 1 Infinite Stamina", L"Player 1 No Damage (HP)", L"Next Hit KO", L"Savegame backups...", L"Career & Fighter Cheats" };
 #endif
             text(dc, font_main, cht_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
             if (i == 0 || i == 1) {
@@ -1663,8 +1969,9 @@ static void draw_modern_tab_rows(HDC dc, RECT panel, int start_y, int item_h, in
 #endif
             else value_chip(dc, control_rect, L"Open", focused, 0);
         } else if (state->topbar_tab == TOPBAR_PHOTO) {
-            const wchar_t *pht_items[] = { L"Enter Freecam Photo Mode", L"Freeze Fight Action", L"Visual Effects & Filters...", L"Custom Watermark & Brand...", L"FPV / POV Camera (Beta)", L"FPV Pitch Angle", L"FPV Eye Height", L"FPV Forward / Back", L"FPV Field of View", L"FPV Grapple Auto-Exit" };
+            const wchar_t *pht_items[] = { L"Enter Freecam Photo Mode", L"Freeze Fight Action", L"Visual Effects & Filters...", L"Custom Watermark & Brand...", L"FPV / POV Camera (Beta)", L"FPV Auto-Trigger", L"FPV Hide Player Head", L"FPV Pitch Angle", L"FPV Eye Height", L"FPV Forward / Back", L"FPV Field of View", L"FPV Grapple Auto-Exit" };
             static const wchar_t *fpv_names[] = { L"Off", L"Fighter 1", L"Fighter 2" };
+            static const wchar_t *auto_names[] = { L"Off (Manual)", L"Replays Only", L"Live Fight", L"Fight + Replays" };
             wchar_t tune_buf[32];
             int fov_v = (state->fpv_fov_deg >= 60 && state->fpv_fov_deg <= 110) ? state->fpv_fov_deg : 90;
             int grp_v = (state->fpv_grapple_cm < 0) ? 0 : (state->fpv_grapple_cm == 0 ? 65 : state->fpv_grapple_cm);
@@ -1674,15 +1981,17 @@ static void draw_modern_tab_rows(HDC dc, RECT panel, int start_y, int item_h, in
             else if (i == 2) value_chip(dc, control_rect, L"10 FX Sliders", focused, 0);
             else if (i == 3) value_chip(dc, control_rect, L"PORTHEON ID", focused, 0);
             else if (i == 4) value_chip(dc, control_rect, fpv_names[state->fpv_mode % 3], focused, 1);
-            else if (i == 5) { swprintf(tune_buf, 32, L"%+d\x00B0", state->fpv_pitch_deg); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (i == 6) { swprintf(tune_buf, 32, L"%.2f m", 1.58f + state->fpv_height_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (i == 7) { swprintf(tune_buf, 32, L"%+.2f m", 0.24f + state->fpv_fwd_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (i == 8) { swprintf(tune_buf, 32, L"%d\x00B0", fov_v); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (i == 5) value_chip(dc, control_rect, auto_names[state->fpv_auto_trigger & 3], focused, 1);
+            else if (i == 6) toggle_switch(dc, control_rect, state->fpv_hide_head != 0, focused);
+            else if (i == 7) { swprintf(tune_buf, 32, L"%+d\x00B0", state->fpv_pitch_deg); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (i == 8) { swprintf(tune_buf, 32, L"%.2f m", 1.58f + state->fpv_height_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (i == 9) { swprintf(tune_buf, 32, L"%+.2f m", 0.24f + state->fpv_fwd_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (i == 10) { swprintf(tune_buf, 32, L"%d\x00B0", fov_v); value_chip(dc, control_rect, tune_buf, focused, 1); }
             else { if (grp_v == 0) value_chip(dc, control_rect, L"Off", focused, 1); else { swprintf(tune_buf, 32, L"%.2f m", grp_v * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); } }
         } else if (state->topbar_tab == TOPBAR_SETTINGS) {
-            const wchar_t *sett_items[] = { L"Master preset", L"Appearance & theme...", L"Controls & keybinds...", L"All settings..." };
+            const wchar_t *sett_items[] = { L"Layout", L"Appearance & theme...", L"Controls & keybinds...", L"All settings..." };
             text(dc, font_main, sett_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-            if (i == 0) value_chip(dc, control_rect, master_preset_names[state->master_preset], focused, 1);
+            if (i == 0) value_chip(dc, control_rect, layout_style_names[state->layout_style], focused, 1);
             else if (i == 1) value_chip(dc, control_rect, theme_choices[bindings->theme_choice], focused, 0);
             else if (i == 2) value_chip(dc, control_rect, L"Keybinds", focused, 0);
             else value_chip(dc, control_rect, L"Open", focused, 0);
@@ -1695,6 +2004,7 @@ static void draw_modern_footer(HDC dc, RECT footer, const MenuState *state, cons
     int icon_sz = 20;
     int icon_y = footer.top + (footer.bottom - footer.top - icon_sz) / 2;
     int x = footer.left + 12;
+    COLORREF leg = RGB(238, 242, 248);
     if (state->page == PAGE_FAVORITE_SEARCH) {
         const struct { uint32_t bit; const wchar_t *label; int w; } tips[] = {
             { PAD_A, L"Enter", 70 },
@@ -1709,12 +2019,12 @@ static void draw_modern_footer(HDC dc, RECT footer, const MenuState *state, cons
                 controller_artwork_draw(dc, x, by, 20, 16, PAD_LB, ps);
                 controller_artwork_draw(dc, x + 22, by, 20, 16, PAD_RB, ps);
                 RECT lr = { x + 46, footer.top, x + tips[ti].w, footer.bottom };
-                text(dc, font_small, tips[ti].label, lr, theme->muted, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                text(dc, font_small, tips[ti].label, lr, leg, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
                 x += tips[ti].w + 4;
             } else {
                 controller_artwork_draw(dc, x, icon_y, icon_sz, icon_sz, tips[ti].bit, ps);
                 RECT lr = { x + 24, footer.top, x + tips[ti].w, footer.bottom };
-                text(dc, font_small, tips[ti].label, lr, theme->muted, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                text(dc, font_small, tips[ti].label, lr, leg, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
                 x += tips[ti].w + 4;
             }
         }
@@ -1726,43 +2036,57 @@ static void draw_modern_footer(HDC dc, RECT footer, const MenuState *state, cons
     }
     controller_artwork_draw(dc, x, icon_y, icon_sz, icon_sz, 0, ps);
     RECT nav_r = { x + 26, footer.top, x + 76, footer.bottom };
-    text(dc, font_small, L"Nav", nav_r, theme->muted, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    text(dc, font_small, L"Nav", nav_r, leg, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     x += 78;
     controller_artwork_draw(dc, x, icon_y, icon_sz, icon_sz, PAD_A, ps);
     RECT a_r = { x + 25, footer.top, x + 80, footer.bottom };
-    text(dc, font_small, L"Select", a_r, theme->muted, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    text(dc, font_small, L"Select", a_r, leg, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     x += 82;
     controller_artwork_draw(dc, x, icon_y, icon_sz, icon_sz, PAD_B, ps);
     RECT b_r = { x + 25, footer.top, x + 76, footer.bottom };
-    text(dc, font_small, L"Close", b_r, theme->muted, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    text(dc, font_small, L"Close", b_r, leg, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     x += 78;
     if (!compact && footer.right - x > 140) {
         int bump_y = footer.top + (footer.bottom - footer.top - 16) / 2;
         controller_artwork_draw(dc, x, bump_y, 20, 16, PAD_LB, ps);
-        controller_artwork_draw(dc, x + 24, bump_y, 20, 16, PAD_RB, ps);
-        RECT tab_r = { x + 50, footer.top, x + 92, footer.bottom };
-        text(dc, font_small, L"Tabs", tab_r, theme->muted, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        x += 92;
+        controller_artwork_draw(dc, x + 22, bump_y, 20, 16, PAD_RB, ps);
+        RECT tab_r = { x + 46, footer.top, x + 86, footer.bottom };
+        text(dc, font_small, L"Tabs", tab_r, leg, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        x += 88;
+    }
+    if (!compact && state->page == PAGE_MAIN && menu_is_top_edge_layout(state) && (state->topbar_tab == TOPBAR_CHEATS || state->topbar_tab == TOPBAR_SETTINGS) && footer.right - x > 160) {
+        int trig_y = footer.top + (footer.bottom - footer.top - 16) / 2;
+        controller_artwork_draw(dc, x, trig_y, 22, 16, PAD_LT, ps);
+        controller_artwork_draw(dc, x + 24, trig_y, 22, 16, PAD_RT, ps);
+        RECT str = { x + 50, footer.top, x + 114, footer.bottom };
+        text(dc, font_small, L"Sub-tabs", str, leg, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        x += 116;
     }
     if (state->page == PAGE_MAIN && state->layout_style != LAYOUT_CLASSIC && footer.right - x > 140) {
         controller_artwork_draw(dc, x, icon_y, icon_sz, icon_sz, PAD_Y, ps);
-        RECT sr = { x + 24, footer.top, x + 80, footer.bottom };
-        text(dc, font_small, L"Search", sr, theme->muted, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        x += 82;
+        RECT sr = { x + 24, footer.top, x + 78, footer.bottom };
+        text(dc, font_small, L"Search", sr, leg, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        x += 80;
     }
     if (footer.right - x > 90) {
         RECT hint = { x + 6, footer.top, footer.right - 12, footer.bottom };
         wchar_t buf[128];
         if (message && message[0]) lstrcpynW(buf, message, 128);
+        else if (state->page == PAGE_MAIN && menu_is_top_edge_layout(state) && (state->topbar_tab == TOPBAR_CHEATS || state->topbar_tab == TOPBAR_SETTINGS || state->topbar_tab == TOPBAR_PHOTO))
+            wcscpy(buf, L"D-Pad ◄►: Change");
         else swprintf(buf, 128, L"%ls", layout_style_names[state->layout_style]);
-        text(dc, font_small, buf, hint, theme->accent, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        text(dc, font_small, buf, hint, (message && message[0]) ? theme->accent : leg, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
+}
+
+static void draw_modern_tab_rows(HDC dc, RECT panel, int start_y, int item_h, int gap, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const int *cheat_states, const int *cheat_enabled, int ko_state) {
+    draw_modern_tab_rows_ex(dc, panel, start_y, item_h, gap, 1, state, bindings, theme, cheat_states, cheat_enabled, ko_state);
 }
 
 static void draw_sideblade_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, int conflict, int owner_player, int has_owner, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
     int ps = state->playstation_icons, style = bindings->box_style;
-    const wchar_t *tabs[] = { L"Favorites", L"Actions", L"Lobby", L"Cheats", L"Photo", L"Settings" };
-    const wchar_t *headers[] = { L"PINNED FAVORITES", L"QUICK ACTIONS", L"ONLINE LOBBY", L"LIVE CHEATS", L"PHOTO MODE", L"SETTINGS" };
+    const wchar_t *tabs[] = { L"Quick", L"Lobby", L"Cheats", L"Photo", L"Settings" };
+    const wchar_t *headers[] = { L"QUICK ACTIONS & FAVORITES", L"ONLINE LOBBY", L"LIVE CHEATS", L"PHOTO MODE", L"SETTINGS" };
 
     RECT rail = { 14, 14, 168, r.bottom - 14 };
     row_surface(dc, rail, style, style == 3 ? 16 : 8, theme->surface, theme->border);
@@ -1798,8 +2122,8 @@ static void draw_sideblade_menu(HDC dc, RECT r, const MenuState *state, const Ov
 
 static void draw_bottomdock_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, int conflict, int owner_player, int has_owner, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
     int ps = state->playstation_icons, style = bindings->box_style;
-    const wchar_t *tabs[] = { L"Favorites", L"Actions", L"Lobby", L"Cheats", L"Photo", L"Settings" };
-    const wchar_t *headers[] = { L"PINNED FAVORITES", L"QUICK MATCH ACTIONS", L"PARSECTAGON LOBBY", L"LIVE CHEATS & LAB", L"PHOTO MODE", L"APPEARANCE & SYSTEM" };
+    const wchar_t *tabs[] = { L"Quick", L"Lobby", L"Cheats", L"Photo", L"Settings" };
+    const wchar_t *headers[] = { L"QUICK ACTIONS & FAVORITES", L"PARSECTAGON LOBBY", L"LIVE CHEATS & LAB", L"PHOTO MODE", L"APPEARANCE & SYSTEM" };
 
     int item_count = topbar_tab_rows_for(state);
     int drawer_w = 640, drawer_h = 44 + item_count * 46 + 44;
@@ -1821,8 +2145,8 @@ static void draw_bottomdock_menu(HDC dc, RECT r, const MenuState *state, const O
     RECT bn = { dock.left + 44, dock.top, dock.left + 150, dock.bottom };
     text(dc, font_stat_label, OVERLAY_GAME_NAME, bn, theme->accent, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    int visible_tabs = 4 + UFC6_ENABLE_LOBBY + UFC6_ENABLE_PHOTO;
-    int tab_x = dock.left + 146, tab_w = visible_tabs >= 6 ? 84 : 102;
+    int visible_tabs = 3 + UFC6_ENABLE_LOBBY + UFC6_ENABLE_PHOTO;
+    int tab_x = dock.left + 146, tab_w = 102;
     controller_artwork_draw(dc, tab_x - 34, dock.top + 12, 28, 22, PAD_LB, ps);
     for (int t = 0, slot = 0; t < TOPBAR_COUNT; ++t) {
         if ((!UFC6_ENABLE_LOBBY && t == TOPBAR_LOBBY) || (!UFC6_ENABLE_PHOTO && t == TOPBAR_PHOTO)) continue;
@@ -1842,8 +2166,8 @@ static void draw_bottomdock_menu(HDC dc, RECT r, const MenuState *state, const O
 
 static void draw_bento_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, int conflict, int owner_player, int has_owner, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
     int ps = state->playstation_icons, style = bindings->box_style;
-    const wchar_t *tabs[] = { L"Favorites", L"Quick Actions", L"Fight Lobby", L"Live Cheats", L"Photo Mode", L"UI & Settings" };
-    const wchar_t *headers[] = { L"PINNED FAVORITES", L"QUICK MATCH DASHBOARD", L"ONLINE MATCHMAKING", L"CHEATS & SPARRING", L"CAMERA & FX", L"OVERLAY PRESETS" };
+    const wchar_t *tabs[] = { L"Quick Actions", L"Fight Lobby", L"Live Cheats", L"Photo Mode", L"UI & Settings" };
+    const wchar_t *headers[] = { L"QUICK ACTIONS & FAVORITES", L"ONLINE MATCHMAKING", L"CHEATS & SPARRING", L"CAMERA & FX", L"OVERLAY PRESETS" };
 
     RECT shell = { 16, 16, r.right - 16, r.bottom - 16 };
     row_surface(dc, shell, style, style == 3 ? 20 : 12, theme->surface, theme->border);
@@ -1884,7 +2208,7 @@ static void draw_bento_menu(HDC dc, RECT r, const MenuState *state, const Overla
 
 static void draw_broadcast_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, int conflict, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
     int ps = state->playstation_icons, style = bindings->box_style;
-    const wchar_t *tabs[] = { L"FAV", L"ACT", L"LOBBY", L"CHEATS", L"PHOTO", L"UI" };
+    const wchar_t *tabs[] = { L"QUICK", L"LOBBY", L"CHEATS", L"PHOTO", L"UI" };
     RECT card = { 14, 14, r.right - 14, r.bottom - 14 };
     row_surface(dc, card, style, style == 3 ? 12 : 4, theme->surface, theme->border);
     RECT bar = { card.left, card.top + 4, card.left + 5, card.bottom - 4 };
@@ -1896,7 +2220,7 @@ static void draw_broadcast_menu(HDC dc, RECT r, const MenuState *state, const Ov
     controller_artwork_draw(dc, card.right - 76, card.top + 11, 24, 20, PAD_LB, ps);
     controller_artwork_draw(dc, card.right - 46, card.top + 11, 24, 20, PAD_RB, ps);
 
-    int tx = card.left + 16, tw = (4 + UFC6_ENABLE_LOBBY + UFC6_ENABLE_PHOTO) >= 6 ? 80 : 96;
+    int tx = card.left + 16, tw = 96;
     for (int t = 0, slot = 0; t < TOPBAR_COUNT; ++t) {
         if ((!UFC6_ENABLE_LOBBY && t == TOPBAR_LOBBY) || (!UFC6_ENABLE_PHOTO && t == TOPBAR_PHOTO)) continue;
         RECT tb = { tx + slot * (tw + 6), card.top + 44, tx + (slot + 1) * tw + slot * 6, card.top + 72 };
@@ -1913,8 +2237,8 @@ static void draw_broadcast_menu(HDC dc, RECT r, const MenuState *state, const Ov
 
 static void draw_octagon_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, int conflict, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
     int ps = state->playstation_icons;
-    const wchar_t *tabs[] = { L"Favorites", L"Actions", L"Lobby", L"Cheats", L"Photo", L"Settings" };
-    const wchar_t *headers[] = { L"PINNED FAVORITES", L"OCTAGON ACTIONS", L"FIGHT LOBBY", L"LIVE CHEATS", L"PHOTO & FX", L"UI & SETTINGS" };
+    const wchar_t *tabs[] = { L"Quick", L"Lobby", L"Cheats", L"Photo", L"Settings" };
+    const wchar_t *headers[] = { L"QUICK ACTIONS & FAVORITES", L"FIGHT LOBBY", L"LIVE CHEATS", L"PHOTO & FX", L"UI & SETTINGS" };
 
     RECT hub = { 20, 68, 250, r.bottom - 68 };
     row_surface(dc, hub, 4, 24, theme->surface, theme->accent);
@@ -1943,8 +2267,233 @@ static void draw_octagon_menu(HDC dc, RECT r, const MenuState *state, const Over
     draw_modern_footer(dc, foot, state, theme, 4, ps, message && message[0] ? message : (conflict ? L"Game Bar active" : NULL), 0);
 }
 
+static void draw_apex_drop_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const CareerSnapshot *career_state, int conflict, int owner_player, int has_owner, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
+    int ps = state->playstation_icons, style = bindings->box_style;
+    const wchar_t *tabs[] = { L"Quick", L"Lobby", L"Cheats", L"Photo", L"Settings" };
+    RECT shell = { 10, 6, r.right - 10, r.bottom - 8 };
+    row_surface(dc, shell, style, style == 3 ? 16 : 10, theme->surface, theme->border);
+    RECT accent_bar = { shell.left + 2, shell.top, shell.right - 2, shell.top + 3 };
+    HBRUSH ab = CreateSolidBrush(theme->accent); FillRect(dc, &accent_bar, ab); DeleteObject(ab);
+
+    lobby_brand_mark_draw(dc, shell.left + 16, shell.top + 14);
+    RECT bn = { shell.left + 48, shell.top + 12, shell.left + 190, shell.top + 38 };
+    text(dc, font_stat_label, L"PARSECTAGON", bn, theme->accent, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    int visible_tabs = 3 + UFC6_ENABLE_LOBBY + UFC6_ENABLE_PHOTO;
+    int tab_w = 104;
+    int total_tw = visible_tabs * tab_w + (visible_tabs - 1) * 6;
+    int tab_x = (shell.left + shell.right - total_tw) / 2;
+    controller_artwork_draw(dc, tab_x - 34, shell.top + 14, 28, 22, PAD_LB, ps);
+    for (int t = 0, slot = 0; t < TOPBAR_COUNT; ++t) {
+        if ((!UFC6_ENABLE_LOBBY && t == TOPBAR_LOBBY) || (!UFC6_ENABLE_PHOTO && t == TOPBAR_PHOTO)) continue;
+        RECT tb = { tab_x + slot * (tab_w + 6), shell.top + 12, tab_x + (slot + 1) * tab_w + slot * 6, shell.top + 40 };
+        int act = (t == state->topbar_tab);
+        if (act) row_surface(dc, tb, style, style == 3 ? 12 : 6, theme->accent, theme->focus_border);
+        text(dc, font_small, tabs[t], tb, act ? RGB(255, 255, 255) : theme->muted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        ++slot;
+    }
+    controller_artwork_draw(dc, tab_x + total_tw + 6, shell.top + 14, 28, 22, PAD_RB, ps);
+
+    wchar_t tel[64];
+    if (career_state && career_state->ready) swprintf(tel, 64, L"$%lu · %lu SP", (unsigned long)career_state->balance[0], (unsigned long)career_state->balance[1]);
+    else if (owner_player > 0) swprintf(tel, 64, L"P%d Active", owner_player);
+    else wcscpy(tel, has_owner ? L"P1 Active" : L"Ready");
+    RECT tr = { shell.right - 188, shell.top + 12, shell.right - 16, shell.top + 40 };
+    row_surface(dc, tr, style, style == 3 ? 12 : 6, RGB(18, 34, 26), RGB(40, 100, 65));
+    text(dc, font_small, tel, tr, RGB(120, 240, 160), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+    RECT div = { shell.left + 14, shell.top + 50, shell.right - 14, shell.top + 51 };
+    HBRUSH db = CreateSolidBrush(theme->border); FillRect(dc, &div, db); DeleteObject(db);
+
+    if (state->topbar_tab == TOPBAR_CHEATS)
+        draw_inline_cheats_body(dc, shell, shell.top + 58, state, bindings, theme, career_state, cheat_states, cheat_enabled, ko_state, style, 0);
+    else if (state->topbar_tab == TOPBAR_SETTINGS)
+        draw_inline_settings_body(dc, shell, shell.top + 58, state, bindings, theme, conflict, style, 0);
+    else
+        draw_modern_tab_rows_ex(dc, shell, shell.top + 60, 42, 8, 2, state, bindings, theme, cheat_states, cheat_enabled, ko_state);
+    RECT foot = { shell.left + 12, shell.bottom - 38, shell.right - 12, shell.bottom - 8 };
+    draw_modern_footer(dc, foot, state, theme, style, ps, message && message[0] ? message : (conflict ? L"Game Bar active" : NULL), 0);
+}
+
+static void draw_corner_flyout_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const CareerSnapshot *career_state, int conflict, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
+    int ps = state->playstation_icons, style = bindings->box_style;
+    const wchar_t *tabs[] = { L"QUICK", L"LOBBY", L"CHEATS", L"PHOTO", L"UI" };
+    RECT card = { 8, 6, r.right - 8, r.bottom - 8 };
+    row_surface(dc, card, style, style == 3 ? 14 : 8, theme->surface, theme->border);
+    RECT edge = { card.right - 4, card.top + 4, card.right, card.bottom - 4 };
+    HBRUSH ab = CreateSolidBrush(theme->accent); FillRect(dc, &edge, ab); DeleteObject(ab);
+
+    lobby_brand_mark_draw(dc, card.left + 14, card.top + 11);
+    RECT bn = { card.left + 44, card.top + 9, card.right - 120, card.top + 35 };
+    text(dc, font_stat_label, L"PARSECTAGON", bn, theme->accent, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    if (career_state && career_state->ready) {
+        wchar_t tel[48]; swprintf(tel, 48, L"$%lu · %lu SP", (unsigned long)career_state->balance[0], (unsigned long)career_state->balance[1]);
+        RECT tr = { card.right - 150, card.top + 10, card.right - 16, card.top + 34 };
+        text(dc, font_small, tel, tr, RGB(120, 240, 160), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    }
+
+    int visible_tabs = 3 + UFC6_ENABLE_LOBBY + UFC6_ENABLE_PHOTO;
+    int tx = card.left + 14, tw = (card.right - card.left - 34 - (visible_tabs - 1) * 4) / visible_tabs;
+    for (int t = 0, slot = 0; t < TOPBAR_COUNT; ++t) {
+        if ((!UFC6_ENABLE_LOBBY && t == TOPBAR_LOBBY) || (!UFC6_ENABLE_PHOTO && t == TOPBAR_PHOTO)) continue;
+        RECT tb = { tx + slot * (tw + 4), card.top + 42, tx + (slot + 1) * tw + slot * 4, card.top + 68 };
+        int act = (t == state->topbar_tab);
+        row_surface(dc, tb, style, 6, act ? theme->accent : RGB(18, 22, 31), act ? theme->focus_border : theme->border);
+        text(dc, font_small, tabs[t], tb, act ? RGB(255, 255, 255) : theme->muted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        ++slot;
+    }
+
+    if (state->topbar_tab == TOPBAR_CHEATS)
+        draw_inline_cheats_body(dc, card, card.top + 76, state, bindings, theme, career_state, cheat_states, cheat_enabled, ko_state, style, 0);
+    else if (state->topbar_tab == TOPBAR_SETTINGS)
+        draw_inline_settings_body(dc, card, card.top + 76, state, bindings, theme, conflict, style, 0);
+    else
+        draw_modern_tab_rows_ex(dc, card, card.top + 78, 38, 6, 1, state, bindings, theme, cheat_states, cheat_enabled, ko_state);
+    RECT foot = { card.left + 12, card.bottom - 38, card.right - 14, card.bottom - 8 };
+    draw_modern_footer(dc, foot, state, theme, style, ps, message && message[0] ? message : (conflict ? L"Game Bar" : NULL), 1);
+}
+
+static void draw_top_bento_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const CareerSnapshot *career_state, int conflict, int owner_player, int has_owner, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
+    int ps = state->playstation_icons, style = bindings->box_style;
+    const wchar_t *tabs[] = { L"Quick", L"Lobby", L"Cheats", L"Photo", L"Settings" };
+    RECT shell = { 10, 6, r.right - 10, r.bottom - 8 };
+    row_surface(dc, shell, style, style == 3 ? 18 : 12, theme->surface, theme->border);
+
+    lobby_brand_mark_draw(dc, shell.left + 16, shell.top + 12);
+    RECT bn = { shell.left + 48, shell.top + 10, shell.left + 210, shell.top + 36 };
+    text(dc, font_stat_label, L"COMMAND DECK", bn, theme->accent, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    int visible_tabs = 3 + UFC6_ENABLE_LOBBY + UFC6_ENABLE_PHOTO;
+    int tab_w = 96;
+    int total_tw = visible_tabs * tab_w + (visible_tabs - 1) * 5;
+    int tab_x = (shell.left + shell.right - total_tw) / 2;
+    controller_artwork_draw(dc, tab_x - 32, shell.top + 12, 26, 22, PAD_LB, ps);
+    for (int t = 0, slot = 0; t < TOPBAR_COUNT; ++t) {
+        if ((!UFC6_ENABLE_LOBBY && t == TOPBAR_LOBBY) || (!UFC6_ENABLE_PHOTO && t == TOPBAR_PHOTO)) continue;
+        RECT tb = { tab_x + slot * (tab_w + 5), shell.top + 10, tab_x + (slot + 1) * tab_w + slot * 5, shell.top + 36 };
+        int act = (t == state->topbar_tab);
+        if (act) row_surface(dc, tb, style, style == 3 ? 12 : 6, theme->accent, theme->focus_border);
+        text(dc, font_small, tabs[t], tb, act ? RGB(255, 255, 255) : theme->muted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        ++slot;
+    }
+    controller_artwork_draw(dc, tab_x + total_tw + 4, shell.top + 12, 26, 22, PAD_RB, ps);
+
+    if (state->topbar_tab == TOPBAR_CHEATS) {
+        draw_inline_cheats_body(dc, shell, shell.top + 48, state, bindings, theme, career_state, cheat_states, cheat_enabled, ko_state, style, 0);
+        RECT foot = { shell.left + 14, shell.bottom - 38, shell.right - 14, shell.bottom - 8 };
+        draw_modern_footer(dc, foot, state, theme, style, ps, message && message[0] ? message : (conflict ? L"Game Bar active" : NULL), 0);
+        return;
+    }
+    if (state->topbar_tab == TOPBAR_SETTINGS) {
+        draw_inline_settings_body(dc, shell, shell.top + 48, state, bindings, theme, conflict, style, 0);
+        RECT foot = { shell.left + 14, shell.bottom - 38, shell.right - 14, shell.bottom - 8 };
+        draw_modern_footer(dc, foot, state, theme, style, ps, message && message[0] ? message : (conflict ? L"Game Bar active" : NULL), 0);
+        return;
+    }
+
+    /* Left Bento Telemetry Card */
+    RECT left = { shell.left + 14, shell.top + 48, shell.left + 244, shell.bottom - 48 };
+    row_surface(dc, left, style, 8, RGB(14, 18, 25), theme->border);
+    RECT lh = { left.left + 14, left.top + 10, left.right - 14, left.top + 30 };
+    text(dc, font_stat_label, L"LIVE STATUS", lh, theme->accent, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    const wchar_t *st_lbls[4] = {
+        cheat_enabled[LIVE_STAMINA] ? L"Stamina: Infinite" : L"Stamina: Normal",
+        cheat_enabled[LIVE_HEALTH] ? L"Damage: Blocked" : L"Damage: Normal",
+        (career_state && career_state->longevity_enabled) ? L"Longevity: Protected" : L"Longevity: Normal",
+        owner_player > 0 ? L"Controller: P1 Ready" : (has_owner ? L"Controller: Ready" : L"Controller: Waiting")
+    };
+    for (int k = 0; k < 4; ++k) {
+        RECT sr = { left.left + 12, left.top + 38 + k * 38, left.right - 12, left.top + 68 + k * 38 };
+        int on = (k == 0 && cheat_enabled[LIVE_STAMINA]) || (k == 1 && cheat_enabled[LIVE_HEALTH]) || (k == 2 && career_state && career_state->longevity_enabled);
+        row_surface(dc, sr, style, 6, on ? RGB(18, 42, 28) : RGB(20, 24, 34), on ? RGB(46, 130, 78) : theme->border);
+        text(dc, font_small, st_lbls[k], sr, on ? RGB(120, 240, 160) : theme->muted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
+    if (career_state && career_state->ready) {
+        wchar_t funds[64]; swprintf(funds, 64, L"$%lu · %lu SP", (unsigned long)career_state->balance[0], (unsigned long)career_state->balance[1]);
+        RECT fr = { left.left + 12, left.bottom - 42, left.right - 12, left.bottom - 12 };
+        row_surface(dc, fr, style, 6, RGB(22, 28, 40), theme->accent);
+        text(dc, font_small, funds, fr, RGB(255, 255, 255), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
+
+    RECT right = { left.right + 12, shell.top + 48, shell.right - 14, shell.bottom - 48 };
+    draw_modern_tab_rows_ex(dc, right, right.top + 4, 38, 6, 1, state, bindings, theme, cheat_states, cheat_enabled, ko_state);
+    RECT foot = { shell.left + 14, shell.bottom - 40, shell.right - 14, shell.bottom - 8 };
+    draw_modern_footer(dc, foot, state, theme, style, ps, message && message[0] ? message : (conflict ? L"Game Bar active" : NULL), 0);
+}
+
+static void draw_dynamic_pill_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const CareerSnapshot *career_state, int conflict, int owner_player, int has_owner, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
+    int ps = state->playstation_icons;
+    const wchar_t *tabs[] = { L"Quick", L"Lobby", L"Cheats", L"Photo", L"Settings" };
+    const wchar_t *headers[] = { L"QUICK ACTIONS & FAVORITES", L"PARSECTAGON LOBBY", L"CHEATS & CAREER LAB", L"PHOTO & FPV CAMERA", L"OVERLAY SETTINGS" };
+
+    /* Top-Center Dynamic Island Pill */
+    int pill_w = r.right - 40;
+    if (pill_w > 900) pill_w = 900;
+    int pill_left = (r.right - pill_w) / 2;
+    RECT pill = { pill_left, 4, pill_left + pill_w, 50 };
+    row_surface(dc, pill, 3, 23, theme->surface, theme->border);
+
+    /* Crimson live dot + Brand */
+    HBRUSH dotb = CreateSolidBrush(theme->accent);
+    HPEN dotp = CreatePen(PS_SOLID, 1, theme->accent);
+    HGDIOBJ ob = SelectObject(dc, dotb), op = SelectObject(dc, dotp);
+    Ellipse(dc, pill.left + 16, pill.top + 18, pill.left + 26, pill.top + 28);
+    SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(dotb); DeleteObject(dotp);
+    RECT bn = { pill.left + 32, pill.top, pill.left + 160, pill.bottom };
+    text(dc, font_stat_label, L"PARSECTAGON", bn, RGB(255, 255, 255), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    int visible_tabs = 3 + UFC6_ENABLE_LOBBY + UFC6_ENABLE_PHOTO;
+    int tab_w = 94, tab_gap = 6;
+    int total_tw = visible_tabs * tab_w + (visible_tabs - 1) * tab_gap;
+    int tab_x = (pill.left + pill.right - total_tw) / 2;
+    controller_artwork_draw(dc, tab_x - 32, pill.top + 12, 26, 22, PAD_LB, ps);
+    for (int t = 0, slot = 0; t < TOPBAR_COUNT; ++t) {
+        if ((!UFC6_ENABLE_LOBBY && t == TOPBAR_LOBBY) || (!UFC6_ENABLE_PHOTO && t == TOPBAR_PHOTO)) continue;
+        RECT tb = { tab_x + slot * (tab_w + tab_gap), pill.top + 9, tab_x + (slot + 1) * tab_w + slot * tab_gap, pill.bottom - 9 };
+        int act = (t == state->topbar_tab);
+        if (act) row_surface(dc, tb, 3, 14, theme->accent, theme->focus_border);
+        text(dc, font_small, tabs[t], tb, act ? RGB(255, 255, 255) : theme->muted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        ++slot;
+    }
+    controller_artwork_draw(dc, tab_x + total_tw + 6, pill.top + 12, 26, 22, PAD_RB, ps);
+
+    /* Right status chip inside pill */
+    wchar_t chip[32];
+    if (cheat_enabled[LIVE_STAMINA]) wcscpy(chip, L"STAM ∞");
+    else if (career_state && career_state->ready) swprintf(chip, 32, L"%lu SP", (unsigned long)career_state->balance[1]);
+    else if (owner_player > 0) swprintf(chip, 32, L"P%d", owner_player);
+    else wcscpy(chip, has_owner ? L"P1" : L"LIVE");
+    RECT cr = { pill.right - 92, pill.top + 10, pill.right - 14, pill.bottom - 10 };
+    row_surface(dc, cr, 3, 12, RGB(18, 42, 28), RGB(46, 130, 78));
+    text(dc, font_small, chip, cr, RGB(120, 240, 160), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+    /* Expanded Rounded Glass Drawer below Pill */
+    RECT drawer = { 16, 58, r.right - 16, r.bottom - 8 };
+    row_surface(dc, drawer, 3, 18, theme->surface, theme->border);
+    if (state->topbar_tab == TOPBAR_CHEATS) {
+        draw_inline_cheats_body(dc, drawer, drawer.top + 10, state, bindings, theme, career_state, cheat_states, cheat_enabled, ko_state, 3, 1);
+    } else if (state->topbar_tab == TOPBAR_SETTINGS) {
+        draw_inline_settings_body(dc, drawer, drawer.top + 10, state, bindings, theme, conflict, 3, 1);
+    } else {
+        RECT dh = { drawer.left + 18, drawer.top + 10, drawer.right - 180, drawer.top + 32 };
+        text(dc, font_stat_label, headers[state->topbar_tab], dh, theme->accent, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        if (career_state && career_state->ready) {
+            wchar_t funds[64]; swprintf(funds, 64, L"Career: $%lu · %lu SP", (unsigned long)career_state->balance[0], (unsigned long)career_state->balance[1]);
+            RECT fr = { drawer.right - 260, drawer.top + 10, drawer.right - 18, drawer.top + 32 };
+            text(dc, font_small, funds, fr, RGB(120, 240, 160), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        }
+        draw_modern_tab_rows_ex(dc, drawer, drawer.top + 38, 40, 7, 2, state, bindings, theme, cheat_states, cheat_enabled, ko_state);
+    }
+    RECT foot = { drawer.left + 14, drawer.bottom - 36, drawer.right - 14, drawer.bottom - 8 };
+    draw_modern_footer(dc, foot, state, theme, 3, ps, message && message[0] ? message : (conflict ? L"Game Bar active" : NULL), 0);
+}
+
 static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const CareerSnapshot *career_state, const LobbySnapshot *lobby, const int *cheat_states, const int *cheat_enabled, int ko_state, int conflict, int owner_player, int has_owner, const wchar_t *message){
-    (void)career_state;(void)lobby;(void)cheat_states;
+    (void)lobby;(void)cheat_states;
+    if (state->layout_style == LAYOUT_APEX_DROP) { draw_apex_drop_menu(dc, r, state, bindings, theme, career_state, conflict, owner_player, has_owner, message, cheat_states, cheat_enabled, ko_state); return; }
+    if (state->layout_style == LAYOUT_CORNER_FLYOUT) { draw_corner_flyout_menu(dc, r, state, bindings, theme, career_state, conflict, message, cheat_states, cheat_enabled, ko_state); return; }
+    if (state->layout_style == LAYOUT_TOP_BENTO) { draw_top_bento_menu(dc, r, state, bindings, theme, career_state, conflict, owner_player, has_owner, message, cheat_states, cheat_enabled, ko_state); return; }
+    if (state->layout_style == LAYOUT_DYNAMIC_PILL) { draw_dynamic_pill_menu(dc, r, state, bindings, theme, career_state, conflict, owner_player, has_owner, message, cheat_states, cheat_enabled, ko_state); return; }
     if (state->layout_style == LAYOUT_SIDEBLADE) { draw_sideblade_menu(dc, r, state, bindings, theme, conflict, owner_player, has_owner, message, cheat_states, cheat_enabled, ko_state); return; }
     if (state->layout_style == LAYOUT_BOTTOMDOCK) { draw_bottomdock_menu(dc, r, state, bindings, theme, conflict, owner_player, has_owner, message, cheat_states, cheat_enabled, ko_state); return; }
     if (state->layout_style == LAYOUT_BENTO) { draw_bento_menu(dc, r, state, bindings, theme, conflict, owner_player, has_owner, message, cheat_states, cheat_enabled, ko_state); return; }
@@ -1970,10 +2519,10 @@ static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const Overl
     RECT brand_sub = { bar.left + 44, bar.top + 20, bar.left + 190, bar.bottom - 6 };
     text(dc, font_small, OVERLAY_BRAND_SUB, brand_sub, theme->text, DT_LEFT | DT_TOP | DT_SINGLELINE);
 
-    int visible_tabs = 4 + UFC6_ENABLE_LOBBY + UFC6_ENABLE_PHOTO;
-    const wchar_t *tab_names[] = { L"Favorites ▾", L"Actions ▾", L"Lobby ▾", L"Cheats ▾", L"Photo ▾", L"Settings ▾" };
+    int visible_tabs = 3 + UFC6_ENABLE_LOBBY + UFC6_ENABLE_PHOTO;
+    const wchar_t *tab_names[] = { L"Quick ▾", L"Lobby ▾", L"Cheats ▾", L"Photo ▾", L"Settings ▾" };
     int tab_start_x = bar.left + (is_island ? 202 : 210);
-    int tab_w = is_island ? (visible_tabs >= 6 ? 66 : 80) : (visible_tabs >= 6 ? 82 : 98);
+    int tab_w = is_island ? 80 : 98;
     controller_artwork_draw(dc, tab_start_x - 36, bar.top + 13, 30, 24, PAD_LB, ps);
 
     for (int t = 0, slot = 0; t < TOPBAR_COUNT; ++t) {
@@ -2013,8 +2562,7 @@ static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const Overl
     row_surface(dc, flyout, style, style == 3 ? 20 : 10, theme->surface, theme->border);
 
     const wchar_t *flyout_headers[] = {
-        L"PINNED FAVORITE ACTIONS",
-        L"QUICK MATCH ACTIONS",
+        L"QUICK ACTIONS & FAVORITES",
         L"PARSECTAGON ONLINE MATCHMAKING",
         L"LIVE CHEATS & SPARRING LAB",
         L"PHOTO MODE & CAMERA CONTROLS",
@@ -2037,16 +2585,18 @@ static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const Overl
         RECT label_rect = { row_rect.left + 18, row_rect.top, row_rect.right - 180, row_rect.bottom };
         RECT control_rect = { row_rect.right - 170, row_rect.top + 6, row_rect.right - 14, row_rect.bottom - 6 };
 
-        if (state->topbar_tab == TOPBAR_FAVORITES) {
-            draw_favorite_tab_row(dc, label_rect, control_rect, i, focused, state, theme, cheat_states, cheat_enabled, ko_state);
-        } else if (state->topbar_tab == TOPBAR_ACTIONS) {
-            const wchar_t *act_items[] = { L"Resume game", L"Take screenshot", L"Restart game...", L"Quit game...", L"Post-fight report..." };
-            text(dc, font_main, act_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-            if (i == 0) value_chip(dc, control_rect, L"Back to Octagon", focused, 0);
-            else if (i == 1) value_chip(dc, control_rect, L"Save PNG", focused, 0);
-            else if (i == 2) value_chip(dc, control_rect, L"Confirm", focused, 0);
-            else if (i == 3) value_chip(dc, control_rect, L"Confirm", focused, 0);
-            else if (i == 4) value_chip(dc, control_rect, L"View", focused, 0);
+        if (state->topbar_tab == TOPBAR_QUICK) {
+            if (i < 5) {
+                const wchar_t *act_items[] = { L"Resume game", L"Take screenshot", L"Restart game...", L"Quit game...", L"Post-fight report..." };
+                text(dc, font_main, act_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                if (i == 0) value_chip(dc, control_rect, L"Back to Octagon", focused, 0);
+                else if (i == 1) value_chip(dc, control_rect, L"Save PNG", focused, 0);
+                else if (i == 2) value_chip(dc, control_rect, L"Confirm", focused, 0);
+                else if (i == 3) value_chip(dc, control_rect, L"Confirm", focused, 0);
+                else if (i == 4) value_chip(dc, control_rect, L"View", focused, 0);
+            } else {
+                draw_favorite_tab_row(dc, label_rect, control_rect, i - 5, focused, state, theme, cheat_states, cheat_enabled, ko_state);
+            }
         } else if (state->topbar_tab == TOPBAR_LOBBY) {
             const wchar_t *lob_items[] = { L"Parsectagon Lobby Home", L"Browse fight rooms", L"Parsec Stream Quality Presets", L"Host a fight room" };
             text(dc, font_main, lob_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -2055,7 +2605,7 @@ static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const Overl
             else if (i == 2) value_chip(dc, control_rect, L"Presets", focused, 0);
             else if (i == 3) value_chip(dc, control_rect, L"Host Fight", focused, 0);
         } else if (state->topbar_tab == TOPBAR_CHEATS) {
-            const wchar_t *cht_items[] = { L"Player 1 Infinite Stamina", L"Player 1 No Damage", L"Next Hit KO (25s)", L"Career cheats...", L"Savegame backups..." };
+            const wchar_t *cht_items[] = { L"Player 1 Infinite Stamina", L"Player 1 No Damage", L"Next Hit KO (25s)", L"Career & Fighter Cheats...", L"Savegame backups..." };
             text(dc, font_main, cht_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             if (i == 0 || i == 1) {
                 int which = i == 0 ? LIVE_STAMINA : LIVE_HEALTH;
@@ -2065,11 +2615,11 @@ static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const Overl
                 else toggle_switch(dc, control_rect, cheat_enabled[which], focused);
             }
             else if (i == 2) toggle_switch(dc, control_rect, ko_state == 1, focused);
-            else if (i == 3) value_chip(dc, control_rect, L"Open", focused, 0);
-            else if (i == 4) value_chip(dc, control_rect, L"Open", focused, 0);
+            else if (i == 3 || i == 4) value_chip(dc, control_rect, L"Open", focused, 0);
         } else if (state->topbar_tab == TOPBAR_PHOTO) {
-            const wchar_t *pht_items[] = { L"📷  Enter Freecam Photo Mode", L"❄  Freeze Fight Action", L"🎨  Visual Effects & Filters...", L"🏷  Custom Watermark & Brand...", L"👁  FPV / POV Camera (Beta)", L"↕  FPV Pitch Angle", L"📏  FPV Eye Height", L"↔  FPV Forward / Back", L"🔭  FPV Field of View", L"🤼  FPV Grapple Auto-Exit" };
+            const wchar_t *pht_items[] = { L"📷  Enter Freecam Photo Mode", L"❄  Freeze Fight Action", L"🎨  Visual Effects & Filters...", L"🏷  Custom Watermark & Brand...", L"👁  FPV / POV Camera (Beta)", L"⚡  FPV Auto-Trigger", L"👤  FPV Hide Player Head", L"↕  FPV Pitch Angle", L"📏  FPV Eye Height", L"↔  FPV Forward / Back", L"🔭  FPV Field of View", L"🤼  FPV Grapple Auto-Exit" };
             static const wchar_t *fpv_names[] = { L"Off", L"Fighter 1", L"Fighter 2" };
+            static const wchar_t *auto_names[] = { L"Off (Manual)", L"Replays Only", L"Live Fight", L"Fight + Replays" };
             wchar_t tune_buf[32];
             int fov_v = (state->fpv_fov_deg >= 60 && state->fpv_fov_deg <= 110) ? state->fpv_fov_deg : 90;
             int grp_v = (state->fpv_grapple_cm < 0) ? 0 : (state->fpv_grapple_cm == 0 ? 65 : state->fpv_grapple_cm);
@@ -2079,15 +2629,17 @@ static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const Overl
             else if (i == 2) value_chip(dc, control_rect, L"10 FX Sliders", focused, 0);
             else if (i == 3) value_chip(dc, control_rect, L"PORTHEON ID", focused, 0);
             else if (i == 4) value_chip(dc, control_rect, fpv_names[state->fpv_mode % 3], focused, 1);
-            else if (i == 5) { swprintf(tune_buf, 32, L"%+d\x00B0", state->fpv_pitch_deg); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (i == 6) { swprintf(tune_buf, 32, L"%.2f m", 1.58f + state->fpv_height_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (i == 7) { swprintf(tune_buf, 32, L"%+.2f m", 0.24f + state->fpv_fwd_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (i == 8) { swprintf(tune_buf, 32, L"%d\x00B0", fov_v); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (i == 9) { if (grp_v == 0) value_chip(dc, control_rect, L"Off", focused, 1); else { swprintf(tune_buf, 32, L"%.2f m", grp_v * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); } }
+            else if (i == 5) value_chip(dc, control_rect, auto_names[state->fpv_auto_trigger & 3], focused, 1);
+            else if (i == 6) toggle_switch(dc, control_rect, state->fpv_hide_head != 0, focused);
+            else if (i == 7) { swprintf(tune_buf, 32, L"%+d\x00B0", state->fpv_pitch_deg); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (i == 8) { swprintf(tune_buf, 32, L"%.2f m", 1.58f + state->fpv_height_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (i == 9) { swprintf(tune_buf, 32, L"%+.2f m", 0.24f + state->fpv_fwd_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (i == 10) { swprintf(tune_buf, 32, L"%d\x00B0", fov_v); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (i == 11) { if (grp_v == 0) value_chip(dc, control_rect, L"Off", focused, 1); else { swprintf(tune_buf, 32, L"%.2f m", grp_v * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); } }
         } else if (state->topbar_tab == TOPBAR_SETTINGS) {
-            const wchar_t *sett_items[] = { L"Master preset", L"Appearance & theme...", L"Controls & keybinds...", L"All settings..." };
+            const wchar_t *sett_items[] = { L"Layout", L"Appearance & theme...", L"Controls & keybinds...", L"All settings..." };
             text(dc, font_main, sett_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-            if (i == 0) value_chip(dc, control_rect, master_preset_names[state->master_preset], focused, 1);
+            if (i == 0) value_chip(dc, control_rect, layout_style_names[state->layout_style], focused, 1);
             else if (i == 1) value_chip(dc, control_rect, theme_choices[bindings->theme_choice], focused, 0);
             else if (i == 2) value_chip(dc, control_rect, L"Keybinds", focused, 0);
             else if (i == 3) value_chip(dc, control_rect, L"Open", focused, 0);
@@ -2250,8 +2802,8 @@ static void draw_menu(HDC dc, RECT r) {
     const wchar_t *avatar_always_labels[]={L"Cancel",state.avatar_mode==2?L"Turn Off and restart":L"Turn On and restart"};
     const wchar_t *lobby_account_labels[]={L"Link or change account",L"Unlink this PC",L"Back"};
     const wchar_t *main_labels[]={L"Resume",L"Take screenshot",L"Restart game",L"Cheats",L"Photo Mode",L"Parsectagon",L"Settings",L"Quit game",L"Restart PC",L"Shut down PC"};
-    const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items"};
-    const wchar_t *photo_labels[]={state.photo_active?L"Continue camera":L"Enter Photo Mode",L"Freeze action",L"Hide HUD",L"Keep cage visible",L"Show controls panel",L"Reset camera",L"Take screenshot",L"Exit Photo Mode",L"Controls...",L"Filters & effects...",L"Watermark...",L"Back"};
+    const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items",L"UI style",L"Background",L"Background opacity",L"Background preset"};
+    const wchar_t *photo_labels[]={state.photo_active?L"Continue camera":L"Enter Photo Mode",L"Freeze action",L"Hide HUD",L"Keep cage visible",L"Show controls panel",L"Reset camera",L"Take screenshot",L"Exit Photo Mode",L"Controls...",L"Filters & effects...",L"Watermark...",L"Camera speed",L"Back"};
     const wchar_t *effect_labels[]={L"Filter",L"Filter strength",L"Exposure",L"Contrast",L"Saturation",L"Warmth",L"Vignette",L"Film grain",L"Cinematic bars",L"Reset effects",L"Back"};
     const wchar_t *mark_labels[]={L"Show watermark",L"Player name",L"Corner",L"Opacity",L"Size",L"Style",L"Font",L"Text color",L"Back"};
     const wchar_t *photo_control_labels[]={L"Move: left stick / I J K L",L"Look: right stick / arrow keys",L"Height: bumpers / U O",L"Zoom: triggers / Page Up, Down",L"Freeze: confirm button / P",L"Screenshot: left face button",L"Reset: top face button / Home",L"Exit: cancel button / Esc",L"Hide HUD: D-pad up / H",L"Keep cage: D-pad right / C",L"Controls panel: D-pad down / Tab",L"Back"};
@@ -2262,8 +2814,18 @@ static void draw_menu(HDC dc, RECT r) {
 #ifdef UFC4_OVERLAY
     const wchar_t *cheat_labels[]={L"Infinite stamina",L"No damage",L"Next hit KO",L"Unlock DLC & vanity items",L"Back"};
 #else
-    const wchar_t *cheat_labels[]={L"Infinite stamina",L"No damage",L"Next hit KO",L"Add money",L"Add skill points",L"Restore fitness to 100%",L"Refill training days",L"Never get old",L"Training point rewards",L"All sparring grades: A...",L"Max learned moves: 5★...",L"Move XP multiplier",L"Savegame backups...",L"Back"};
+    const wchar_t *cheat_labels[]={L"Infinite stamina",L"No damage",L"Next hit KO",L"Add money",L"Add skill points",L"Restore fitness to 100%",L"Refill training days",L"Never get old",L"Training point rewards",L"All sparring grades: A...",L"Max learned moves: 5★...",L"Move XP multiplier",L"Fighter stats editor...",L"Savegame backups...",L"Back"};
 #endif
+    const wchar_t *fighter_stat_labels[]={
+        L"Max all stats (100)",L"Boost all stats (+5)",
+        L"Stand-Up · Punch Speed",L"Stand-Up · Punch Power",L"Stand-Up · Accuracy",L"Stand-Up · Blocking",
+        L"Stand-Up · Head Movement",L"Stand-Up · Footwork",L"Stand-Up · Switch Stance",L"Stand-Up · Kick Speed",L"Stand-Up · Kick Power",
+        L"Grappling · Takedowns",L"Grappling · Takedown Defense",L"Grappling · Top Control",L"Grappling · Bottom Control",
+        L"Grappling · Submission Offense",L"Grappling · Submission Defense",L"Grappling · Ground Striking",
+        L"Grappling · Clinch Striking",L"Grappling · Clinch Control",L"Grappling · Clinch Throws",
+        L"Health · Cardio",L"Health · Chin",L"Health · Body",L"Health · Legs",L"Health · Recovery",L"Health · Cut Resistance",
+        L"Back"
+    };
     wchar_t backup_message[512];int backup_state=BACKUP_READY;
 #ifdef QUIT_MENU_TEST
     if(test_mode)wcscpy(backup_message,L"Test backup page; save files are never touched.");else
@@ -2271,7 +2833,7 @@ static void draw_menu(HDC dc, RECT r) {
     backup_state=save_backups_state(backup_message,512);
     const wchar_t *backup_labels[]={backup_state==BACKUP_BUSY?L"Creating backup...":L"Create savegame backup",L"Open backups folder",L"Back"};
     const wchar_t *startup_labels[]={L"Enable bypass",L"Restore startup screens",L"Back"};
-    const wchar_t *game_icons_labels[]={L"Xbox game icons",L"Keyboard & mouse icons",L"PlayStation game icons",L"Edit icon mappings...",L"Back"};
+    const wchar_t *game_icons_labels[]={L"Xbox game icons",L"Keyboard & mouse icons",L"PlayStation game icons",L"Open Controller Icons Mod...",L"Back"};
     const wchar_t *game_icons_confirm_labels[]={state.game_icons_from_overlay_change?L"Keep game icons":L"Cancel",state.game_icons_from_overlay_change?L"Match and restart game":L"Apply and restart game"};
     const wchar_t *career_labels[]={L"Cancel",state.career_kind==CAREER_GRADES?L"Set all grades to A":state.career_kind==CAREER_DAYS?L"Refill now":state.career_kind==CAREER_FITNESS?L"Restore now":L"Add now"};
     const wchar_t *binding_labels[]={L"Keyboard key...",L"Controller combo...",L"Clear keyboard key",state.binding_action==BIND_OPEN?L"Reset controller combo":L"Clear controller combo",L"Back"};
@@ -2285,28 +2847,387 @@ static void draw_menu(HDC dc, RECT r) {
         static const wchar_t *category_names[]={L"Appearance",L"Controls",L"Game & launcher",L"Files & support",L"Performance",L"Fighter account",L"Back"};
         static const wchar_t *category_values[]={L"Theme & size",L"Input",L"Startup",L"Files",L"Graphics",L"Parsectagon",L"Return"};
         int section=state.page==PAGE_SETTINGS_HOME?0:state.page==PAGE_APPEARANCE?1:state.page==PAGE_CONTROLS?2:state.page==PAGE_GAME_SETTINGS?3:state.page==PAGE_TOOLS?4:5;
-        const wchar_t *page_title=state.page==PAGE_SETTINGS?L"All settings":state.page==PAGE_THEME?L"Theme":state.page==PAGE_KEYBINDS?L"Keybinds":state.page==PAGE_BINDING?binding_names[state.binding_action]:state.page==PAGE_GAME_ICONS?L"Game input icons":state.page==PAGE_STARTUP?L"Startup screens":state.page==PAGE_PERFORMANCE?L"Performance":state.page==PAGE_CHEATS?L"Cheats":state.page==PAGE_BACKUPS?L"Savegame backups":state.page==PAGE_PHOTO?L"Photo Mode":state.page==PAGE_PHOTO_CONTROLS?L"Photo controls":state.page==PAGE_PHOTO_EFFECTS?L"Filters & effects":state.page==PAGE_PHOTO_WATERMARK?L"Photo watermark":state.page==PAGE_FAVORITE_SEARCH?(state.fav_search_mode?L"Search features":L"Favorites & search"):titles[section];
-        const wchar_t *page_description=state.page==PAGE_SETTINGS?L"Browse all overlay and system options":state.page==PAGE_THEME?L"Choose a color preset":state.page==PAGE_KEYBINDS?L"Assign keyboard keys and controller combinations":state.page==PAGE_BINDING?L"Record or clear an input":state.page==PAGE_GAME_ICONS?L"Choose prompts and edit game mappings":state.page==PAGE_STARTUP?L"Manage title and network bypass":state.page==PAGE_PERFORMANCE?L"PORTHEON graphics options; restart to apply":state.page==PAGE_CHEATS?L"Fight and career options for Player 1":state.page==PAGE_BACKUPS?L"Save in " OVERLAY_GAME_NAME L" before backing up":state.page==PAGE_PHOTO?L"Camera, freeze and capture controls":state.page==PAGE_PHOTO_CONTROLS?L"Close the overlay to control the camera":state.page==PAGE_PHOTO_EFFECTS?L"Adjust effects while Photo Mode is active":state.page==PAGE_PHOTO_WATERMARK?L"Style the name used in screenshots":state.page==PAGE_FAVORITE_SEARCH?(state.fav_search_mode?L"Spin carousel with Left/Right, A enters or opens":L"Spin carousel with Left/Right, A enters or pins"):descriptions[section];
+        const wchar_t *page_title=state.page==PAGE_SETTINGS?L"All settings":state.page==PAGE_THEME?L"Theme":state.page==PAGE_KEYBINDS?L"Keybinds":state.page==PAGE_BINDING?binding_names[state.binding_action]:state.page==PAGE_GAME_ICONS?L"Game input icons":state.page==PAGE_STARTUP?L"Startup screens":state.page==PAGE_PERFORMANCE?L"Performance":state.page==PAGE_CHEATS?L"Cheats":state.page==PAGE_FIGHTER_STATS?L"Fighter stats editor":state.page==PAGE_BACKUPS?L"Savegame backups":state.page==PAGE_PHOTO?L"Photo Mode":state.page==PAGE_PHOTO_CONTROLS?L"Photo controls":state.page==PAGE_PHOTO_EFFECTS?L"Filters & effects":state.page==PAGE_PHOTO_WATERMARK?L"Photo watermark":state.page==PAGE_FAVORITE_SEARCH?(state.fav_search_mode?L"Search features":L"Favorites & search"):titles[section];
+        const wchar_t *page_description=state.page==PAGE_SETTINGS?L"Browse all overlay and system options":state.page==PAGE_THEME?L"Choose a color preset":state.page==PAGE_KEYBINDS?L"Assign keyboard keys and controller combinations":state.page==PAGE_BINDING?L"Record or clear an input":state.page==PAGE_GAME_ICONS?L"Choose prompts and edit game mappings":state.page==PAGE_STARTUP?L"Manage title and network bypass":state.page==PAGE_PERFORMANCE?L"PORTHEON graphics options; restart to apply":state.page==PAGE_CHEATS?L"Fight and career options for Player 1":state.page==PAGE_FIGHTER_STATS?L"Left/Right: ±1  •  A: +5  •  Saves automatically in Career":state.page==PAGE_BACKUPS?L"Save in " OVERLAY_GAME_NAME L" before backing up":state.page==PAGE_PHOTO?L"Camera, freeze and capture controls":state.page==PAGE_PHOTO_CONTROLS?L"Close the overlay to control the camera":state.page==PAGE_PHOTO_EFFECTS?L"Adjust effects while Photo Mode is active":state.page==PAGE_PHOTO_WATERMARK?L"Style the name used in screenshots":state.page==PAGE_FAVORITE_SEARCH?(state.fav_search_mode?L"Spin carousel with Left/Right, A enters or opens":L"Spin carousel with Left/Right, A enters or pins"):descriptions[section];
+        int is_top_ui = menu_is_top_edge_layout(&state);
+        int is_pill_ui = (state.layout_style == LAYOUT_DYNAMIC_PILL);
+        int ui_box = is_pill_ui ? 3 : bindings.box_style;
+
+        /* Unified 4-Tab Career & Fighter Stats Card Grid: LB [Career] [Stand-Up] [Grappling] [Health] RB */
+        if (state.page == PAGE_FIGHTER_STATS && is_top_ui) {
+            static const wchar_t *short_stat_names[CAREER_STAT_COUNT] = {
+                L"Punch Speed", L"Punch Power", L"Accuracy", L"Blocking", L"Head Movement", L"Footwork", L"Switch Stance", L"Kick Speed", L"Kick Power",
+                L"Takedowns", L"Takedown Defense", L"Top Control", L"Bottom Control", L"Sub Offense", L"Sub Defense", L"Ground Striking", L"Clinch Striking", L"Clinch Control", L"Clinch Throws",
+                L"Cardio", L"Chin", L"Body", L"Legs", L"Recovery", L"Cut Resistance"
+            };
+            static const wchar_t *cat_names[4] = { L"Career", L"Stand-Up", L"Grappling", L"Health" };
+            int cat = (state.stat_category >= 0 && state.stat_category < 4) ? state.stat_category : 0;
+            int cat_start = menu_stat_cat_start(cat);
+            int cat_cnt = menu_stat_cat_count(cat);
+            int back_idx = (cat == 0) ? 9 : (2 + cat_cnt);
+
+            int pill_w = r.right - 32; if (pill_w > 930) pill_w = 930;
+            int pill_l = (r.right - pill_w) / 2;
+            RECT pill = { is_pill_ui ? pill_l : 10, 6, is_pill_ui ? (pill_l + pill_w) : (r.right - 10), 52 };
+            row_surface(dc, pill, ui_box, is_pill_ui ? 23 : 10, paint_theme.surface, paint_theme.border);
+            if (!is_pill_ui) { RECT ab = { pill.left + 2, pill.top, pill.right - 2, pill.top + 3 }; HBRUSH hb = CreateSolidBrush(paint_theme.accent); FillRect(dc, &ab, hb); DeleteObject(hb); }
+            HBRUSH dotb = CreateSolidBrush(paint_theme.accent); HPEN dotp = CreatePen(PS_SOLID, 1, paint_theme.accent);
+            HGDIOBJ ob = SelectObject(dc, dotb), op = SelectObject(dc, dotp);
+            Ellipse(dc, pill.left + 16, pill.top + 18, pill.left + 26, pill.top + 28);
+            SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(dotb); DeleteObject(dotp);
+            RECT pt = { pill.left + 34, pill.top, pill.left + 146, pill.bottom };
+            text(dc, font_stat_label, L"CAREER", pt, RGB(255, 255, 255), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+            /* 4 Centered Category Tabs inside top pill: LB [Career] [Stand-Up] [Grappling] [Health] RB */
+            int ctab_w = 104, ctab_gap = 6, total_ctw = 4 * ctab_w + 3 * ctab_gap;
+            int ctab_x = (pill.left + pill.right - total_ctw) / 2;
+            controller_artwork_draw(dc, ctab_x - 32, pill.top + 12, 26, 22, PAD_LB, ps);
+            for (int c = 0; c < 4; ++c) {
+                RECT tb = { ctab_x + c * (ctab_w + ctab_gap), pill.top + 9, ctab_x + (c + 1) * ctab_w + c * ctab_gap, pill.bottom - 9 };
+                int act = (c == cat);
+                if (act) row_surface(dc, tb, ui_box, is_pill_ui ? 14 : 6, paint_theme.accent, paint_theme.focus_border);
+                text(dc, font_small, cat_names[c], tb, act ? RGB(255, 255, 255) : paint_theme.muted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            }
+            controller_artwork_draw(dc, ctab_x + total_ctw + 6, pill.top + 12, 26, 22, PAD_RB, ps);
+
+            if (career_state.ready) {
+                wchar_t funds[64]; swprintf(funds, 64, L"$%lu · %lu SP", (unsigned long)career_state.balance[0], (unsigned long)career_state.balance[1]);
+                RECT fr = { pill.right - 178, pill.top + 10, pill.right - 14, pill.bottom - 10 };
+                row_surface(dc, fr, ui_box, is_pill_ui ? 12 : 6, RGB(18, 42, 28), RGB(46, 130, 78));
+                text(dc, font_small, funds, fr, RGB(120, 240, 160), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            }
+
+            RECT drawer = { 16, 60, r.right - 16, r.bottom - 10 };
+            row_surface(dc, drawer, ui_box, is_pill_ui ? 18 : 10, paint_theme.surface, paint_theme.border);
+
+            int col_gap = 10, row_gap = 10, card_h = 62;
+            int cw = (drawer.right - drawer.left - 32 - col_gap * 2) / 3;
+
+            if (cat == 0) {
+                /* Unified Modern Career Cheats Tab: 9 cards in 3x3 grid with bars, switches, steppers & Back pill */
+                static const wchar_t *c_titles[9] = {
+                    L"Add Money", L"Add Skill Points", L"Longevity Protection",
+                    L"Training Multiplier", L"Move XP Multiplier", L"Max Learned Moves",
+                    L"Sparring Grades (A)", L"Training Camp Days", L"Fighter Fitness"
+                };
+                for (int idx = 0; idx < 9; ++idx) {
+                    int row_i = idx / 3, col_i = idx % 3;
+                    int cx = drawer.left + 16 + col_i * (cw + col_gap);
+                    int cy = drawer.top + 14 + row_i * (card_h + row_gap);
+                    RECT cr = { cx, cy, cx + cw, cy + card_h };
+                    int foc = (state.selection == idx);
+                    row_surface(dc, cr, ui_box, is_pill_ui ? 12 : 6, foc ? paint_theme.focus : RGB(14, 18, 25), foc ? paint_theme.focus_border : paint_theme.border);
+
+                    RECT lr = { cr.left + 12, cr.top + 6, cr.right - 12, cr.top + 28 };
+                    text(dc, font_small, c_titles[idx], lr, foc ? RGB(255, 255, 255) : paint_theme.text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+
+                    wchar_t vbuf[48] = { 0 };
+                    int pct = -1;
+                    COLORREF bar_col = paint_theme.accent;
+                    if (idx == 0 || idx == 1) {
+                        wchar_t amt[32]; format_number(menu_career_amount(&state, idx), amt);
+                        swprintf(vbuf, 48, idx == 0 ? L"< +$%ls >" : L"< +%ls SP >", amt);
+                        pct = (state.career_amount_index[idx] + 1) * 100 / (idx == 0 ? 5 : 9);
+                        bar_col = RGB(34, 197, 94);
+                    } else if (idx == 2) {
+                        RECT tr = { cr.right - 68, cr.top + 32, cr.right - 12, cr.bottom - 8 };
+                        toggle_switch(dc, tr, career_state.longevity_requested, foc);
+                        RECT sr = { cr.left + 12, cr.top + 32, cr.right - 74, cr.bottom - 8 };
+                        text(dc, font_small, career_state.longevity_requested ? L"Protected" : L"Normal", sr, career_state.longevity_requested ? RGB(120, 240, 160) : paint_theme.muted, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                    } else if (idx == 3 || idx == 4) {
+                        int mult = idx == 3 ? menu_training_multiplier(&state) : menu_move_xp_multiplier(&state);
+                        swprintf(vbuf, 48, mult == 1 ? L"1x (Off)" : L"%dx", mult);
+                        pct = (idx == 3 ? state.training_multiplier_index : state.move_xp_multiplier_index) * 33;
+                        if (mult == 10) pct = 100;
+                        bar_col = mult > 1 ? RGB(96, 165, 250) : paint_theme.muted;
+                    } else if (idx == 5) {
+                        swprintf(vbuf, 48, L"< %ls >", move_group_label(state.move_group_index));
+                        pct = 100; bar_col = RGB(168, 85, 247);
+                    } else if (idx == 6) {
+                        wcscpy(vbuf, career_state.sparring_grades_ready ? L"Set All A" : L"Open Camp");
+                        pct = career_state.sparring_grades_ready ? 100 : 0; bar_col = RGB(250, 204, 21);
+                    } else if (idx == 7) {
+                        if (career_state.training_ready) { swprintf(vbuf, 48, L"%u/7 Days", (unsigned)career_state.training_days); pct = (int)(career_state.training_days * 100 / 7); }
+                        else { wcscpy(vbuf, L"Refill 7"); pct = 0; }
+                        bar_col = RGB(56, 189, 248);
+                    } else if (idx == 8) {
+                        if (career_state.fitness_ready) { unsigned fpct = (unsigned)(career_state.fitness / 100); swprintf(vbuf, 48, L"%u%%", fpct); pct = (int)(fpct > 100 ? 100 : fpct); }
+                        else { wcscpy(vbuf, L"Restore"); pct = 0; }
+                        bar_col = RGB(34, 197, 94);
+                    }
+
+                    if (idx != 2) {
+                        RECT vr = { cr.left + 12, cr.top + 30, cr.left + 116, cr.bottom - 6 };
+                        text(dc, font_small, vbuf, vr, foc ? RGB(255, 255, 255) : bar_col, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                        if (pct >= 0) {
+                            int tr_l = cr.left + 118, tr_r = cr.right - 14, tr_cy = cr.top + 43;
+                            RECT track = { tr_l, tr_cy - 3, tr_r, tr_cy + 3 };
+                            HBRUSH tb = CreateSolidBrush(RGB(32, 38, 52)); FillRect(dc, &track, tb); DeleteObject(tb);
+                            int fill_w = (tr_r - tr_l) * (pct > 100 ? 100 : pct) / 100;
+                            if (fill_w > 0) {
+                                RECT fill_r = { tr_l, tr_cy - 3, tr_l + fill_w, tr_cy + 3 };
+                                HBRUSH fb = CreateSolidBrush(bar_col); FillRect(dc, &fill_r, fb); DeleteObject(fb);
+                            }
+                            int bx = tr_l + fill_w, rad = foc ? 6 : 4;
+                            HBRUSH bb = CreateSolidBrush(RGB(255, 255, 255));
+                            HPEN bp = CreatePen(PS_SOLID, foc ? 2 : 1, foc ? paint_theme.accent : bar_col);
+                            HGDIOBJ ob2 = SelectObject(dc, bb), op2 = SelectObject(dc, bp);
+                            Ellipse(dc, bx - rad, tr_cy - rad, bx + rad, tr_cy + rad);
+                            SelectObject(dc, ob2); SelectObject(dc, op2); DeleteObject(bb); DeleteObject(bp);
+                        }
+                    }
+                }
+                /* Back pill at bottom row */
+                RECT br = { drawer.left + 16, drawer.top + 14 + 3 * (card_h + row_gap), drawer.right - 16, drawer.top + 14 + 3 * (card_h + row_gap) + 32 };
+                int bfoc = (state.selection == 9);
+                row_surface(dc, br, ui_box, is_pill_ui ? 12 : 6, bfoc ? paint_theme.accent : RGB(18, 22, 31), bfoc ? paint_theme.focus_border : paint_theme.border);
+                text(dc, font_small, L"Back to Cheats", br, bfoc ? RGB(255, 255, 255) : paint_theme.text, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+                RECT foot = { drawer.left + 14, drawer.bottom - 34, drawer.right - 14, drawer.bottom - 6 };
+                draw_modern_footer(dc, foot, &state, &paint_theme, ui_box, ps, message[0] ? message : (conflict ? L"Game Bar active" : L"L-Stick: Move · D-Pad ◄►: Adjust · A: Apply · LB/RB: Tabs"), 0);
+                return;
+            }
+
+            /* Top Quick Action Pills: Max All (100) | Boost All (+5) | Back */
+            int qw = (drawer.right - drawer.left - 48) / 3;
+            const wchar_t *qlabels[3] = { L"Max All Stats (100)", L"Boost All Stats (+5)", L"Back to Cheats" };
+            int qsel[3] = { 0, 1, back_idx };
+            for (int q = 0; q < 3; ++q) {
+                int qx = drawer.left + 16 + q * (qw + 8);
+                RECT qr = { qx, drawer.top + 12, qx + qw, drawer.top + 42 };
+                int foc = (state.selection == qsel[q]);
+                row_surface(dc, qr, ui_box, is_pill_ui ? 12 : 6, foc ? paint_theme.accent : RGB(18, 22, 31), foc ? paint_theme.focus_border : paint_theme.border);
+                text(dc, font_small, qlabels[q], qr, foc ? RGB(255, 255, 255) : paint_theme.text, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            }
+
+            /* 3-column Slider Cards (Number in front + Track Bar + Draggable Thumb Ball) */
+            for (int idx = 0; idx < cat_cnt; ++idx) {
+                int si = cat_start + idx;
+                int row_i = idx / 3, col_i = idx % 3;
+                int cx = drawer.left + 16 + col_i * (cw + col_gap);
+                int cy = drawer.top + 54 + row_i * (card_h + row_gap);
+                RECT cr = { cx, cy, cx + cw, cy + card_h };
+                int foc = (state.selection == idx + 2);
+                row_surface(dc, cr, ui_box, is_pill_ui ? 12 : 6, foc ? paint_theme.focus : RGB(14, 18, 25), foc ? paint_theme.focus_border : paint_theme.border);
+
+                /* Stat label on top */
+                RECT lr = { cr.left + 12, cr.top + 6, cr.right - 12, cr.top + 28 };
+                text(dc, font_small, short_stat_names[si], lr, foc ? RGB(255, 255, 255) : paint_theme.text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+
+                /* Number in front on the left + Slider bar & thumb ball to its right */
+                int has_val = career_state.stats_ready && career_state.stats_present[si];
+                unsigned val = has_val ? (unsigned)career_state.stats[si] : 0;
+                wchar_t vbuf[16];
+                if (has_val) swprintf(vbuf, 16, L"%u", val); else wcscpy(vbuf, L"--");
+                RECT vr = { cr.left + 10, cr.top + 30, cr.left + 48, cr.bottom - 6 };
+                COLORREF val_col = !has_val ? paint_theme.muted : (val >= 95 ? RGB(34, 197, 94) : (val >= 88 ? RGB(96, 165, 250) : paint_theme.accent));
+                text(dc, font_main, vbuf, vr, foc ? RGB(255, 255, 255) : val_col, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+                int tr_l = cr.left + 52, tr_r = cr.right - 16;
+                int tr_cy = cr.top + 43;
+                RECT track = { tr_l, tr_cy - 3, tr_r, tr_cy + 3 };
+                HBRUSH tb = CreateSolidBrush(RGB(32, 38, 52)); FillRect(dc, &track, tb); DeleteObject(tb);
+                if (has_val) {
+                    int clamped = (int)(val > 100 ? 100 : val);
+                    int fill_w = (tr_r - tr_l) * clamped / 100;
+                    RECT fill_r = { tr_l, tr_cy - 3, tr_l + fill_w, tr_cy + 3 };
+                    HBRUSH fb = CreateSolidBrush(val_col); FillRect(dc, &fill_r, fb); DeleteObject(fb);
+                    /* Thumb ball */
+                    int bx = tr_l + fill_w;
+                    int rad = foc ? 7 : 5;
+                    HBRUSH bb = CreateSolidBrush(RGB(255, 255, 255));
+                    HPEN bp = CreatePen(PS_SOLID, foc ? 2 : 1, foc ? paint_theme.accent : val_col);
+                    HGDIOBJ ob2 = SelectObject(dc, bb), op2 = SelectObject(dc, bp);
+                    Ellipse(dc, bx - rad, tr_cy - rad, bx + rad, tr_cy + rad);
+                    SelectObject(dc, ob2); SelectObject(dc, op2); DeleteObject(bb); DeleteObject(bp);
+                }
+            }
+
+            RECT foot = { drawer.left + 14, drawer.bottom - 34, drawer.right - 14, drawer.bottom - 6 };
+            draw_modern_footer(dc, foot, &state, &paint_theme, ui_box, ps, message[0] ? message : (conflict ? L"Game Bar active" : L"L-Stick: Move · D-Pad ◄►: ±1 · A: +5 · LB/RB: Tabs"), 0);
+            return;
+        }
+
+        /* Tabbed 2-Column Modern Settings Window with LB/RB Tabs, Section Separators, Pill Switches & Info Bar */
+        if (is_top_ui && (state.page == PAGE_APPEARANCE || state.page == PAGE_CONTROLS || state.page == PAGE_GAME_SETTINGS || state.page == PAGE_TOOLS)) {
+            static const wchar_t *stabs[4] = { L"Appearance", L"Controls", L"Game & Replay", L"System & Tools" };
+            int stab = state.page == PAGE_APPEARANCE ? 0 : state.page == PAGE_CONTROLS ? 1 : state.page == PAGE_GAME_SETTINGS ? 2 : 3;
+            int pill_w = r.right - 40; if (pill_w > 920) pill_w = 920;
+            int pill_l = (r.right - pill_w) / 2;
+            RECT pill = { is_pill_ui ? pill_l : 10, 6, is_pill_ui ? (pill_l + pill_w) : (r.right - 10), 52 };
+            row_surface(dc, pill, ui_box, is_pill_ui ? 23 : 10, paint_theme.surface, paint_theme.border);
+            if (!is_pill_ui) { RECT ab = { pill.left + 2, pill.top, pill.right - 2, pill.top + 3 }; HBRUSH hb = CreateSolidBrush(paint_theme.accent); FillRect(dc, &ab, hb); DeleteObject(hb); }
+            HBRUSH dotb = CreateSolidBrush(paint_theme.accent); HPEN dotp = CreatePen(PS_SOLID, 1, paint_theme.accent);
+            HGDIOBJ ob = SelectObject(dc, dotb), op = SelectObject(dc, dotp);
+            Ellipse(dc, pill.left + 16, pill.top + 18, pill.left + 26, pill.top + 28);
+            SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(dotb); DeleteObject(dotp);
+            RECT pt = { pill.left + 34, pill.top, pill.left + 146, pill.bottom };
+            text(dc, font_stat_label, L"SETTINGS", pt, RGB(255, 255, 255), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+            int tw = 122, tgap = 6, tot_tw = 4 * tw + 3 * tgap;
+            int tx = (pill.left + pill.right - tot_tw) / 2;
+            controller_artwork_draw(dc, tx - 30, pill.top + 12, 26, 22, PAD_LB, ps);
+            for (int c = 0; c < 4; ++c) {
+                RECT tb = { tx + c * (tw + tgap), pill.top + 9, tx + (c + 1) * tw + c * tgap, pill.bottom - 9 };
+                int act = (c == stab);
+                if (act) row_surface(dc, tb, ui_box, is_pill_ui ? 14 : 6, paint_theme.accent, paint_theme.focus_border);
+                text(dc, font_small, stabs[c], tb, act ? RGB(255, 255, 255) : paint_theme.muted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            }
+            controller_artwork_draw(dc, tx + tot_tw + 4, pill.top + 12, 26, 22, PAD_RB, ps);
+
+            RECT drawer = { 16, 60, r.right - 16, r.bottom - 10 };
+            row_surface(dc, drawer, ui_box, is_pill_ui ? 18 : 10, paint_theme.surface, paint_theme.border);
+
+            int cnt = menu_rows(&state);
+            int col_gap = 12, row_h = 40, row_gap = 7;
+            int cw = (drawer.right - drawer.left - 32 - col_gap) / 2;
+            int ctrl_w = 152;
+            int cur_y = drawer.top + 10, sec_col = 0;
+            const wchar_t *foc_desc = L"Use Left Stick to navigate, D-Pad ◄► to adjust values, LB/RB to switch tabs.";
+
+            for (int i = 0; i < cnt; ++i) {
+                int id = menu_setting_id(state.page, i);
+                /* Section separators */
+                const wchar_t *sec = NULL;
+                if (stab == 0) {
+                    if (i == 0) sec = L"INTERFACE & THEME";
+                    else if (i == 4) sec = L"BACKGROUND & FOCUS";
+                    else if (i == 7) sec = L"INPUT & BEHAVIOR";
+                } else if (stab == 1) {
+                    if (i == 0) sec = L"CONTROLLER & BINDINGS";
+                } else if (stab == 2) {
+                    if (i == 0) sec = L"LAUNCHER & STARTUP";
+                    else if (i == 6) sec = L"AUDIO, REPLAYS & ONLINE";
+                } else {
+                    if (i == 0) sec = L"SCREENSHOTS & UPDATES";
+                    else if (i == 4) sec = L"COMMUNITY & RESET";
+                }
+                if (sec) {
+                    if (sec_col == 1) { cur_y += row_h + row_gap; sec_col = 0; }
+                    if (i > 0) cur_y += 4;
+                    RECT sl = { drawer.left + 18, cur_y, drawer.left + 250, cur_y + 18 };
+                    text(dc, font_stat_label, sec, sl, paint_theme.accent, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                    RECT line_r = { drawer.left + 210, cur_y + 9, drawer.right - 18, cur_y + 10 };
+                    HBRUSH lb = CreateSolidBrush(paint_theme.border); FillRect(dc, &line_r, lb); DeleteObject(lb);
+                    cur_y += 22;
+                }
+                int col = sec_col;
+                int rx = drawer.left + 16 + col * (cw + col_gap);
+                RECT row_r = { rx, cur_y, rx + cw, cur_y + row_h };
+                int focused = (i == state.selection);
+                row_surface(dc, row_r, ui_box, is_pill_ui ? 12 : 6, focused ? paint_theme.focus : RGB(14, 18, 25), focused ? paint_theme.focus_border : paint_theme.border);
+                RECT label_r = { row_r.left + 12, row_r.top, row_r.right - ctrl_w - 8, row_r.bottom };
+                RECT control_r = { row_r.right - ctrl_w - 8, row_r.top + 6, row_r.right - 8, row_r.bottom - 6 };
+                text(dc, font_small, setting_labels[id], label_r, focused ? RGB(255, 255, 255) : paint_theme.text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+
+                const wchar_t *val = NULL; int toggle = -1, arrows = 0; wchar_t tmp[48];
+                switch (id) {
+                    case SETTING_UI_STYLE: val = menu_is_modern_ui(state.layout_style) ? L"Modern" : L"Classic"; arrows = 1; if (focused) foc_desc = L"Modern uses sleek top-edge pills and cards. Classic keeps the original boxed layouts."; break;
+                    case SETTING_LAYOUT_STYLE: val = layout_style_names[state.layout_style]; arrows = 1; if (focused) foc_desc = L"Choose a layout within the selected UI Style."; break;
+                    case SETTING_THEME: val = theme_choices[bindings.theme_choice]; if (focused) foc_desc = L"Open color theme presets or load custom #RRGGBB colors."; break;
+                    case SETTING_SCALE: swprintf(tmp, 48, L"%d%%", menu_scale(&state)); val = tmp; arrows = 1; if (focused) foc_desc = L"Scale the overlay size from 50% to 300%. Press A to reset to default."; break;
+                    case SETTING_SCRIM_MODE: { static const wchar_t *m[] = { L"Off", L"Full Screen", L"Top Half" }; val = m[state.scrim_mode >= 0 && state.scrim_mode <= 2 ? state.scrim_mode : 1]; arrows = 1; if (focused) foc_desc = L"Dim the game behind the overlay (Full Screen, feathered Top Half, or Off)."; break; }
+                    case SETTING_SCRIM_PRESET: { static const wchar_t *p[] = { L"Octagon Arena", L"Fight Night", L"Championship Gold", L"Carbon Mesh", L"Pure Black" }; val = p[state.scrim_preset >= 0 && state.scrim_preset < 5 ? state.scrim_preset : 0]; arrows = 1; if (focused) foc_desc = L"Choose a GPU-rendered arena spotlight & cage mesh background style."; break; }
+                    case SETTING_SCRIM_OPACITY: if (focused) foc_desc = L"Adjust background dim intensity from 0% to 85% in 5% steps (D-Pad ◄►)."; break;
+                    case SETTING_ICONS: val = state.playstation_icons == OVERLAY_ICONS_XBOX ? L"Xbox" : state.playstation_icons == OVERLAY_ICONS_KEYBOARD ? L"Keyboard" : L"PlayStation"; arrows = 1; if (focused) foc_desc = L"Switch button prompt icons shown inside the overlay."; break;
+                    case SETTING_FAVORITES_FIRST: toggle = state.open_favorites_first; if (focused) foc_desc = L"Open the Favorites tab automatically whenever you summon the overlay."; break;
+                    case SETTING_KEYBINDS: val = L"Open"; if (focused) foc_desc = L"Customize keyboard hotkeys and controller button combos."; break;
+                    case SETTING_GUIDE: toggle = menu_guide_enabled(&state); if (focused) foc_desc = L"Allow the Xbox / Guide button to open and close the overlay."; break;
+                    case SETTING_GAMEBAR: toggle = !conflict; if (focused) foc_desc = L"Toggle Windows Game Bar shortcut conflict prevention."; break;
+                    case SETTING_ACCESS: val = state.first_player_only ? L"Player 1 Only" : L"All Pads"; arrows = 1; if (focused) foc_desc = L"Restrict overlay navigation to Player 1 or allow all connected controllers."; break;
+                    case SETTING_AUTO_LAUNCH: toggle = menu_auto_launch(&state); if (focused) foc_desc = L"Automatically relaunch the game after a PC restart."; break;
+                    case SETTING_SKIP_SPLASHES: toggle = state.skip_splashes; if (focused) foc_desc = L"Skip intro splash screens on startup."; break;
+                    case SETTING_SUPPRESS_ONLINE_NOTICES: toggle = state.suppress_online_notices; if (focused) foc_desc = L"Hide offline/server connection warning popups."; break;
+                    case SETTING_AUDIO_FOCUS: toggle = state.mute_background; if (focused) foc_desc = L"Automatically mute game audio when UFC 6 is not the active window."; break;
+                    case SETTING_DECISION_REPLAY: toggle = state.decision_replays; if (focused) foc_desc = L"Offer post-fight replays after decision wins."; break;
+                    case SETTING_INSTANT_REPLAY: toggle = state.instant_replay; if (focused) foc_desc = L"Enable Instant Replay inside the in-game pause menu for new offline fights."; break;
+                    case SETTING_REPLACE_ONLINE: toggle = state.replace_online_tab; if (focused) foc_desc = L"Replace the in-game Online tab with the Parsectagon multiplayer lobby."; break;
+                    case SETTING_SCREENSHOT_UI: toggle = state.screenshot_include_ui; if (focused) foc_desc = L"Include the overlay itself when saving screenshots."; break;
+                    case SETTING_BACK: val = L"Back"; if (focused) foc_desc = L"Return to the main overlay."; break;
+                    default: val = L"Open"; break;
+                }
+                if (id == SETTING_SCRIM_OPACITY) {
+                    int opv = (state.scrim_opacity >= 0 && state.scrim_opacity <= 85) ? state.scrim_opacity : 20;
+                    wchar_t opb[16]; swprintf(opb, 16, L"%d%%", opv);
+                    RECT vr = { control_r.left, control_r.top, control_r.left + 40, control_r.bottom };
+                    text(dc, font_small, opb, vr, focused ? RGB(255, 255, 255) : paint_theme.accent, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                    int tr_l = control_r.left + 42, tr_r = control_r.right - 8, tr_cy = (control_r.top + control_r.bottom) / 2;
+                    RECT track = { tr_l, tr_cy - 3, tr_r, tr_cy + 3 }; HBRUSH tb = CreateSolidBrush(RGB(32, 38, 52)); FillRect(dc, &track, tb); DeleteObject(tb);
+                    int fw = (tr_r - tr_l) * opv / 85;
+                    if (fw > 0) { RECT fr = { tr_l, tr_cy - 3, tr_l + fw, tr_cy + 3 }; HBRUSH fb = CreateSolidBrush(paint_theme.accent); FillRect(dc, &fr, fb); DeleteObject(fb); }
+                    int bx = tr_l + fw, rad = focused ? 6 : 4;
+                    HBRUSH bb = CreateSolidBrush(RGB(255, 255, 255)); HPEN bp = CreatePen(PS_SOLID, focused ? 2 : 1, paint_theme.accent);
+                    HGDIOBJ ob2 = SelectObject(dc, bb), op2 = SelectObject(dc, bp); Ellipse(dc, bx - rad, tr_cy - rad, bx + rad, tr_cy + rad);
+                    SelectObject(dc, ob2); SelectObject(dc, op2); DeleteObject(bb); DeleteObject(bp);
+                } else if (toggle >= 0) {
+                    toggle_switch(dc, control_r, toggle, focused);
+                } else {
+                    value_chip(dc, control_r, val ? val : L"Open", focused, arrows);
+                }
+
+                if (sec_col == 1 || i == cnt - 1) { cur_y += row_h + row_gap; sec_col = 0; } else { sec_col = 1; }
+            }
+
+            /* Info strip right above footer explaining the focused setting */
+            RECT info_r = { drawer.left + 16, drawer.bottom - 66, drawer.right - 16, drawer.bottom - 40 };
+            row_surface(dc, info_r, ui_box, is_pill_ui ? 10 : 6, RGB(12, 16, 24), paint_theme.border);
+            RECT info_t = { info_r.left + 12, info_r.top, info_r.right - 12, info_r.bottom };
+            text(dc, font_small, foc_desc, info_t, RGB(220, 228, 240), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+
+            RECT foot = { drawer.left + 14, drawer.bottom - 34, drawer.right - 14, drawer.bottom - 6 };
+            draw_modern_footer(dc, foot, &state, &paint_theme, ui_box, ps, message[0] ? message : (conflict ? L"Game Bar active" : L"L-Stick: Move · D-Pad ◄►: Change · LB/RB: Tabs"), 0);
+            return;
+        }
+
         int fav_ids[FAV_CATALOG_COUNT];
         int fav_match_count=state.page==PAGE_FAVORITE_SEARCH?fav_filter_items(state.fav_search_category,state.fav_search_query,fav_ids,FAV_CATALOG_COUNT):0;
+        int list_top = 126, row_h = 42, row_step = 48;
         RECT panel={24,16,r.right-24,r.bottom-16};
-        row_surface(dc,panel,bindings.box_style,bindings.box_style==3?22:12,paint_theme.surface,paint_theme.border);
-        RECT eyebrow={50,30,r.right-50,54},heading={50,52,r.right-50,96};
-        text(dc,font_stat_label,L"PARSECTAGON OVERLAY  /  SETTINGS",eyebrow,paint_theme.accent,DT_LEFT|DT_SINGLELINE);
-        text(dc,font_title,page_title,heading,paint_theme.text,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
         int rows=menu_rows(&state),visible=menu_visible_rows(&state),first=menu_first_row(&state);
-        RECT info={50,96,rows>visible?r.right-220:r.right-50,120};
-        text(dc,font_small,page_description,info,paint_theme.muted,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);
-        if(rows>visible){
-            wchar_t range[48];swprintf(range,48,L"Items %d–%d of %d  ↕",first+1,first+visible,rows);
-            RECT range_box={r.right-216,96,r.right-50,120};
-            text(dc,font_small,range,range_box,paint_theme.accent,DT_RIGHT|DT_SINGLELINE);
+        if (is_top_ui) {
+            int pill_w = r.right - 120; if (pill_w > 840) pill_w = 840;
+            int pill_l = (r.right - pill_w) / 2;
+            RECT pill = { is_pill_ui ? pill_l : 10, 4, is_pill_ui ? (pill_l + pill_w) : (r.right - 10), 50 };
+            row_surface(dc, pill, ui_box, is_pill_ui ? 23 : 10, paint_theme.surface, paint_theme.border);
+            if (!is_pill_ui) { RECT ab = { pill.left + 2, pill.top, pill.right - 2, pill.top + 3 }; HBRUSH hb = CreateSolidBrush(paint_theme.accent); FillRect(dc, &ab, hb); DeleteObject(hb); }
+            HBRUSH dotb = CreateSolidBrush(paint_theme.accent); HPEN dotp = CreatePen(PS_SOLID, 1, paint_theme.accent);
+            HGDIOBJ ob = SelectObject(dc, dotb), op = SelectObject(dc, dotp);
+            Ellipse(dc, pill.left + 16, pill.top + 18, pill.left + 26, pill.top + 28);
+            SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(dotb); DeleteObject(dotp);
+            wchar_t hdr_buf[96]; swprintf(hdr_buf, 96, L"PARSECTAGON  ▸  %ls", page_title);
+            RECT pt = { pill.left + 34, pill.top, pill.right - 160, pill.bottom };
+            text(dc, font_stat_label, hdr_buf, pt, RGB(255, 255, 255), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            RECT br = { pill.right - 120, pill.top + 10, pill.right - 14, pill.bottom - 10 };
+            row_surface(dc, br, ui_box, is_pill_ui ? 12 : 6, RGB(24, 28, 38), paint_theme.border);
+            text(dc, font_small, L"B  Back", br, paint_theme.muted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            panel = (RECT){ 16, 58, r.right - 16, r.bottom - 8 };
+            row_surface(dc, panel, ui_box, is_pill_ui ? 18 : 10, paint_theme.surface, paint_theme.border);
+            list_top = 88; row_h = 36; row_step = 42;
+            RECT info={panel.left+18,panel.top+8,rows>visible?panel.right-190:panel.right-18,panel.top+28};
+            text(dc,font_small,page_description,info,paint_theme.muted,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);
+            if(rows>visible){
+                wchar_t range[48];swprintf(range,48,L"Items %d–%d of %d  ↕",first+1,first+visible,rows);
+                RECT range_box={panel.right-186,panel.top+8,panel.right-18,panel.top+28};
+                text(dc,font_small,range,range_box,paint_theme.accent,DT_RIGHT|DT_SINGLELINE);
+            }
+        } else {
+            row_surface(dc,panel,bindings.box_style,bindings.box_style==3?22:12,paint_theme.surface,paint_theme.border);
+            RECT eyebrow={50,30,r.right-50,54},heading={50,52,r.right-50,96};
+            text(dc,font_stat_label,L"PARSECTAGON OVERLAY  /  SETTINGS",eyebrow,paint_theme.accent,DT_LEFT|DT_SINGLELINE);
+            text(dc,font_title,page_title,heading,paint_theme.text,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+            RECT info={50,96,rows>visible?r.right-220:r.right-50,120};
+            text(dc,font_small,page_description,info,paint_theme.muted,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);
+            if(rows>visible){
+                wchar_t range[48];swprintf(range,48,L"Items %d–%d of %d  ↕",first+1,first+visible,rows);
+                RECT range_box={r.right-216,96,r.right-50,120};
+                text(dc,font_small,range,range_box,paint_theme.accent,DT_RIGHT|DT_SINGLELINE);
+            }
         }
         for(int idx=0;idx<visible;++idx){
-            int i=first+idx,top=126+idx*48,focused=i==state.selection;
-            RECT row={48,top,r.right-48,top+42};
-            row_surface(dc,row,bindings.box_style,bindings.box_style==3?18:7,focused?paint_theme.focus:RGB(15,20,28),focused?paint_theme.focus_border:paint_theme.border);
-            if(focused){RECT marker={row.left+1,top+7,row.left+4,top+35};HBRUSH b=CreateSolidBrush(paint_theme.accent);FillRect(dc,&marker,b);DeleteObject(b);}
+            int i=first+idx,top=list_top+idx*row_step,focused=i==state.selection;
+            RECT row={is_top_ui?(panel.left+16):48,top,is_top_ui?(panel.right-16):(r.right-48),top+row_h};
+            row_surface(dc,row,ui_box,ui_box==3?14:7,focused?paint_theme.focus:RGB(15,20,28),focused?paint_theme.focus_border:paint_theme.border);
+            if(focused){RECT marker={row.left+1,top+6,row.left+4,top+row_h-6};HBRUSH b=CreateSolidBrush(paint_theme.accent);FillRect(dc,&marker,b);DeleteObject(b);}
             int id=menu_setting_page(state.page)?menu_setting_id(state.page,i):-1;
             if(state.page==PAGE_FAVORITE_SEARCH&&i==1){
                 wchar_t qlabel[64]={0};
@@ -2337,7 +3258,7 @@ static void draw_menu(HDC dc, RECT r) {
                 else if(i==fav_match_count+2)wcscpy(fav_row_label,state.fav_search_mode?L"Back":L"Back to Favorites");
                 else{const FavoriteCatalogItem *it=fav_catalog_item(fav_ids[i-2]);if(it)wcscpy(fav_row_label,it->label);}
             }
-            const wchar_t *label=state.page==PAGE_FAVORITE_SEARCH?fav_row_label:state.page==PAGE_SETTINGS_HOME?category_names[i]:state.page==PAGE_THEME?theme_choices[i]:state.page==PAGE_KEYBINDS?(i==BIND_COUNT?L"Back":binding_names[i]):state.page==PAGE_BINDING?binding_labels[i]:state.page==PAGE_GAME_ICONS?game_icons_labels[i]:state.page==PAGE_STARTUP?startup_labels[i]:state.page==PAGE_PERFORMANCE?performance_labels[i]:state.page==PAGE_CHEATS?cheat_labels[i]:state.page==PAGE_BACKUPS?backup_labels[i]:state.page==PAGE_PHOTO?photo_labels[i]:state.page==PAGE_PHOTO_CONTROLS?photo_control_labels[i]:state.page==PAGE_PHOTO_EFFECTS?effect_labels[i]:state.page==PAGE_PHOTO_WATERMARK?mark_labels[i]:setting_labels[id];
+            const wchar_t *label=state.page==PAGE_FAVORITE_SEARCH?fav_row_label:state.page==PAGE_SETTINGS_HOME?category_names[i]:state.page==PAGE_THEME?theme_choices[i]:state.page==PAGE_KEYBINDS?(i==BIND_COUNT?L"Back":binding_names[i]):state.page==PAGE_BINDING?binding_labels[i]:state.page==PAGE_GAME_ICONS?game_icons_labels[i]:state.page==PAGE_STARTUP?startup_labels[i]:state.page==PAGE_PERFORMANCE?performance_labels[i]:state.page==PAGE_CHEATS?cheat_labels[i]:state.page==PAGE_FIGHTER_STATS?fighter_stat_labels[i]:state.page==PAGE_BACKUPS?backup_labels[i]:state.page==PAGE_PHOTO?photo_labels[i]:state.page==PAGE_PHOTO_CONTROLS?photo_control_labels[i]:state.page==PAGE_PHOTO_EFFECTS?effect_labels[i]:state.page==PAGE_PHOTO_WATERMARK?mark_labels[i]:setting_labels[id];
             RECT label_box={row.left+18,top+2,row.right-270,top+40};
             int dim=ufc4_row_unavailable(state.page,i,id);
             text(dc,font_main,label,label_box,dim?paint_theme.muted:(focused?RGB(255,255,255):paint_theme.text),DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
@@ -2348,18 +3269,27 @@ static void draw_menu(HDC dc, RECT r) {
                 if(state.page==PAGE_THEME)special=i==6?L"Back":i==bindings.theme_choice?L"Selected":L"Choose";
                 else if(state.page==PAGE_KEYBINDS){if(i<BIND_COUNT){binding_chip(dc,control,&bindings.actions[i],focused,ps,i==BIND_OPEN,NULL);continue;}special=L"Back";}
                 else if(state.page==PAGE_BINDING){special=state.capturing?L"Recording...":i==4?L"Back":i<2?L"Record":L"Clear";}
-                else if(state.page==PAGE_GAME_ICONS)special=i==4?L"Back":(i==0&&icon_state==GAME_ICONS_XBOX)||(i==1&&icon_state==GAME_ICONS_KEYBOARD)||(i==2&&icon_state==GAME_ICONS_PS)?L"Active":L"Choose";
+                else if(state.page==PAGE_GAME_ICONS)special=i==4?L"Back":i==3?L"Open":(i==0&&icon_state==GAME_ICONS_XBOX)||(i==1&&icon_state==GAME_ICONS_KEYBOARD)||(i==2&&icon_state==GAME_ICONS_PS)?L"Active":L"Choose";
                 else if(state.page==PAGE_STARTUP)special=i==2?L"Back":i==0?L"Enable":L"Restore";
                 else if(state.page==PAGE_PERFORMANCE){if(i<PERF_SCALE&&state.performance_available){const int flags[]={state.performance.crowd_off,state.performance.particles_off,state.performance.dof_off,state.performance.drs_off};special_toggle=!flags[i];}else if(i==PERF_SCALE){if(state.performance.render_scale)swprintf(detail,80,L"%d%%",state.performance.render_scale);else wcscpy(detail,L"Launcher default");special=detail;special_arrows=1;}else special=i==PERF_BACK?L"Back":L"Save";if(!state.performance_available&&i<PERF_SAVE)special=L"Unavailable";}
                 else if(state.page==PAGE_CHEATS){
 #ifdef UFC4_OVERLAY
                     if(i<2)special_toggle=cheat_enabled[i];else if(i==2)special=ko_state==1?L"Armed / Cancel":L"Arm";else if(i==3)special_toggle=state.unlock_dlc;else special=L"Back";
 #else
-                    if(i<2)special_toggle=cheat_enabled[i];else if(i==2)special=ko_state==1?L"Armed / Cancel":L"Arm";else if(i==3||i==4){wchar_t amount[32];format_number(menu_career_amount(&state,i-3),amount);swprintf(detail,80,i==3?L"$%ls":L"%ls",amount);special=detail;special_arrows=1;}else if(i==7)special_toggle=career_state.longevity_requested;else if(i==8){int multiplier=menu_training_multiplier(&state);swprintf(detail,80,multiplier==1?L"1x (Off)":L"%dx",multiplier);special=detail;special_arrows=1;}else if(i==10){special=move_group_label(state.move_group_index);special_arrows=1;}else if(i==11){int multiplier=menu_move_xp_multiplier(&state);swprintf(detail,80,multiplier==1?L"1x (Off)":L"%dx",multiplier);special=detail;special_arrows=1;}else special=i==13?L"Back":L"Open";
+                    if(i<2)special_toggle=cheat_enabled[i];else if(i==2)special=ko_state==1?L"Armed / Cancel":L"Arm";else if(i==3||i==4){wchar_t amount[32];format_number(menu_career_amount(&state,i-3),amount);swprintf(detail,80,i==3?L"$%ls":L"%ls",amount);special=detail;special_arrows=1;}else if(i==7)special_toggle=career_state.longevity_requested;else if(i==8){int multiplier=menu_training_multiplier(&state);swprintf(detail,80,multiplier==1?L"1x (Off)":L"%dx",multiplier);special=detail;special_arrows=1;}else if(i==10){special=move_group_label(state.move_group_index);special_arrows=1;}else if(i==11){int multiplier=menu_move_xp_multiplier(&state);swprintf(detail,80,multiplier==1?L"1x (Off)":L"%dx",multiplier);special=detail;special_arrows=1;}else special=i==14?L"Back":L"Open";
 #endif
                 }
+                else if(state.page==PAGE_FIGHTER_STATS){
+                    if(i==0)special=career_state.stats_ready?L"Set 100":L"Open career";
+                    else if(i==1)special=career_state.stats_ready?L"+5 All":L"Open career";
+                    else if(i>=2&&i<2+CAREER_STAT_COUNT){
+                        int si=i-2;
+                        if(career_state.stats_ready&&career_state.stats_present[si]){swprintf(detail,80,L"%u",(unsigned)career_state.stats[si]);special=detail;special_arrows=1;}
+                        else special=career_state.stats_ready?L"N/A":L"Open career";
+                    }else special=L"Back";
+                }
                 else if(state.page==PAGE_BACKUPS)special=i==2?L"Back":L"Open";
-                else if(state.page==PAGE_PHOTO){if(i==1)special_toggle=state.photo_frozen;else if(i==2)special_toggle=state.photo_hud;else if(i==3)special_toggle=state.photo_cage;else if(i==4)special_toggle=!state.photo_help_hidden;else special=i==0?(state.photo_active?L"Active":L"Enter"):i==11?L"Back":L"Open";}
+                else if(state.page==PAGE_PHOTO){if(i==1)special_toggle=state.photo_frozen;else if(i==2)special_toggle=state.photo_hud;else if(i==3)special_toggle=state.photo_cage;else if(i==4)special_toggle=!state.photo_help_hidden;else special=i==0?(state.photo_active?L"Active":L"Enter"):i==11?menu_photo_speed_label(state.photo_speed):i==12?L"Back":L"Open";}
                 else if(state.page==PAGE_PHOTO_CONTROLS)special=i==11?L"Back":L"Guide";
                 else if(state.page==PAGE_PHOTO_EFFECTS){if(i<FX_RESET){photo_effect_value(&state.effects,i,detail,80);special=detail;special_arrows=1;}else special=i==FX_RESET?L"Reset":L"Back";}
                 else if(state.page==PAGE_PHOTO_WATERMARK){if(i==MARK_ENABLED)special_toggle=state.effects.watermark&&state.effects.name[0];else if(i<MARK_BACK){special=photo_mark_value(&state.effects,i,detail,80);special_arrows=i!=MARK_NAME;}else special=L"Back";}
@@ -2392,9 +3322,13 @@ static void draw_menu(HDC dc, RECT r) {
                 case SETTING_LINK_GITHUB:value=L"GitHub";break;
                 case SETTING_INSTANT_REPLAY:toggle=state.instant_replay;break;
                 case SETTING_AVATAR_ALWAYS:toggle=state.avatar_mode==2;break;
+                case SETTING_UI_STYLE:value=menu_is_modern_ui(state.layout_style)?L"Modern":L"Classic";arrows=1;break;
                 case SETTING_MASTER_PRESET:value=master_preset_names[state.master_preset];arrows=1;break;
                 case SETTING_LAYOUT_STYLE:value=layout_style_names[state.layout_style];arrows=1;break;
                 case SETTING_BACKDROP_STYLE:value=state.backdrop_style==BACKDROP_GLASS?L"Glass":L"Opaque";arrows=1;break;
+                case SETTING_SCRIM_MODE:{static const wchar_t *m[]={L"Off",L"Full Screen",L"Top Half"};value=m[state.scrim_mode>=0&&state.scrim_mode<=2?state.scrim_mode:1];arrows=1;break;}
+                case SETTING_SCRIM_OPACITY:{static wchar_t opbuf[16];swprintf(opbuf,16,L"%d%%",state.scrim_opacity>=0&&state.scrim_opacity<=85?state.scrim_opacity:20);value=opbuf;arrows=1;break;}
+                case SETTING_SCRIM_PRESET:{static const wchar_t *p[]={L"Octagon Arena",L"Fight Night",L"Championship Gold",L"Carbon Mesh",L"Pure Black"};value=p[state.scrim_preset>=0&&state.scrim_preset<5?state.scrim_preset:0];arrows=1;break;}
                 case SETTING_THEME:value=theme_choices[bindings.theme_choice];break;
                 case SETTING_EXPERIMENTAL:value=L"Open";break;
                 case SETTING_BACK:value=L"Back";break;
@@ -2404,6 +3338,20 @@ static void draw_menu(HDC dc, RECT r) {
             if(id==SETTING_LAUNCHER||id==SETTING_AVATAR_REPAIR||id==SETTING_AVATAR_ALWAYS||id==SETTING_DECISION_REPLAY||id==SETTING_INSTANT_REPLAY||id==SETTING_STARTUP_PATCH||id==SETTING_UPDATE||id==SETTING_DIAGNOSTICS){value=L"Unavailable";toggle=-1;arrows=0;}
 #endif
             if(toggle>=0)toggle_switch(dc,control,toggle,focused);
+            else if(menu_setting_page(state.page)&&id==SETTING_SCRIM_OPACITY){
+                int op=(state.scrim_opacity>=0&&state.scrim_opacity<=85)?state.scrim_opacity:20;
+                wchar_t opb[16];swprintf(opb,16,L"%d%%",op);
+                RECT vr={control.left,control.top,control.left+44,control.bottom};
+                text(dc,font_small,opb,vr,focused?RGB(255,255,255):paint_theme.accent,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+                int tr_l=control.left+48,tr_r=control.right-10,tr_cy=(control.top+control.bottom)/2;
+                RECT track={tr_l,tr_cy-3,tr_r,tr_cy+3};HBRUSH tb=CreateSolidBrush(RGB(32,38,52));FillRect(dc,&track,tb);DeleteObject(tb);
+                int fill_w=(tr_r-tr_l)*op/85;
+                if(fill_w>0){RECT fr={tr_l,tr_cy-3,tr_l+fill_w,tr_cy+3};HBRUSH fb=CreateSolidBrush(paint_theme.accent);FillRect(dc,&fr,fb);DeleteObject(fb);}
+                int bx=tr_l+fill_w,rad=focused?7:5;
+                HBRUSH bb=CreateSolidBrush(RGB(255,255,255));HPEN bp=CreatePen(PS_SOLID,focused?2:1,paint_theme.accent);
+                HGDIOBJ ob2=SelectObject(dc,bb),op2=SelectObject(dc,bp);Ellipse(dc,bx-rad,tr_cy-rad,bx+rad,tr_cy+rad);
+                SelectObject(dc,ob2);SelectObject(dc,op2);DeleteObject(bb);DeleteObject(bp);
+            }
             else value_chip(dc,control,value?value:L"Open",focused,arrows);
         }
         RECT foot={48,r.bottom-58,r.right-48,r.bottom-24};
@@ -2520,7 +3468,7 @@ static void draw_menu(HDC dc, RECT r) {
         if(state.page==PAGE_MAIN&&i==MAIN_LOBBY)label_row.left+=27;
         if(state.page==PAGE_MAIN&&i==MAIN_REBOOT)label_row.right=330;
         if(menu_setting_page(state.page)&&gi==SETTING_SHORTCUT)label_row.right=280;
-        else if(menu_setting_page(state.page)&&(gi==SETTING_ICONS||gi==SETTING_SCALE||gi==SETTING_ACCESS||gi==SETTING_FONT||gi==SETTING_BOX_STYLE||gi==SETTING_WINDOW_SIZE||gi==SETTING_MASTER_PRESET||gi==SETTING_LAYOUT_STYLE||gi==SETTING_BACKDROP_STYLE))label_row.right=345;
+        else if(menu_setting_page(state.page)&&(gi==SETTING_ICONS||gi==SETTING_SCALE||gi==SETTING_ACCESS||gi==SETTING_FONT||gi==SETTING_BOX_STYLE||gi==SETTING_WINDOW_SIZE||gi==SETTING_UI_STYLE||gi==SETTING_MASTER_PRESET||gi==SETTING_LAYOUT_STYLE||gi==SETTING_BACKDROP_STYLE||gi==SETTING_SCRIM_MODE||gi==SETTING_SCRIM_OPACITY||gi==SETTING_SCRIM_PRESET))label_row.right=345;
         else if((menu_setting_page(state.page)&&(gi==SETTING_UNLOCK_DLC||gi==SETTING_REPLACE_ONLINE||gi==SETTING_SCREENSHOT_UI||gi==SETTING_INSTANT_REPLAY||gi==SETTING_AVATAR_ALWAYS||gi==SETTING_STARTUP_POPUPS||gi==SETTING_SKIP_SPLASHES||gi==SETTING_SUPPRESS_ONLINE_NOTICES||gi==SETTING_AUTO_LAUNCH||gi==SETTING_GUIDE||gi==SETTING_GAMEBAR))||(state.page==PAGE_CHEATS&&(i<2||i==7)))label_row.right=410;
         else if(state.page==PAGE_CHEATS&&(i==2||i==3||i==4||i==8))label_row.right=300;
         if(state.page==PAGE_KEYBINDS&&i<BIND_COUNT)label_row.right=285;
@@ -2570,6 +3518,7 @@ static void draw_menu(HDC dc, RECT r) {
         if(state.page==PAGE_PHOTO&&i==4)toggle_switch(dc,control,!state.photo_help_hidden,focused);
         if(state.page==PAGE_PHOTO&&i==1)toggle_switch(dc,control,state.photo_frozen,focused);
         if(state.page==PAGE_PHOTO&&i==0)value_chip(dc,control,state.photo_active?L"Active":L"Off",focused,0);
+        if(state.page==PAGE_PHOTO&&i==11)value_chip(dc,control,menu_photo_speed_label(state.photo_speed),focused,1);
         if(state.page==PAGE_PHOTO_CONTROLS&&i==8)controller_artwork_draw(dc,control.right-44,control.top+2,26,26,PAD_UP,ps);
         if(state.page==PAGE_PHOTO_CONTROLS&&i>=4&&i<=7){const uint32_t icons[]={PAD_A,0x8000,0x1000,PAD_B};controller_artwork_draw(dc,control.right-44,control.top+2,26,26,icons[i-4],ps);}
         if(state.page==PAGE_KEYBINDS&&i<BIND_COUNT)binding_chip(dc,control,&bindings.actions[i],focused,ps,i==BIND_OPEN,NULL);
@@ -2629,9 +3578,13 @@ static void draw_menu(HDC dc, RECT r) {
         if(menu_setting_page(state.page)&&gi==SETTING_FONT){wchar_t size[32];swprintf(size,32,L"%d px",16+state.font_index*2);value_chip(dc,control,size,focused,1);}
         if(menu_setting_page(state.page)&&gi==SETTING_WINDOW_SIZE){const wchar_t *sizes[]={L"Compact (6 rows)",L"Expanded (9 rows)",L"Tall (12 rows)"};value_chip(dc,control,sizes[state.window_size],focused,1);}
         if(menu_setting_page(state.page)&&gi==SETTING_BOX_STYLE){const wchar_t *styles[]={L"Rounded",L"Square",L"Outline",L"Pill",L"Octagon"};value_chip(dc,control,styles[state.box_style],focused,1);}
+        if(menu_setting_page(state.page)&&gi==SETTING_UI_STYLE)value_chip(dc,control,menu_is_modern_ui(state.layout_style)?L"Modern":L"Classic",focused,1);
         if(menu_setting_page(state.page)&&gi==SETTING_MASTER_PRESET)value_chip(dc,control,master_preset_names[state.master_preset],focused,1);
         if(menu_setting_page(state.page)&&gi==SETTING_LAYOUT_STYLE){value_chip(dc,control,layout_style_names[state.layout_style],focused,1);}
         if(menu_setting_page(state.page)&&gi==SETTING_BACKDROP_STYLE)value_chip(dc,control,state.backdrop_style==BACKDROP_GLASS?L"Glass":L"Opaque",focused,1);
+        if(menu_setting_page(state.page)&&gi==SETTING_SCRIM_MODE){static const wchar_t *m[]={L"Off",L"Full Screen",L"Top Half"};value_chip(dc,control,m[state.scrim_mode>=0&&state.scrim_mode<=2?state.scrim_mode:1],focused,1);}
+        if(menu_setting_page(state.page)&&gi==SETTING_SCRIM_OPACITY){wchar_t op[16];swprintf(op,16,L"%d%%",state.scrim_opacity>=0&&state.scrim_opacity<=85?state.scrim_opacity:20);value_chip(dc,control,op,focused,1);}
+        if(menu_setting_page(state.page)&&gi==SETTING_SCRIM_PRESET){static const wchar_t *p[]={L"Octagon Arena",L"Fight Night",L"Championship Gold",L"Carbon Mesh",L"Pure Black"};value_chip(dc,control,p[state.scrim_preset>=0&&state.scrim_preset<5?state.scrim_preset:0],focused,1);}
         if(menu_setting_page(state.page)&&gi==SETTING_SCALE){wchar_t scale[40];swprintf(scale,40,L"%d%%",menu_scale(&state));value_chip(dc,control,scale,focused,1);}
         if(state.page==PAGE_STARTUP&&((i==0&&startup_state==GAME_ICONS_XBOX)||(i==1&&startup_state==GAME_ICONS_PS)))value_chip(dc,control,L"Active",focused,0);
         if(state.page==PAGE_GAME_ICONS&&((i==0&&icon_state==GAME_ICONS_XBOX)||(i==1&&icon_state==GAME_ICONS_KEYBOARD)||(i==2&&icon_state==GAME_ICONS_PS)))value_chip(dc,control,L"Active",focused,0);
@@ -2748,7 +3701,7 @@ static void draw_menu(HDC dc, RECT r) {
         RECT select={84,y+5,190,y+28};text(dc,font_small,L"Select",select,RGB(187,196,209),DT_LEFT);
         button_icon(dc,210,y,0,ps);
         int setting=menu_setting_id(state.page,selection);
-        const wchar_t *confirm=state.page==PAGE_CHEATS?(selection==2?(ko_state==1?L"Cancel":L"Arm"):(selection<2||selection==7||selection==8||selection==11)?L"Change":selection>=3&&selection<5?L"Add...":L"Confirm"):menu_setting_page(state.page)?(setting==SETTING_SHORTCUT?L"Record":(setting==SETTING_REPLACE_ONLINE||setting==SETTING_INSTANT_REPLAY||setting==SETTING_DECISION_REPLAY||setting==SETTING_AUDIO_FOCUS||setting==SETTING_SCREENSHOT_UI||setting==SETTING_ICONS||setting==SETTING_AUTO_LAUNCH||setting==SETTING_GUIDE||setting==SETTING_GAMEBAR||setting==SETTING_ACCESS||setting==SETTING_FONT||setting==SETTING_BOX_STYLE||setting==SETTING_WINDOW_SIZE||setting==SETTING_MASTER_PRESET||setting==SETTING_LAYOUT_STYLE||setting==SETTING_BACKDROP_STYLE)?L"Change":setting==SETTING_SCALE?L"Reset":L"Confirm"):menu_power_page(&state)?(state.shutdown_countdown?L"Cancel":selection==1?L"Hold 3s":L"Confirm"):L"Confirm";
+        const wchar_t *confirm=state.page==PAGE_CHEATS?(selection==2?(ko_state==1?L"Cancel":L"Arm"):(selection<2||selection==7||selection==8||selection==11)?L"Change":selection>=3&&selection<5?L"Add...":L"Confirm"):menu_setting_page(state.page)?(setting==SETTING_SHORTCUT?L"Record":(setting==SETTING_REPLACE_ONLINE||setting==SETTING_INSTANT_REPLAY||setting==SETTING_DECISION_REPLAY||setting==SETTING_AUDIO_FOCUS||setting==SETTING_SCREENSHOT_UI||setting==SETTING_ICONS||setting==SETTING_AUTO_LAUNCH||setting==SETTING_GUIDE||setting==SETTING_GAMEBAR||setting==SETTING_ACCESS||setting==SETTING_FONT||setting==SETTING_BOX_STYLE||setting==SETTING_WINDOW_SIZE||setting==SETTING_UI_STYLE||setting==SETTING_MASTER_PRESET||setting==SETTING_LAYOUT_STYLE||setting==SETTING_BACKDROP_STYLE||setting==SETTING_SCRIM_MODE||setting==SETTING_SCRIM_OPACITY||setting==SETTING_SCRIM_PRESET)?L"Change":setting==SETTING_SCALE?L"Reset":L"Confirm"):menu_power_page(&state)?(state.shutdown_countdown?L"Cancel":selection==1?L"Hold 3s":L"Confirm"):L"Confirm";
         RECT yes={250,y+5,367,y+28};text(dc,font_small,confirm,yes,RGB(187,196,209),DT_LEFT);
         button_icon(dc,386,y,1,ps);
         RECT back={426,y+5,530,y+28};text(dc,font_small,state.page==PAGE_MAIN?L"Resume":L"Back",back,RGB(187,196,209),DT_LEFT);
@@ -2782,8 +3735,9 @@ static void draw_menu(HDC dc, RECT r) {
             if(selection==SETTING_WINDOW_SIZE)wcscpy(line,L"Show more rows without increasing text size.");
             if(selection==SETTING_FONT)wcscpy(line,L"Change text size consistently across overlay pages.");
             if(selection==SETTING_BOX_STYLE)wcscpy(line,L"Rounded, square, outline, pill or octagonal menu rows.");
-            if(selection==SETTING_MASTER_PRESET)wcscpy(line,L"Choose a current overlay preset.");
-            if(selection==SETTING_LAYOUT_STYLE)wcscpy(line,L"Switch between Top bar and Island layouts.");
+            if(selection==SETTING_UI_STYLE)wcscpy(line,L"Switch between Modern top-edge UIs and Classic layouts.");
+            if(selection==SETTING_MASTER_PRESET)wcscpy(line,L"Choose a preset for the selected UI style.");
+            if(selection==SETTING_LAYOUT_STYLE)wcscpy(line,L"Choose a layout from the selected UI style.");
             if(selection==SETTING_BACKDROP_STYLE)wcscpy(line,L"Choose a glass or opaque backdrop.");
             if(selection==SETTING_RESET)wcscpy(line,L"Restore overlay defaults. Windows Game Bar is kept.");
             RECT shortcut={30,314+extra,r.right-30,338+extra};text(dc,font_small,line,shortcut,RGB(158,170,188),DT_CENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
@@ -2916,9 +3870,10 @@ static void reset_overlay_settings(void){
     if(menu.avatar_mode<0)menu.avatar_mode=AVATAR_READBACK_OFF;
     menu.mute_background=GetPrivateProfileIntW(L"Menu",L"MuteWhenUnfocused",0,settings_path)!=0;
     menu.replay_step_index=GetPrivateProfileIntW(L"Menu",L"ReplayStepIndex",0,settings_path);if(menu.replay_step_index<0||menu.replay_step_index>6)menu.replay_step_index=0;
+    menu.photo_speed=GetPrivateProfileIntW(L"Menu",L"PhotoSpeed",PHOTO_SPEED_DEFAULT,settings_path);if(menu.photo_speed<0||menu.photo_speed>5)menu.photo_speed=PHOTO_SPEED_DEFAULT;
     photo_effects_load(&menu.effects,settings_path);
     photo_presets_load(menu.photo_presets,settings_path);
-    reset_menu_owner();preferences_load(&preferences,settings_path,menu_shortcut(&menu));menu.theme_selection=preferences.theme_choice;menu.font_index=(preferences.font_size-16)/2;menu.box_style=preferences.box_style;menu.window_size=preferences.window_size;menu.layout_style=preferences.layout_style;menu.backdrop_style=preferences.backdrop_style;menu.master_preset=preferences.master_preset;theme_load(&current_theme,theme_path,preferences.theme_choice);settings_save_failed=0;
+    reset_menu_owner();preferences_load(&preferences,settings_path,menu_shortcut(&menu));menu.theme_selection=preferences.theme_choice;menu.font_index=(preferences.font_size-16)/2;menu.box_style=preferences.box_style;menu.window_size=preferences.window_size;menu.layout_style=preferences.layout_style;menu.backdrop_style=preferences.backdrop_style;menu.master_preset=preferences.master_preset;menu.scrim_mode=preferences.scrim_mode;menu.scrim_opacity=preferences.scrim_opacity;menu.scrim_preset=preferences.scrim_preset;theme_load(&current_theme,theme_path,preferences.theme_choice);settings_save_failed=0;
     LeaveCriticalSection(&lock);
     status(L"Overlay defaults restored. Windows Game Bar setting kept.");
 }
@@ -2934,6 +3889,13 @@ static void request_screenshot(void){EnterCriticalSection(&lock);int include_ui=
 #include "photo_help_panel.h"
 static uint32_t photo_help_top(uint32_t height){uint32_t top=height*18/100;if(top<24)top=24;if(height>32&&top>height-32)top=height-32;return top;}
 static int photo_help_visible(void){return !menu.visible&&menu.photo_active&&!menu.photo_help_hidden&&(test_mode||photo_mode_blocks_input());}
+static int photo_replay_bar_mode(void){
+#ifdef UFC4_OVERLAY
+    return menu.photo_panel_page==3;
+#else
+    return 0;
+#endif
+}
 static int notification_visible(void){return !menu.visible&&GetTickCount64()<toast_until&&status_text[0];}
 #ifdef QUIT_MENU_TEST
 __declspec(dllexport) void MenuTestEffects(const PhotoEffects *p,int active){EnterCriticalSection(&lock);if(p)menu.effects=*p;menu.photo_active=active;menu.photo_help_hidden=active==2?0:1;menu.visible=0;menu.draining=0;toast_until=0;test_photo_help_override=active;LeaveCriticalSection(&lock);}
@@ -2944,17 +3906,38 @@ __declspec(dllexport) int MenuTestPhotoPanel(uint32_t pad,unsigned keys){EnterCr
 __declspec(dllexport) BOOL Ufc6PhotoEffects(PhotoEffects *out){if(!out)return FALSE;EnterCriticalSection(&lock);*out=menu.effects;int active=menu.photo_active&&(test_mode||foreground());LeaveCriticalSection(&lock);return active;}
 #include "photo_watermark_raster.h"
 __declspec(dllexport) uint32_t Ufc6PhotoWatermark(void *out,uint32_t capacity){EnterCriticalSection(&lock);uint32_t result=photo_watermark_raster(&menu.effects,out,capacity);LeaveCriticalSection(&lock);return result;}
-__declspec(dllexport) BOOL Ufc6OverlayBlend(void){EnterCriticalSection(&lock);int blend=photo_help_visible()||(menu.visible&&(menu.online_takeover||preferences.backdrop_style==BACKDROP_GLASS));LeaveCriticalSection(&lock);return blend;}
+__declspec(dllexport) BOOL Ufc6OverlayBlend(void){
+    EnterCriticalSection(&lock);
+    int help=photo_help_visible(),toast=notification_visible()&&!help;
+    int blend=0;
+    if(menu.visible&&!help&&!toast&&!menu.online_takeover)blend=2;
+    else if(help||(menu.visible&&(menu.online_takeover||preferences.backdrop_style==BACKDROP_GLASS)))blend=1;
+    LeaveCriticalSection(&lock);
+    return blend;
+}
+__declspec(dllexport) BOOL Ufc6OverlayScrim(int *mode,float *rgba){
+    EnterCriticalSection(&lock);
+    int m=preferences.scrim_mode,op=preferences.scrim_opacity,pr=preferences.scrim_preset;
+    LeaveCriticalSection(&lock);
+    if(m<0||m>2)m=1;
+    if(op<0||op>85)op=20;
+    if(pr<0||pr>4)pr=0;
+    if(mode)*mode=m;
+    if(rgba){rgba[0]=(float)pr+(m==2?10.f:0.f);rgba[1]=0.f;rgba[2]=0.f;rgba[3]=(float)op/100.f;}
+    return m>0&&op>0;
+}
 __declspec(dllexport) BOOL Ufc6OverlayTakeover(void){EnterCriticalSection(&lock);int is_lobby=menu.page==PAGE_LOBBY||menu.page==PAGE_LOBBY_HOME||menu.page==PAGE_LOBBY_ACCOUNT||menu.page==PAGE_STREAM_PRESETS||menu.page==PAGE_HOST_FIGHT;int active=menu.visible&&menu.online_takeover&&is_lobby;LeaveCriticalSection(&lock);return active;}
 __declspec(dllexport) void Ufc6OverlayPosition(uint32_t viewport_width,uint32_t viewport_height,uint32_t *x,uint32_t *y){
-    EnterCriticalSection(&lock);int help=photo_help_visible(),toast=notification_visible()&&!help,takeover=menu.visible&&menu.online_takeover;uint32_t width=render_width,height=render_height;
-    int left_dock=(!help&&!toast&&menu.page==PAGE_MAIN&&(menu.layout_style==LAYOUT_SIDEBLADE||menu.layout_style==LAYOUT_BROADCAST));
-    *x=(help||left_dock)?(viewport_width>width+24?24:0):viewport_width>width?(toast?(viewport_width-width>24?viewport_width-width-24:0):(viewport_width-width)/2):0;
+    EnterCriticalSection(&lock);int help=photo_help_visible(),replay_bar=help&&photo_replay_bar_mode(),toast=notification_visible()&&!help,takeover=menu.visible&&menu.online_takeover;uint32_t width=render_width,height=render_height;
+    int top_sub = menu_modern_settings_page(&menu) && menu_is_top_edge_layout(&menu);
+    int left_dock=((help&&!replay_bar)||(!help&&!toast&&menu.page==PAGE_MAIN&&(menu.layout_style==LAYOUT_SIDEBLADE||menu.layout_style==LAYOUT_BROADCAST)));
+    int right_dock=(!help&&!toast&&(menu.page==PAGE_MAIN||top_sub)&&menu.layout_style==LAYOUT_CORNER_FLYOUT&&menu.page!=PAGE_FIGHTER_STATS);
+    *x=left_dock?(viewport_width>width+24?24:0):(right_dock||toast)?(viewport_width>width+24?viewport_width-width-24:0):(viewport_width>width?(viewport_width-width)/2:0);
     uint32_t header=viewport_height*115/1440;if(header<72)header=72;
     uint32_t centered_y=viewport_height>height?(viewport_height-height)/2:0;
     uint32_t bottom_y=viewport_height>height+24?viewport_height-height-24:0;
-    uint32_t main_y=menu.layout_style==LAYOUT_TOPBAR||menu.layout_style==LAYOUT_ISLAND?16:(menu.layout_style==LAYOUT_BOTTOMDOCK||menu.layout_style==LAYOUT_BROADCAST)?bottom_y:centered_y;
-    *y=help?photo_help_top(viewport_height):toast?24:(menu.page==PAGE_MAIN&&menu.layout_style!=LAYOUT_CLASSIC?main_y:takeover&&viewport_height>header+height+12?header+12:centered_y);LeaveCriticalSection(&lock);
+    uint32_t main_y=(menu.layout_style==LAYOUT_TOPBAR||menu.layout_style==LAYOUT_ISLAND||menu_is_top_edge_layout(&menu))?14:(menu.layout_style==LAYOUT_BOTTOMDOCK||menu.layout_style==LAYOUT_BROADCAST)?bottom_y:centered_y;
+    *y=replay_bar?bottom_y:help?photo_help_top(viewport_height):toast?24:((menu.page==PAGE_MAIN&&menu.layout_style!=LAYOUT_CLASSIC)||top_sub?main_y:takeover&&viewport_height>header+height+12?header+12:centered_y);LeaveCriticalSection(&lock);
 }
 static void draw_notification(HDC dc,RECT r){
     wchar_t message[120];int box_style=0;
@@ -2981,9 +3964,11 @@ __declspec(dllexport) void Ufc6MenuExtent(uint32_t viewport_width,uint32_t viewp
         *width=target_width;*height=target_height;
     }
     if((photo_help_visible()||notification_visible())&&viewport_width>32&&viewport_height>32){
-        uint32_t w=(photo_help_visible()?PHOTO_HELP_WIDTH:460)*(uint32_t)menu_scale(&menu)/100,h=(photo_help_visible()?PHOTO_HELP_HEIGHT:92)*(uint32_t)menu_scale(&menu)/100;
+        int replay_bar=photo_help_visible()&&photo_replay_bar_mode();
+        uint32_t lw=replay_bar?REPLAY_BAR_WIDTH:PHOTO_HELP_WIDTH,lh=replay_bar?REPLAY_BAR_HEIGHT:PHOTO_HELP_HEIGHT;
+        uint32_t w=(photo_help_visible()?lw:460)*(uint32_t)menu_scale(&menu)/100,h=(photo_help_visible()?lh:92)*(uint32_t)menu_scale(&menu)/100;
         if(w>viewport_width-32){h=(uint32_t)((uint64_t)h*(viewport_width-32)/w);w=viewport_width-32;}
-        uint32_t max_height=photo_help_visible()?viewport_height-photo_help_top(viewport_height)-16:viewport_height-32;
+        uint32_t max_height=photo_help_visible()?(replay_bar?viewport_height-32:viewport_height-photo_help_top(viewport_height)-16):viewport_height-32;
         if(h>max_height){w=(uint32_t)((uint64_t)w*max_height/h);h=max_height;}
         *width=w;*height=h;
     }
@@ -3022,6 +4007,7 @@ __declspec(dllexport) BOOL Ufc6RenderMenu(void *destination,uint32_t size) {
     int visible=(menu.visible||toast||help)&&(test_mode||foreground()||takeover)&&font_body!=NULL;
     uint32_t width=render_width,height=render_height;
     uint32_t canvas_width=menu_canvas_width(&menu),canvas_height=menu_canvas_height(&menu);
+    int floating_alpha = menu.visible && !help && !toast && !takeover && menu.layout_style != LAYOUT_CLASSIC;
     LeaveCriticalSection(&lock);
     if(!visible||!width||!height)return FALSE;
     if(!destination)return TRUE;
@@ -3057,18 +4043,23 @@ __declspec(dllexport) BOOL Ufc6RenderMenu(void *destination,uint32_t size) {
         bitmap_width=width;bitmap_height=height;
     }
     if(have_frame&&cached_signature==signature){memcpy(destination,output_pixels,bytes);return TRUE;}
-    SetMapMode(dc,MM_ANISOTROPIC);SetWindowExtEx(dc,help?PHOTO_HELP_WIDTH:toast?420:(int)canvas_width,help?PHOTO_HELP_HEIGHT:toast?80:(int)canvas_height,NULL);
+    int help_w=photo_replay_bar_mode()?REPLAY_BAR_WIDTH:PHOTO_HELP_WIDTH,help_h=photo_replay_bar_mode()?REPLAY_BAR_HEIGHT:PHOTO_HELP_HEIGHT;
+    SetMapMode(dc,MM_ANISOTROPIC);SetWindowExtEx(dc,help?help_w:toast?420:(int)canvas_width,help?help_h:toast?80:(int)canvas_height,NULL);
     SetViewportExtEx(dc,(int)width*2,(int)height*2,NULL);
-    RECT r={0,0,help?PHOTO_HELP_WIDTH:toast?420:(LONG)canvas_width,help?PHOTO_HELP_HEIGHT:toast?80:(LONG)canvas_height};
-    if(help)draw_photo_help(dc,r);else if(toast)draw_notification(dc,r);else draw_menu(dc,r);GdiFlush();
+    SetViewportOrgEx(dc, 0, 0, NULL);
+    RECT r={0,0,help?help_w:toast?420:(LONG)canvas_width,help?help_h:toast?80:(LONG)canvas_height};
+    if(help)draw_photo_help(dc,r);else if(toast)draw_notification(dc,r);else draw_menu(dc,r);
+    GdiFlush();
     SetMapMode(dc,MM_TEXT);SetMapMode(target,MM_TEXT);
     SetStretchBltMode(target,HALFTONE);SetBrushOrgEx(target,0,0,NULL);
     if(!StretchBlt(target,0,0,(int)width,(int)height,dc,0,0,(int)width*2,(int)height*2,SRCCOPY))return FALSE;
     GdiFlush();
     unsigned char *p=output_pixels;
+    int bg_b=(int)GetBValue(paint_theme.background),bg_g=(int)GetGValue(paint_theme.background),bg_r=(int)GetRValue(paint_theme.background);
     for(size_t i=0;i<bytes;i+=4){
-        int delta=abs((int)p[i]-(int)GetBValue(paint_theme.background));int v=abs((int)p[i+1]-(int)GetGValue(paint_theme.background));if(v>delta)delta=v;v=abs((int)p[i+2]-(int)GetRValue(paint_theme.background));if(v>delta)delta=v;if(delta>80)delta=80;
+        int delta=abs((int)p[i]-bg_b);int v=abs((int)p[i+1]-bg_g);if(v>delta)delta=v;v=abs((int)p[i+2]-bg_r);if(v>delta)delta=v;if(delta>80)delta=80;
         if(takeover)p[i+3]=255;
+        else if(floating_alpha)p[i+3]=(delta<=4)?0:(unsigned char)(235+20*delta/80);
         else p[i+3]=(unsigned char)(help?184+71*delta/80:255);
     }
     memcpy(destination,output_pixels,bytes);cached_signature=signature;have_frame=1;
@@ -3155,7 +4146,10 @@ static int guide_down(void) {
 }
 static uint32_t raw_menu_buttons(int slot){
     uint32_t buttons=xinput_menu_buttons(raw_states[slot].Gamepad.wButtons);
-    if(!menu.capturing)buttons|=xinput_menu_stick(raw_states[slot].Gamepad.sThumbLX,raw_states[slot].Gamepad.sThumbLY);
+    if(!menu.capturing){
+        buttons|=xinput_menu_stick(raw_states[slot].Gamepad.sThumbLX,raw_states[slot].Gamepad.sThumbLY);
+        buttons|=xinput_menu_triggers(raw_states[slot].Gamepad.bLeftTrigger,raw_states[slot].Gamepad.bRightTrigger);
+    }
     return buttons;
 }
 static void start_photo(void);
@@ -3170,7 +4164,10 @@ static void run_binding(int id){
     if(photo_mode_blocks_input())photo_mode_command(PHOTO_STOP);
     EnterCriticalSection(&lock);
     if(!menu.visible){menu_show(&menu);reset_menu_owner();neutralize();}
-    menu.page=id==BIND_SEARCH?PAGE_FAVORITE_SEARCH:id==BIND_CHEATS?PAGE_CHEATS:id==BIND_SETTINGS?(menu.settings_legacy?PAGE_SETTINGS:PAGE_SETTINGS_HOME):id==BIND_BACKUP?PAGE_BACKUPS:id==BIND_RESTART?PAGE_RESTART:id==BIND_QUIT?PAGE_QUIT:id==BIND_REBOOT?PAGE_REBOOT:PAGE_SHUTDOWN;
+    if(id==BIND_CHEATS&&menu_is_top_edge_layout(&menu)){menu.page=PAGE_MAIN;menu.topbar_tab=TOPBAR_CHEATS;menu.cheats_subtab=0;}
+    else if(id==BIND_SETTINGS&&menu_is_top_edge_layout(&menu)){menu.page=PAGE_MAIN;menu.topbar_tab=TOPBAR_SETTINGS;menu.settings_subtab=0;}
+    else menu.page=id==BIND_SEARCH?PAGE_FAVORITE_SEARCH:id==BIND_CHEATS?(menu.layout_style!=LAYOUT_CLASSIC?PAGE_FIGHTER_STATS:PAGE_CHEATS):id==BIND_SETTINGS?(menu.settings_legacy?PAGE_SETTINGS:PAGE_SETTINGS_HOME):id==BIND_BACKUP?PAGE_BACKUPS:id==BIND_RESTART?PAGE_RESTART:id==BIND_QUIT?PAGE_QUIT:id==BIND_REBOOT?PAGE_REBOOT:PAGE_SHUTDOWN;
+    if(id==BIND_CHEATS&&menu.page==PAGE_FIGHTER_STATS)menu.stat_category=0;
     if(id==BIND_SEARCH){menu.fav_search_mode=1;menu.fav_search_category=FAV_CAT_ALL;menu.fav_search_query[0]=0;}
     menu.selection=0;menu.armed=0;menu_cancel_shutdown(&menu);action(MENU_OPEN);
     if(id==BIND_BACKUP)action(MENU_BACKUP_CREATE);
@@ -3263,6 +4260,7 @@ static void poll_photo(int active){
     static unsigned decision_events;unsigned events=replay_decision_events();if(events!=decision_events){decision_events=events;log_line("Decision replay fallback applied using validated native clips.");}
     menu.photo_active=photo_mode_blocks_input();replay_poll(active,menu.photo_active);
     ReplaySnapshot replay;replay_snapshot(&replay);menu.replay_ready=replay.available;menu.replay_paused=replay.paused;menu.replay_position_ms=replay.position_ms;menu.replay_duration_ms=replay.duration_ms;menu.replay_extended=replay.extended;menu.replay_range_failed=replay.range_failed;menu.replay_coverage_known=replay.coverage_known;menu.replay_coverage_ms=replay.coverage_ms;menu.replay_coverage_pending=replay.coverage_pending;
+    if(!test_mode&&!menu.photo_active&&menu.fpv_auto_trigger)photo_mode_fpv_tick_auto(live_cheats_fight_ready(),replay.available,fight_report_match_state());
     if(menu.photo_panel_page==3&&replay.available&&!replay.coverage_known)replay_request_coverage();
     menu.photo_frozen=replay.available?replay.paused:snap.frozen;menu.photo_fov=snap.fov;menu.photo_hud=snap.hud_hidden;menu.photo_cage=snap.cage_visible;
     if(snap.state!=photo_last_state){
@@ -3273,7 +4271,7 @@ static void poll_photo(int active){
         else if(snap.state<0)status(L"Photo Mode could not take camera control.");
         photo_last_state=snap.state;
     }
-    PhotoInput in={0};uint32_t buttons=0;int connected=1;
+    PhotoInput in={0};in.speed=menu_photo_speed_mult(&menu);uint32_t buttons=0;int connected=1;
     if(menu.photo_active&&photo_pad>=16){int slot=photo_pad-16;connected=raw_connected[slot]&&raw_allowed(slot);
         if(connected){XINPUT_GAMEPAD *p=&raw_states[slot].Gamepad;buttons=xinput_menu_buttons(p->wButtons);
             in.right=photo_axis(p->sThumbLX/32767.f);in.forward=photo_axis(p->sThumbLY/32767.f);
@@ -3316,7 +4314,30 @@ static void poll_photo(int active){
             else if(!photo_preset_apply(&menu.photo_presets[slot],&menu.effects,&fov,&hud,&cage))status(L"This preset slot is empty.");
             else {photo_mode_set_fov(fov);if(hud!=snap.hud_hidden)photo_mode_command(PHOTO_HUD);if(cage!=snap.cage_visible)photo_mode_command(PHOTO_CAGE);save_settings();status(L"Photo preset applied.");}
         }
+#ifdef UFC4_OVERLAY
+        {
+            static ULONGLONG scrub_hold_start, scrub_next_tick;
+            int hold_l = !!(buttons & PAD_LEFT) || !!(keys & PHOTO_PANEL_LEFT_KEY);
+            int hold_r = !!(buttons & PAD_RIGHT) || !!(keys & PHOTO_PANEL_RIGHT_KEY);
+            if (menu.photo_panel_page == 3 && menu.replay_ready && menu.photo_replay_row == 1 && (hold_l ^ hold_r)) {
+                ULONGLONG now_t = GetTickCount64();
+                if (!scrub_hold_start) { scrub_hold_start = now_t; scrub_next_tick = now_t + 250; }
+                else if (now_t >= scrub_next_tick) {
+                    replay_step_ms(hold_l ? -1 : 1, menu_replay_step_ms(&menu));
+                    scrub_next_tick = now_t + 50;
+                }
+            } else {
+                scrub_hold_start = 0;
+                scrub_next_tick = 0;
+            }
+        }
+#endif
         int editing=photo_panel_editing(&menu);
+#ifdef UFC4_OVERLAY
+        extern void ufc4_replay_enter(void);
+        if(((pressed&1)||(pad&PAD_A))&&menu.photo_panel_page==3&&!menu.replay_ready){ufc4_replay_enter();pad&=~PAD_A;}
+        else
+#endif
         if(((pressed&1)||(!editing&&(pad&PAD_A)))&&!(menu.photo_panel_page==3&&!menu.replay_ready))photo_freeze_action();
         if((pressed&2)||(pad&0x1000))photo_mode_command(PHOTO_RESET);
         if((pressed&4)||(pad&PAD_B))photo_mode_command(PHOTO_STOP);
@@ -3431,13 +4452,13 @@ static void tick(void) {
                 for(int slot=0;slot<4;++slot){
                     uint32_t buttons=raw_connected[slot]?raw_menu_buttons(slot):0;
                     uint32_t pressed=buttons&~raw_idle_previous[slot];
-                    if(raw_owner<0&&raw_allowed(slot)&&controller_active&&menu.armed&&(pressed&(PAD_B|PAD_LB|PAD_RB|PAD_UP|PAD_DOWN|PAD_LEFT|PAD_RIGHT|PAD_A|PAD_X|PAD_Y))){raw_owner=slot;raw_previous=raw_idle_previous[slot];log_line("Guide navigation acquired through XInput.");}
+                    if(raw_owner<0&&raw_allowed(slot)&&controller_active&&menu.armed&&(pressed&(PAD_B|PAD_LB|PAD_RB|PAD_LT|PAD_RT|PAD_UP|PAD_DOWN|PAD_LEFT|PAD_RIGHT|PAD_STICK_UP|PAD_STICK_DOWN|PAD_STICK_LEFT|PAD_STICK_RIGHT|PAD_A|PAD_X|PAD_Y))){raw_owner=slot;raw_previous=raw_idle_previous[slot];log_line("Guide navigation acquired through XInput.");}
                     raw_idle_previous[slot]=buttons;
                 }
             }
             uint32_t buttons=raw_owner>=0&&raw_connected[raw_owner]?raw_menu_buttons(raw_owner):0;
             uint32_t pressed=buttons&~raw_previous;
-            const uint32_t navigation[]={PAD_B,PAD_LB,PAD_RB,PAD_UP,PAD_DOWN,PAD_LEFT,PAD_RIGHT,PAD_A,PAD_X,PAD_Y};
+            const uint32_t navigation[]={PAD_B,PAD_LB,PAD_RB,PAD_LT,PAD_RT,PAD_UP,PAD_DOWN,PAD_LEFT,PAD_RIGHT,PAD_STICK_UP,PAD_STICK_DOWN,PAD_STICK_LEFT,PAD_STICK_RIGHT,PAD_A,PAD_X,PAD_Y};
             if(controller_active&&menu.visible&&menu.online_takeover&&menu.layout_style==LAYOUT_CLASSIC&&(pressed&(PAD_LB|PAD_RB))){
                 action(menu_close(&menu,MENU_RESUME));menu.draining=0;
             }
@@ -3649,6 +4670,7 @@ static DWORD WINAPI worker(void *unused) {
     {wchar_t fav_buf[256]={0};GetPrivateProfileStringW(L"Menu",L"Favorites",L"",fav_buf,256,settings_path);fav_deserialize(fav_buf,menu.favorites,&menu.favorite_count);}
     menu.mute_background=GetPrivateProfileIntW(L"Menu",L"MuteWhenUnfocused",0,settings_path)!=0;
     menu.replay_step_index=GetPrivateProfileIntW(L"Menu",L"ReplayStepIndex",0,settings_path);if(menu.replay_step_index<0||menu.replay_step_index>6)menu.replay_step_index=0;
+    menu.photo_speed=GetPrivateProfileIntW(L"Menu",L"PhotoSpeed",PHOTO_SPEED_DEFAULT,settings_path);if(menu.photo_speed<0||menu.photo_speed>5)menu.photo_speed=PHOTO_SPEED_DEFAULT;
     photo_effects_load(&menu.effects,settings_path);
     photo_presets_load(menu.photo_presets,settings_path);
     wchar_t icons[32];
@@ -3698,14 +4720,17 @@ static DWORD WINAPI worker(void *unused) {
     if (!test_mode) photo_mode_prepare();
     {
         float fp = 0.f, fh = 0.f, ff = 0.f, fg = 0.65f;
-        int ffov = 90;
+        int ffov = 90, fhh = 1, fauto = 0;
         photo_mode_fpv_get_tune(&fp, &fh, &ff, &ffov, &fg);
+        photo_mode_fpv_get_extras(&fhh, &fauto);
         EnterCriticalSection(&lock);
         menu.fpv_pitch_deg = (int)lroundf(fp);
         menu.fpv_height_offset_cm = (int)lroundf(fh * 100.f);
         menu.fpv_fwd_offset_cm = (int)lroundf(ff * 100.f);
         menu.fpv_fov_deg = ffov;
         menu.fpv_grapple_cm = fg < 0.05f ? -1 : (int)lroundf(fg * 100.f);
+        menu.fpv_hide_head = fhh;
+        menu.fpv_auto_trigger = fauto;
         LeaveCriticalSection(&lock);
     }
     if(!test_mode&&menu.instant_replay&&instant_replay_gate_tick(&instant_replay_gate,0x900000000ULL,1)==1)
@@ -3719,7 +4744,7 @@ static DWORD WINAPI worker(void *unused) {
     }
 
     int longevity_setting=GetPrivateProfileIntW(L"Menu",L"LongevityProtection",0,settings_path)!=0;
-    preferences_load(&preferences,settings_path,menu_shortcut(&menu));menu.theme_selection=preferences.theme_choice;menu.font_index=(preferences.font_size-16)/2;menu.box_style=preferences.box_style;menu.window_size=preferences.window_size;menu.layout_style=preferences.layout_style;menu.backdrop_style=preferences.backdrop_style;menu.master_preset=preferences.master_preset;
+    preferences_load(&preferences,settings_path,menu_shortcut(&menu));menu.theme_selection=preferences.theme_choice;menu.font_index=(preferences.font_size-16)/2;menu.box_style=preferences.box_style;menu.window_size=preferences.window_size;menu.layout_style=preferences.layout_style;menu.backdrop_style=preferences.backdrop_style;menu.master_preset=preferences.master_preset;menu.scrim_mode=preferences.scrim_mode;menu.scrim_opacity=preferences.scrim_opacity;menu.scrim_preset=preferences.scrim_preset;
     lstrcpynW(theme_path,settings_path,MAX_PATH);wchar_t *theme_slash=wcsrchr(theme_path,L'\\');if(theme_slash)lstrcpyW(theme_slash+1,L"ufc6-overlay-theme.cfg");
     theme_create_default(theme_path);theme_load(&current_theme,theme_path,preferences.theme_choice);
     int training_setting=GetPrivateProfileIntW(L"Menu",L"TrainingRewardMultiplier",1,settings_path);
@@ -3903,8 +4928,8 @@ static DWORD WINAPI worker(void *unused) {
 #ifdef QUIT_MENU_TEST
                 if(test_mode)status(L"Test mapping editor; no desktop window opened.");else
 #endif
-                if(game_icons_edit_bindings(game_window))status(L"Mapping editor opened. Save changes there, then apply icons here.");
-                else status(L"Could not open the bundled mapping editor.");
+                if(game_icons_edit_bindings(game_window))status(L"Opening Controller Icons Mod (close the game before patching)...");
+                else status(L"Could not open Controller Icons Mod.");
             }
             else if(msg.wParam==MENU_GAME_ICONS_APPLY){
                 EnterCriticalSection(&lock);int style=menu.game_icons_style;LeaveCriticalSection(&lock);
@@ -3964,11 +4989,13 @@ static DWORD WINAPI worker(void *unused) {
                 status(sbuf);
             }
             else if(msg.wParam==MENU_FPV_TUNE_CHANGED){
-                EnterCriticalSection(&lock);int p=menu.fpv_pitch_deg,h=menu.fpv_height_offset_cm,f=menu.fpv_fwd_offset_cm,fov=menu.fpv_fov_deg,grp=menu.fpv_grapple_cm;LeaveCriticalSection(&lock);
+                EnterCriticalSection(&lock);int p=menu.fpv_pitch_deg,h=menu.fpv_height_offset_cm,f=menu.fpv_fwd_offset_cm,fov=menu.fpv_fov_deg,grp=menu.fpv_grapple_cm,hh=menu.fpv_hide_head,at=menu.fpv_auto_trigger;LeaveCriticalSection(&lock);
                 int fov_v=(fov>=60&&fov<=110)?fov:90;
                 float grp_m=grp<0?0.f:(grp==0?0.65f:grp*0.01f);
                 photo_mode_fpv_adjust((float)p,(float)h*0.01f,(float)f*0.01f,fov_v,grp_m);
-                wchar_t sbuf[160];swprintf(sbuf,160,L"FPV Pitch %+d\x00B0, Height %.2f m, Fwd %+.2f m, FOV %d\x00B0, Grapple %.2f m.",p,1.58f+h*0.01f,0.24f+f*0.01f,fov_v,grp_m);
+                photo_mode_fpv_set_extras(hh,at);
+                static const wchar_t *an[]={L"Manual",L"Replays",L"Live Fight",L"Fight+Replays"};
+                wchar_t sbuf[180];swprintf(sbuf,180,L"FPV %ls | Head %ls | FOV %d\x00B0 | Pitch %+d\x00B0.",an[at&3],hh?L"Hidden":L"Visible",fov_v,p);
                 status(sbuf);
             }
             else if(msg.wParam==MENU_AVATAR_REPAIR_START)avatar_change_mode(AVATAR_READBACK_REPAIR);
@@ -4054,7 +5081,7 @@ static DWORD WINAPI worker(void *unused) {
             else if(msg.wParam==MENU_FONT_CHANGED){EnterCriticalSection(&lock);preferences.font_size=16+menu.font_index*2;LeaveCriticalSection(&lock);save_settings();status(L"Font size saved.");}
             else if(msg.wParam==MENU_BOX_STYLE_CHANGED){EnterCriticalSection(&lock);preferences.box_style=menu.box_style;LeaveCriticalSection(&lock);save_settings();status(L"Box style saved.");}
             else if(msg.wParam==MENU_LAYOUT_STYLE_CHANGED){EnterCriticalSection(&lock);preferences.layout_style=menu.layout_style;preferences.master_preset=PRESET_CUSTOM;LeaveCriticalSection(&lock);save_settings();}
-            else if(msg.wParam==MENU_BACKDROP_STYLE_CHANGED){EnterCriticalSection(&lock);preferences.backdrop_style=menu.backdrop_style;preferences.master_preset=PRESET_CUSTOM;LeaveCriticalSection(&lock);save_settings();}
+            else if(msg.wParam==MENU_BACKDROP_STYLE_CHANGED){EnterCriticalSection(&lock);preferences.backdrop_style=menu.backdrop_style;preferences.scrim_mode=menu.scrim_mode;preferences.scrim_opacity=menu.scrim_opacity;preferences.scrim_preset=menu.scrim_preset;preferences.master_preset=PRESET_CUSTOM;LeaveCriticalSection(&lock);save_settings();}
             else if(msg.wParam==MENU_MASTER_PRESET_CHANGED){EnterCriticalSection(&lock);preferences.master_preset=menu.master_preset;preferences.layout_style=menu.layout_style;preferences.backdrop_style=menu.backdrop_style;preferences.box_style=menu.box_style;preferences.theme_choice=menu.theme_selection;LeaveCriticalSection(&lock);apply_theme();save_settings();status(L"Preset updated.");}
             else if(msg.wParam==MENU_THEME_CHANGED){EnterCriticalSection(&lock);preferences.theme_choice=menu.theme_selection;LeaveCriticalSection(&lock);apply_theme();save_settings();}
             else if(msg.wParam==MENU_TRAINING_MULTIPLIER){
@@ -4084,18 +5111,45 @@ static DWORD WINAPI worker(void *unused) {
                 status(ok?(enabled?L"Longevity protection On. Choice saved.":L"Longevity protection Off. Choice saved."):L"Open a verified career hub to enable protection.");
             }
             else if(msg.wParam==MENU_CAREER_ADD)add_career_value();
+            else if(msg.wParam==MENU_CAREER_STAT_ADJUST){
+                EnterCriticalSection(&lock);
+                int idx=menu.stat_edit_index,delta=menu.stat_edit_delta,ok=0,nv=0;
+                if(idx>=0&&idx<CAREER_STAT_COUNT&&career.stats_ready&&career.stats_present[idx]){
+                    nv=(int)career.stats[idx]+delta;
+                    if(nv<1)nv=1;
+                    if(nv>100)nv=100;
+                    ok=career_cheats_set_stat(idx,nv);
+                    if(ok)career_cheats_snapshot(&career);
+                }
+                LeaveCriticalSection(&lock);
+                if(ok){wchar_t buf[96];swprintf(buf,96,L"Stat set to %d.",nv);status(buf);}
+                else status(L"Open a UFC 6 Career hub to edit fighter stats.");
+            }
+            else if(msg.wParam==MENU_CAREER_STATS_MAX){
+                EnterCriticalSection(&lock);
+                int ok=career_cheats_boost_all_stats(100);
+                if(ok)career_cheats_snapshot(&career);
+                LeaveCriticalSection(&lock);
+                status(ok?L"All fighter stats set to 100.":L"Open a UFC 6 Career hub to edit fighter stats.");
+            }
+            else if(msg.wParam==MENU_CAREER_STATS_BOOST){
+                EnterCriticalSection(&lock);
+                int ok=career_cheats_boost_all_stats(5);
+                if(ok)career_cheats_snapshot(&career);
+                LeaveCriticalSection(&lock);
+                status(ok?L"Boosted all fighter stats by +5.":L"Open a UFC 6 Career hub to edit fighter stats.");
+            }
             else if(msg.wParam==MENU_GAMEBAR_CHANGED)change_gamebar();
             else if(msg.wParam==MENU_PERFORMANCE_OPEN)open_performance();
             else if(msg.wParam==MENU_PERFORMANCE_SAVE)save_performance(0);
             else if(msg.wParam==MENU_PERFORMANCE_RESTART)save_performance(1);
             else if(msg.wParam==MENU_SCREENSHOT_UI_CHANGED){save_settings();log_timeline("screenshot_ui_setting_changed");status(menu.screenshot_include_ui?L"Screenshots include the overlay. Turn Off for clean photos.":L"Screenshots exclude the overlay.");}
             else if(msg.wParam==MENU_PHOTO_EFFECTS_CHANGED){save_settings();EnterCriticalSection(&lock);PhotoEffects settings=menu.effects;LeaveCriticalSection(&lock);char line[200];snprintf(line,sizeof(line),"Photo effects changed: filter=%d strength=%d exposure=%d contrast=%d saturation=%d vignette=%d grain=%d bars=%d watermark=%d",settings.preset,settings.strength,settings.exposure,settings.contrast,settings.saturation,settings.vignette,settings.grain,settings.bars,settings.watermark);log_line(line);}
+            else if(msg.wParam==MENU_PHOTO_SPEED_CHANGED){save_settings();}
 #ifdef UFC4_OVERLAY
-            else if(msg.wParam==MENU_PHOTO_ENTER){status(L"Photo Mode is not yet available in UFC 4.");}
-            else if(msg.wParam==MENU_PERFORMANCE_OPEN||msg.wParam==MENU_TRAINING_MULTIPLIER||msg.wParam==MENU_MOVE_XP_MULTIPLIER||msg.wParam==MENU_CAREER_LONGEVITY||msg.wParam==MENU_AVATAR_REPAIR_START||msg.wParam==MENU_AVATAR_ALWAYS_CHANGED||msg.wParam==MENU_DECISION_REPLAY_CHANGED||msg.wParam==MENU_INSTANT_REPLAY_CHANGED||msg.wParam==MENU_STARTUP_PATCH_OPEN||msg.wParam==MENU_CHECK_UPDATES||msg.wParam==MENU_EXPORT_DIAGNOSTICS){status(L"Not yet available in UFC 4.");}
-#else
-            else if(msg.wParam==MENU_PHOTO_ENTER){if(!photo_mode_blocks_input())start_photo();}
+            else if(msg.wParam==MENU_PERFORMANCE_OPEN||msg.wParam==MENU_TRAINING_MULTIPLIER||msg.wParam==MENU_MOVE_XP_MULTIPLIER||msg.wParam==MENU_CAREER_LONGEVITY||msg.wParam==MENU_DECISION_REPLAY_CHANGED||msg.wParam==MENU_INSTANT_REPLAY_CHANGED||msg.wParam==MENU_STARTUP_PATCH_OPEN||msg.wParam==MENU_CHECK_UPDATES||msg.wParam==MENU_EXPORT_DIAGNOSTICS){status(L"Not yet available in UFC 4.");}
 #endif
+            else if(msg.wParam==MENU_PHOTO_ENTER){if(!photo_mode_blocks_input())start_photo();}
             else if(msg.wParam==MENU_PHOTO_FREEZE){if(photo_mode_blocks_input())photo_freeze_action();else status(L"Enter Photo Mode first.");}
             else if(msg.wParam==MENU_PHOTO_HUD){if(photo_mode_blocks_input())photo_mode_command(PHOTO_HUD);else status(L"Enter Photo Mode first.");}
             else if(msg.wParam==MENU_PHOTO_CAGE){PhotoSnapshot snap;photo_mode_snapshot(&snap);if(!snap.cage_available)status(L"Cage control is unavailable on this session.");else if(photo_mode_blocks_input())photo_mode_command(PHOTO_CAGE);else status(L"Enter Photo Mode first.");}
@@ -4176,6 +5230,14 @@ __declspec(dllexport) int MenuTestFolderRequests(void){return test_folder_reques
 __declspec(dllexport) void MenuTestScreenshotName(wchar_t *out,int count){EnterCriticalSection(&lock);if(count>0)lstrcpynW(out,last_screenshot_name,count);LeaveCriticalSection(&lock);}
 __declspec(dllexport) void MenuTestSettingsMode(int legacy){EnterCriticalSection(&lock);menu.settings_legacy=legacy!=0;LeaveCriticalSection(&lock);}
 __declspec(dllexport) void MenuTestLayoutStyle(int style){EnterCriticalSection(&lock);if(style>=0&&style<LAYOUT_COUNT)menu.layout_style=style;LeaveCriticalSection(&lock);}
+__declspec(dllexport) void MenuTestCapturePage(int page,int tab,int selection,int fpv){
+    EnterCriticalSection(&lock);
+    if(page>=PAGE_MAIN&&page<=PAGE_FAVORITE_SEARCH&&tab>=0&&tab<TOPBAR_COUNT){
+        menu.page=page;menu.topbar_tab=tab;menu.selection=selection;menu.fpv_mode=fpv;
+        menu.visible=1;menu.draining=0;menu.armed=0;
+    }
+    LeaveCriticalSection(&lock);
+}
 __declspec(dllexport) void MenuTestLegacySettings(void){EnterCriticalSection(&lock);menu.settings_legacy=1;menu.page=PAGE_SETTINGS;menu.selection=0;menu.visible=1;menu.armed=0;LeaveCriticalSection(&lock);}
 __declspec(dllexport) void MenuTestRendererGate(int required){test_require_renderer=required;InterlockedExchange(&vulkan_active,0);}
 __declspec(dllexport) void MenuTestWelcome(int older){EnterCriticalSection(&lock);menu_show(&menu);menu.page=PAGE_WELCOME;installed_game_version.known=1;installed_game_version.older_than_01006=older;wcscpy(installed_game_version.label,older?L"01.005.000":L"01.006.000");LeaveCriticalSection(&lock);}
@@ -4260,7 +5322,7 @@ __declspec(dllexport) void MenuTestReplayRange(int extended,int failed){EnterCri
 #endif
 
 #ifdef UFC4_OVERLAY
-static int ufc4_menu_visible_cb(void){EnterCriticalSection(&lock);int v=menu.visible;LeaveCriticalSection(&lock);return v;}
+static int ufc4_menu_visible_cb(void){EnterCriticalSection(&lock);int v=menu.visible||menu.photo_active;LeaveCriticalSection(&lock);return v;}
 __declspec(dllexport) void Ufc4MenuExtent(uint32_t vw,uint32_t vh,uint32_t *w,uint32_t *h){ufc4_install_sdl_hooks(ufc4_menu_visible_cb);Ufc6MenuExtent(vw,vh,w,h);}
 __declspec(dllexport) BOOL Ufc4RenderMenu(void *dest,uint32_t size){return Ufc6RenderMenu(dest,size);}
 __declspec(dllexport) void Ufc4OverlayPosition(uint32_t vw,uint32_t vh,uint32_t *x,uint32_t *y){Ufc6OverlayPosition(vw,vh,x,y);}

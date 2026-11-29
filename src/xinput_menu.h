@@ -9,9 +9,15 @@ static uint32_t xinput_menu_buttons(uint16_t b){
     for(unsigned i=0;i<sizeof(raw)/sizeof(raw[0]);++i)if(b&raw[i])out|=pad[i];return out;
 }
 static inline uint32_t native_menu_stick(int x,int y){
-    return (x<64?0x80u:x>192?0x20u:0)|(y<64?0x10u:y>192?0x40u:0);
+    return (x<64?0x100000u:x>192?0x200000u:0)|(y<64?0x400000u:y>192?0x800000u:0);
 }
 static inline uint32_t xinput_menu_stick(int x,int y){
-    return (x < -16000?0x80u:x>16000?0x20u:0)|(y>16000?0x10u:y < -16000?0x40u:0);
+    return (x < -16000?0x100000u:x>16000?0x200000u:0)|(y>16000?0x400000u:y < -16000?0x800000u:0);
+}
+static inline uint32_t native_menu_triggers(int lt,int rt){
+    return (lt>90?0x1000000u:0)|(rt>90?0x2000000u:0);
+}
+static inline uint32_t xinput_menu_triggers(uint8_t lt,uint8_t rt){
+    return (lt>90?0x1000000u:0)|(rt>90?0x2000000u:0);
 }
 #endif

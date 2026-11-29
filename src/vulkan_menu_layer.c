@@ -34,6 +34,8 @@ static RenderFn render_menu;
 static ExtentFn menu_extent,overlay_position;
 static ActiveFn mark_active;
 static ScreenshotRequestFn overlay_blend;
+typedef BOOL (*OverlayScrimFn)(int*,float*);
+static OverlayScrimFn overlay_scrim;
 typedef BOOL (*PhotoEffectsFn)(PhotoEffects*);
 typedef uint32_t (*PhotoMarkFn)(void*,uint32_t);
 static PhotoEffectsFn photo_effects;static PhotoMarkFn photo_mark;
@@ -101,6 +103,7 @@ typedef struct {
     VkDescriptorPool blend_pool;
     VkPipelineLayout blend_layout;
     VkPipeline blend_pipeline;
+    VkPipeline scrim_pipeline;
     int fx_ready,fx_failed,fx_trace_stage,fx_trace_filter;
     VkImageView fx_views[MAX_IMAGES];VkFramebuffer fx_frames[MAX_IMAGES];
     VkRenderPass fx_pass;VkDescriptorSetLayout fx_descriptors;VkDescriptorPool fx_pool;VkPipelineLayout fx_layout;VkPipeline fx_pipeline;
@@ -154,6 +157,7 @@ static void bind_menu(void) {
     menu_extent=(ExtentFn)GetProcAddress(core,"Ufc6MenuExtent");
     overlay_position=(ExtentFn)GetProcAddress(core,"Ufc6OverlayPosition");
     overlay_blend=(ScreenshotRequestFn)GetProcAddress(core,"Ufc6OverlayBlend");
+    overlay_scrim=(OverlayScrimFn)GetProcAddress(core,"Ufc6OverlayScrim");
     photo_effects=(PhotoEffectsFn)GetProcAddress(core,"Ufc6PhotoEffects");photo_mark=(PhotoMarkFn)GetProcAddress(core,"Ufc6PhotoWatermark");
     mark_active=(ActiveFn)GetProcAddress(core,"Ufc6VulkanActive");
     screenshot_request=(ScreenshotRequestFn)GetProcAddress(core,"Ufc6ScreenshotRequest");
@@ -326,15 +330,21 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
         if(capture&&screenshot_result)screenshot_result(FALSE);
         ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);
     }
-    int blend=draw&&overlay_blend&&overlay_blend()&&s->blend_supported&&!s->blend_failed&&family<64&&(d->family_flags[family]&VK_QUEUE_GRAPHICS_BIT)&&menu_bytes<=32u*1024*1024;
+    int blend_mode=(draw&&overlay_blend&&s->blend_supported&&!s->blend_failed&&family<64&&(d->family_flags[family]&VK_QUEUE_GRAPHICS_BIT)&&menu_bytes<=32u*1024*1024)?(int)overlay_blend():0;
+    int blend=blend_mode!=0;
     if(blend&&!s->blend_ready)blend=initialize_blend(d,s);
-    VkDeviceSize upload_bytes=blend?(VkDeviceSize)menu_bytes*4+48:menu_bytes;
+    VkDeviceSize upload_bytes=blend?(VkDeviceSize)menu_bytes*4+96:menu_bytes;
     draw=draw&&ensure_upload(d,f,upload_bytes)&&render_menu(f->pixels,menu_bytes);
+    int scrim_mode=0;float scrim_rgba[4]={0.0035f,0.0050f,0.0100f,0.50f};
+    if(blend&&blend_mode>=2){
+        scrim_mode=1;
+        if(overlay_scrim&&!overlay_scrim(&scrim_mode,scrim_rgba))scrim_mode=0;
+    }
     if(draw&&blend){
 #ifdef PHOTO_BLEND_GPU_TEST
     LARGE_INTEGER start,stop,frequency;QueryPerformanceFrequency(&frequency);QueryPerformanceCounter(&start);
 #endif
-    prepare_blend(d,s,f,menu_width,menu_height,overlay_x,overlay_y);
+    prepare_blend(d,s,f,menu_width,menu_height,overlay_x,overlay_y,scrim_mode==2);
 #ifdef PHOTO_BLEND_GPU_TEST
     QueryPerformanceCounter(&stop);printf("Photo panel CPU prepare: %.3f ms\n",1000.0*(stop.QuadPart-start.QuadPart)/frequency.QuadPart);
 #endif
@@ -390,7 +400,7 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
         .imageOffset={(int32_t)overlay_x,(int32_t)overlay_y,0},
         .imageExtent={menu_width,menu_height,1}};
     if(draw){
-        if(blend)draw_blend(d,s,f,index,menu_width,menu_height,overlay_x,overlay_y);
+        if(blend)draw_blend(d,s,f,index,menu_width,menu_height,overlay_x,overlay_y,scrim_mode>0,scrim_rgba);
         else d->CmdCopyBufferToImage(f->command,f->buffer,s->images[index],VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
     }
 #ifdef PHOTO_BLEND_GPU_TEST

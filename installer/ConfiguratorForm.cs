@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Net;
 using System.Reflection;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -37,11 +38,16 @@ namespace UFC6OverlaySetup {
     }
 
     public sealed class PillSelector : Control {
-        readonly string[] options;
+        string[] options;
         int idx;
         public int SelectedIndex { get { return idx; } set { int c = Math.Max(0, Math.Min(options.Length - 1, value)); if (idx != c) { idx = c; Invalidate(); if (SelectedIndexChanged != null) SelectedIndexChanged(this, EventArgs.Empty); } } }
         public string SelectedText { get { return options[idx]; } }
         public event EventHandler SelectedIndexChanged;
+        public void SetOptions(string[] items, int selectIndex) {
+            options = items;
+            idx = Math.Max(0, Math.Min(options.Length - 1, selectIndex));
+            Invalidate();
+        }
         public PillSelector(string[] items) {
             options = items;
             Size = new Size(216, 28);
@@ -128,8 +134,15 @@ namespace UFC6OverlaySetup {
         int capturingIndex = -1;
 
         // Appearance
+        static readonly int[] ModernLayoutIds = { 11, 8, 10, 9 };
+        static readonly int[] ClassicLayoutIds = { 0, 1, 2, 3, 4, 5, 6, 7 };
+        readonly PillSelector selUiStyle = new PillSelector(new[] { "Modern (Top-Edge)", "Classic (Original)" });
         readonly PillSelector selPreset = new PillSelector(OverlayConfig.MasterPresetNames);
         readonly PillSelector selLayout = new PillSelector(OverlayConfig.LayoutStyleNames);
+        readonly PillSelector selScrimMode = new PillSelector(OverlayConfig.ScrimModeNames);
+        readonly TrackBar trkScrimOpacity = new TrackBar { Minimum = 0, Maximum = 85, SmallChange = 5, LargeChange = 5, TickFrequency = 5, TickStyle = TickStyle.None, AutoSize = false, Size = new Size(164, 26), BackColor = ModernUi.Card };
+        readonly Label lblScrimOpacity = new Label { Text = "20%", Size = new Size(46, 26), TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = ModernUi.Text, BackColor = Color.Transparent };
+        readonly PillSelector selScrimPreset = new PillSelector(OverlayConfig.ScrimPresetNames);
         readonly PillSelector selBackdrop = new PillSelector(OverlayConfig.BackdropStyleNames);
         readonly PillSelector selTheme = new PillSelector(OverlayConfig.ThemeChoiceNames);
         readonly PillSelector selScale = new PillSelector(new[] { "50%", "75%", "100%", "125%", "150%", "175%", "200%", "225%", "250%", "275%", "300%" });
@@ -145,9 +158,11 @@ namespace UFC6OverlaySetup {
         readonly NumericUpDown numFov = new NumericUpDown { Minimum = 60, Maximum = 110, Increment = 5, BackColor = Color.FromArgb(18, 26, 37), ForeColor = ModernUi.Text, BorderStyle = BorderStyle.FixedSingle };
         readonly NumericUpDown numPitch = new NumericUpDown { Minimum = -85, Maximum = 85, DecimalPlaces = 1, Increment = 2.5M, BackColor = Color.FromArgb(18, 26, 37), ForeColor = ModernUi.Text, BorderStyle = BorderStyle.FixedSingle };
         readonly NumericUpDown numHeight = new NumericUpDown { Minimum = -1.50M, Maximum = 1.50M, DecimalPlaces = 2, Increment = 0.05M, BackColor = Color.FromArgb(18, 26, 37), ForeColor = ModernUi.Text, BorderStyle = BorderStyle.FixedSingle };
-        readonly NumericUpDown numFwd = new NumericUpDown { Minimum = -0.50M, Maximum = 0.80M, DecimalPlaces = 2, Increment = 0.02M, BackColor = Color.FromArgb(18, 26, 37), ForeColor = ModernUi.Text, BorderStyle = BorderStyle.FixedSingle };
+        readonly NumericUpDown numFwd = new NumericUpDown { Minimum = -1.50M, Maximum = 1.00M, DecimalPlaces = 2, Increment = 0.05M, BackColor = Color.FromArgb(18, 26, 37), ForeColor = ModernUi.Text, BorderStyle = BorderStyle.FixedSingle };
         readonly NumericUpDown numGrapple = new NumericUpDown { Minimum = 0.00M, Maximum = 1.20M, DecimalPlaces = 2, Increment = 0.05M, BackColor = Color.FromArgb(18, 26, 37), ForeColor = ModernUi.Text, BorderStyle = BorderStyle.FixedSingle };
         readonly PillSelector selFpvWobble = new PillSelector(OverlayConfig.FpvWobbleNames);
+        readonly PillToggle chkFpvHideHead = new PillToggle();
+        readonly PillSelector selFpvAutoTrigger = new PillSelector(OverlayConfig.FpvAutoTriggerNames);
 
         // Parsectagon Account
         readonly Label accountStatusLbl = new Label { UseMnemonic = false, ForeColor = ModernUi.Text, BackColor = Color.Transparent, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) };
@@ -311,8 +326,11 @@ namespace UFC6OverlaySetup {
             page.Controls.Add(chordCard);
 
             int y = 156;
-            var kbHdr = new Label { Text = "Keyboard shortcuts (click Bind, then press key/combo):", UseMnemonic = false, Bounds = new Rectangle(12, y, 540, 22), Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = ModernUi.Text, BackColor = Color.Transparent };
+            var kbHdr = new Label { Text = "Keyboard shortcuts (click Bind, then press key/combo):", UseMnemonic = false, Bounds = new Rectangle(12, y, 520, 22), Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = ModernUi.Text, BackColor = Color.Transparent };
+            var iconsModBtn = new ModernButton { Text = "Game Controller Icons Mod...", UseMnemonic = false, Bounds = new Rectangle(640, y - 3, 246, 26), Font = new Font("Segoe UI", 8.8f, FontStyle.Bold) };
+            iconsModBtn.Click += delegate { LaunchControllerIconsMod(iconsModBtn); };
             page.Controls.Add(kbHdr);
+            page.Controls.Add(iconsModBtn);
             y += 26;
 
             for (int i = 0; i < OverlayConfig.BindingNames.Length; i++) {
@@ -333,19 +351,35 @@ namespace UFC6OverlaySetup {
             return page;
         }
 
+        void RefreshLayoutOptions(int? desiredLayoutId) {
+            int[] ids = selUiStyle.SelectedIndex == 0 ? ModernLayoutIds : ClassicLayoutIds;
+            var names = new string[ids.Length];
+            int pick = 0;
+            for (int i = 0; i < ids.Length; i++) {
+                names[i] = OverlayConfig.LayoutStyleNames[ids[i]];
+                if (desiredLayoutId.HasValue && ids[i] == desiredLayoutId.Value) pick = i;
+            }
+            selLayout.SetOptions(names, pick);
+        }
+
         Panel BuildAppearanceTab() {
             var page = new Panel();
+            selUiStyle.SelectedIndexChanged += delegate { RefreshLayoutOptions(null); };
             var left = new KeyValuePair<string, Control>[] {
-                new KeyValuePair<string, Control>("Master preset", selPreset),
-                new KeyValuePair<string, Control>("Layout style", selLayout),
-                new KeyValuePair<string, Control>("Backdrop style", selBackdrop),
-                new KeyValuePair<string, Control>("Color theme", selTheme)
+                new KeyValuePair<string, Control>("UI style", selUiStyle),
+                new KeyValuePair<string, Control>("Layout", selLayout),
+                new KeyValuePair<string, Control>("Color theme", selTheme),
+                new KeyValuePair<string, Control>("UI scale", selScale)
             };
+            var opPanel = new Panel { Size = new Size(216, 28), BackColor = Color.Transparent };
+            lblScrimOpacity.Location = new Point(0, 1);
+            trkScrimOpacity.Location = new Point(48, 2);
+            trkScrimOpacity.ValueChanged += delegate { lblScrimOpacity.Text = trkScrimOpacity.Value + "%"; };
+            opPanel.Controls.AddRange(new Control[] { lblScrimOpacity, trkScrimOpacity });
             var right = new KeyValuePair<string, Control>[] {
-                new KeyValuePair<string, Control>("UI scale", selScale),
-                new KeyValuePair<string, Control>("Font size", selFont),
-                new KeyValuePair<string, Control>("Row box style", selBox),
-                new KeyValuePair<string, Control>("Window size", selWindow)
+                new KeyValuePair<string, Control>("Background", selScrimMode),
+                new KeyValuePair<string, Control>("Background opacity", opPanel),
+                new KeyValuePair<string, Control>("Background preset", selScrimPreset)
             };
             for (int i = 0; i < left.Length; i++) AddRowAt(page, 10, 8 + i * 48, left[i].Key, left[i].Value, 432);
             for (int i = 0; i < right.Length; i++) AddRowAt(page, 454, 8 + i * 48, right[i].Key, right[i].Value, 432);
@@ -377,6 +411,8 @@ namespace UFC6OverlaySetup {
             AddRow(page, ref y, "Forward / Back Offset (m)", numFwd);
             AddRow(page, ref y, "Grapple Auto-Exit (m, 0 = Off)", numGrapple);
             AddRow(page, ref y, "Head Wobble / Feel", selFpvWobble);
+            AddRow(page, ref y, "Hide Player Head (Near-Clip)", chkFpvHideHead);
+            AddRow(page, ref y, "Auto-Enable Trigger", selFpvAutoTrigger);
             return page;
         }
 
@@ -482,6 +518,125 @@ namespace UFC6OverlaySetup {
             }
             string local = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "ufc6_menu_icons.exe");
             return File.Exists(local) ? local : null;
+        }
+
+        void SetFeedbackAsync(string text, Color color) {
+            if (IsDisposed) return;
+            try {
+                BeginInvoke((Action)(() => {
+                    if (!IsDisposed) { feedback.ForeColor = color; feedback.Text = text; }
+                }));
+            } catch { }
+        }
+
+        static bool IsAllowedGithubUri(Uri uri) {
+            return uri != null && uri.Scheme == "https" && uri.IsDefaultPort && string.IsNullOrEmpty(uri.UserInfo) &&
+                   (uri.Host == "api.github.com" || uri.Host == "github.com" ||
+                    uri.Host == "release-assets.githubusercontent.com" || uri.Host == "objects.githubusercontent.com");
+        }
+
+        static void DownloadGithubFile(string url, string destPath, long maxBytes) {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            var uri = new Uri(url);
+            for (int r = 0; r < 6; r++) {
+                if (!IsAllowedGithubUri(uri)) throw new InvalidDataException("Redirected outside GitHub.");
+                var req = (HttpWebRequest)WebRequest.Create(uri);
+                req.AllowAutoRedirect = false;
+                req.Timeout = 15000;
+                req.ReadWriteTimeout = 30000;
+                req.UserAgent = "UFC6-Parsectagon-Overlay-Configurator";
+                req.Accept = "application/vnd.github+json";
+                using (var resp = (HttpWebResponse)req.GetResponse()) {
+                    int code = (int)resp.StatusCode;
+                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                        string loc = resp.Headers["Location"];
+                        if (string.IsNullOrEmpty(loc)) throw new IOException("Invalid GitHub redirect.");
+                        uri = new Uri(uri, loc);
+                        continue;
+                    }
+                    if (code != 200) throw new IOException("GitHub returned HTTP " + code);
+                    long total = 0;
+                    byte[] buf = new byte[65536];
+                    using (var input = resp.GetResponseStream())
+                    using (var output = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None)) {
+                        int n;
+                        while ((n = input.Read(buf, 0, buf.Length)) > 0) {
+                            total += n;
+                            if (total > maxBytes) throw new IOException("Download exceeds size limit.");
+                            output.Write(buf, 0, n);
+                        }
+                    }
+                    return;
+                }
+            }
+            throw new IOException("Too many redirects from GitHub.");
+        }
+
+        void LaunchControllerIconsMod(ModernButton btn) {
+            btn.Enabled = false;
+            string activeTarget = targets.Count > 0 ? targets[0] : "";
+            SetFeedbackAsync("Checking latest UFC Controller Icons Mod on GitHub...", ModernUi.Accent);
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UFCButtonIconsInstaller");
+                string exePath = Path.Combine(dir, "UFC_Controller_Icons_Mod.exe");
+                string verFile = Path.Combine(dir, "version.txt");
+                try {
+                    Directory.CreateDirectory(dir);
+                    string localTag = File.Exists(verFile) ? File.ReadAllText(verFile).Trim() : "";
+                    string remoteTag = null, dlUrl = null;
+                    try {
+                        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                        var req = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/thyaguster/ufc-controller-icons-mod/releases/latest");
+                        req.Timeout = 8000;
+                        req.UserAgent = "UFC6-Parsectagon-Overlay-Configurator";
+                        req.Accept = "application/vnd.github+json";
+                        using (var resp = (HttpWebResponse)req.GetResponse())
+                        using (var sr = new StreamReader(resp.GetResponseStream())) {
+                            var rel = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 }.Deserialize<GithubRelease>(sr.ReadToEnd());
+                            if (rel != null && !string.IsNullOrEmpty(rel.tag_name) && rel.assets != null) {
+                                foreach (var a in rel.assets) {
+                                    if (a != null && string.Equals(a.name, "UFC_Controller_Icons_Mod.exe", StringComparison.OrdinalIgnoreCase)) {
+                                        remoteTag = rel.tag_name;
+                                        dlUrl = a.browser_download_url;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    } catch { }
+
+                    bool needDownload = !File.Exists(exePath) || (!string.IsNullOrEmpty(remoteTag) && !string.Equals(remoteTag, localTag, StringComparison.OrdinalIgnoreCase));
+                    if (needDownload && !string.IsNullOrEmpty(dlUrl)) {
+                        SetFeedbackAsync("Downloading UFC Controller Icons Mod (" + remoteTag + ")...", ModernUi.Accent);
+                        string tmp = exePath + ".partial";
+                        try {
+                            DownloadGithubFile(dlUrl, tmp, 64L * 1024 * 1024);
+                            byte[] hdr = new byte[2];
+                            using (var fs = File.OpenRead(tmp)) { if (fs.Length < 1000000 || fs.Read(hdr, 0, 2) != 2 || hdr[0] != 'M' || hdr[1] != 'Z') throw new InvalidDataException("Invalid executable downloaded."); }
+                            if (File.Exists(exePath)) File.Delete(exePath);
+                            File.Move(tmp, exePath);
+                            File.WriteAllText(verFile, remoteTag);
+                        } finally {
+                            if (File.Exists(tmp)) try { File.Delete(tmp); } catch { }
+                        }
+                    }
+
+                    if (!File.Exists(exePath)) {
+                        SetFeedbackAsync("Could not download UFC Controller Icons Mod. Check internet connection.", Color.FromArgb(242, 161, 171));
+                    } else {
+                        string args = string.IsNullOrEmpty(activeTarget) ? "" : ("--folder \"" + activeTarget + "\"");
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exePath, args) {
+                            WorkingDirectory = dir,
+                            UseShellExecute = true
+                        });
+                        SetFeedbackAsync("Opened UFC Controller Icons Mod" + (string.IsNullOrEmpty(remoteTag) ? "." : " (" + remoteTag + ")."), ModernUi.Accent);
+                    }
+                } catch (Exception ex) {
+                    SetFeedbackAsync("Icons Mod launch failed: " + ex.Message, Color.FromArgb(242, 161, 171));
+                } finally {
+                    try { BeginInvoke((Action)(() => { if (!IsDisposed) btn.Enabled = true; })); } catch { }
+                }
+            });
         }
 
         void RunAccountHelper(string op, string msg) {
@@ -602,8 +757,13 @@ namespace UFC6OverlaySetup {
             UpdateKeyLabels();
 
             selPreset.SelectedIndex = config.MasterPreset;
-            selLayout.SelectedIndex = config.LayoutStyle;
+            selUiStyle.SelectedIndex = Array.IndexOf(ModernLayoutIds, config.LayoutStyle) >= 0 ? 0 : 1;
+            RefreshLayoutOptions(config.LayoutStyle);
             selBackdrop.SelectedIndex = config.BackdropStyle;
+            selScrimMode.SelectedIndex = Math.Max(0, Math.Min(OverlayConfig.ScrimModeNames.Length - 1, config.ScrimMode));
+            trkScrimOpacity.Value = Math.Max(0, Math.Min(85, config.ScrimOpacity));
+            lblScrimOpacity.Text = trkScrimOpacity.Value + "%";
+            selScrimPreset.SelectedIndex = Math.Max(0, Math.Min(OverlayConfig.ScrimPresetNames.Length - 1, config.ScrimPreset));
             selTheme.SelectedIndex = config.ThemeChoice;
             selScale.SelectedIndex = Math.Max(0, (config.UIScale - 50) / 25);
             selFont.SelectedIndex = config.FontSize == 16 ? 0 : config.FontSize == 20 ? 2 : 1;
@@ -616,6 +776,8 @@ namespace UFC6OverlaySetup {
             numFwd.Value = (decimal)config.FpvFwdM;
             numGrapple.Value = (decimal)config.FpvGrappleDist;
             selFpvWobble.SelectedIndex = Math.Max(0, Math.Min(OverlayConfig.FpvWobbleNames.Length - 1, config.FpvWobble));
+            chkFpvHideHead.Checked = config.FpvHideHead;
+            selFpvAutoTrigger.SelectedIndex = Math.Max(0, Math.Min(OverlayConfig.FpvAutoTriggerNames.Length - 1, config.FpvAutoTrigger));
             RefreshFpvPresets(null);
         }
 
@@ -658,8 +820,12 @@ namespace UFC6OverlaySetup {
                 config.OpeningShortcut = chord;
 
                 config.MasterPreset = selPreset.SelectedIndex;
-                config.LayoutStyle = selLayout.SelectedIndex;
+                int[] activeLayoutIds = selUiStyle.SelectedIndex == 0 ? ModernLayoutIds : ClassicLayoutIds;
+                config.LayoutStyle = activeLayoutIds[Math.Max(0, Math.Min(activeLayoutIds.Length - 1, selLayout.SelectedIndex))];
                 config.BackdropStyle = selBackdrop.SelectedIndex;
+                config.ScrimMode = selScrimMode.SelectedIndex;
+                config.ScrimOpacity = trkScrimOpacity.Value;
+                config.ScrimPreset = selScrimPreset.SelectedIndex;
                 config.ThemeChoice = selTheme.SelectedIndex;
                 config.UIScale = 50 + selScale.SelectedIndex * 25;
                 config.FontSize = selFont.SelectedIndex == 0 ? 16 : selFont.SelectedIndex == 2 ? 20 : 18;
@@ -672,6 +838,8 @@ namespace UFC6OverlaySetup {
                 config.FpvFwdM = (float)numFwd.Value;
                 config.FpvGrappleDist = (float)numGrapple.Value;
                 config.FpvWobble = selFpvWobble.SelectedIndex;
+                config.FpvHideHead = chkFpvHideHead.Checked;
+                config.FpvAutoTrigger = selFpvAutoTrigger.SelectedIndex;
 
                 foreach (string dir in targets) config.SaveToFolder(dir);
                 feedback.ForeColor = ModernUi.Accent;

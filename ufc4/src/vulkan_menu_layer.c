@@ -122,6 +122,21 @@ typedef struct {
 #undef FIELD
 } Device;
 static Device devices[MAX_DEVICES];
+static void log_line(const char *line);
+#ifdef UFC4_PERF_DIAGNOSTIC
+static void perf_record(ULONGLONG start,ULONGLONG ready,ULONGLONG submitted,int draw,int capture,int fx){
+    static ULONGLONG next,last,max_gap,max_cost;static unsigned frames;
+    ULONGLONG now=GetTickCount64(),cost=now-start;
+    if(last&&start-last>max_gap)max_gap=start-last;
+    last=start;if(cost>max_cost)max_cost=cost;++frames;
+    if(now>=next){char line[300];snprintf(line,sizeof(line),
+        "PERF pid=%lu frames=%u max_present_gap_ms=%llu max_layer_ms=%llu current_ms=%llu pre_fence_ms=%llu through_submit_ms=%llu draw=%d capture=%d fx=%d automatic_probes=OFF",
+        (unsigned long)GetCurrentProcessId(),frames,(unsigned long long)max_gap,(unsigned long long)max_cost,
+        (unsigned long long)cost,(unsigned long long)(ready?ready-start:0),
+        (unsigned long long)(submitted?submitted-start:0),draw,capture,fx);
+        log_line(line);next=now+5000;frames=0;max_gap=max_cost=0;}
+}
+#endif
 
 static void log_line(const char *line) {
     wchar_t path[MAX_PATH];GetModuleFileNameW(self,path,MAX_PATH);
@@ -263,6 +278,9 @@ fail:
     cleanup_swap(d,s);s->failed=1;log_line("Unable to initialize swapchain menu resources.");return 0;
 }
 static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *info) {
+#ifdef UFC4_PERF_DIAGNOSTIC
+    ULONGLONG perf_start=GetTickCount64(),perf_ready=0,perf_submit=0;
+#endif
     Device *d=device_for(queue);if(!d)return VK_ERROR_INITIALIZATION_FAILED;
     bind_menu();
     if(!render_menu||info->swapchainCount!=1)return d->QueuePresentKHR(queue,info);
@@ -279,6 +297,11 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
     int tab_probe=s&&s->capture_supported&&s->extent.width>=800&&s->extent.height>=450&&
         now>=next_online_probe&&online_tab_probe_request&&online_tab_frame&&online_tab_probe_request();
     if(tab_probe)next_online_probe=now+300;
+#ifdef UFC4_PERF_DIAGNOSTIC
+    /* Diagnostic build: isolate automatic readbacks while retaining F10 and
+       explicitly requested screenshots. Do not change production defaults. */
+    probe=tab_probe=0;readback=capture;
+#endif
     PhotoEffects look={0};int fx=s&&photo_effects&&photo_effects(&look)&&photo_effects_needed(&look)&&s->capture_supported&&s->blend_supported&&!s->fx_failed&&family<64&&(d->family_flags[family]&VK_QUEUE_GRAPHICS_BIT);
     uint32_t menu_width=MENU_W,menu_height=MENU_H;
     if(s&&menu_extent)menu_extent(s->extent.width,s->extent.height,&menu_width,&menu_height);
@@ -289,13 +312,21 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
     int draw=s&&menu_width&&menu_height&&menu_width<=s->extent.width&&menu_height<=s->extent.height&&render_menu(NULL,0);
     if(!s||!s->supported||s->failed||index>=s->count||family==UINT32_MAX||(!draw&&!readback&&!fx&&!tab_probe)){
         if(capture&&screenshot_result)screenshot_result(FALSE);
-        ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);
+        ReleaseSRWLockExclusive(&guard);
+        VkResult bypass=d->QueuePresentKHR(queue,info);
+#ifdef UFC4_PERF_DIAGNOSTIC
+        perf_record(perf_start,0,0,draw,capture,fx);
+#endif
+        return bypass;
     }
     if(!s->ready&&!initialize_swap(d,s,family)){
         if(capture&&screenshot_result)screenshot_result(FALSE);
         ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);
     }
     Frame *f=&s->frames[index];
+#ifdef UFC4_PERF_DIAGNOSTIC
+    perf_ready=GetTickCount64();
+#endif
     if(d->WaitForFences(d->device,1,&f->fence,VK_TRUE,UINT64_MAX)!=VK_SUCCESS){
         if(capture&&screenshot_result)screenshot_result(FALSE);
         ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);
@@ -393,6 +424,9 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
         .pCommandBuffers=&f->command,.signalSemaphoreCount=1,.pSignalSemaphores=&f->semaphore};
     d->ResetFences(d->device,1,&f->fence);
     result=d->QueueSubmit(queue,1,&submit,f->fence);HeapFree(GetProcessHeap(),0,stages);
+#ifdef UFC4_PERF_DIAGNOSTIC
+    perf_submit=GetTickCount64();
+#endif
     if(result!=VK_SUCCESS){s->failed=1;free_capture(d,&shot);free_capture(d,&raw_probe);free_capture(d,&tab_shot);if(capture&&screenshot_result)screenshot_result(FALSE);ReleaseSRWLockExclusive(&guard);return result;}
     if(tab_probe){
         if(d->WaitForFences(d->device,1,&f->fence,VK_TRUE,UINT64_MAX)==VK_SUCCESS){
@@ -442,6 +476,9 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
     if(draw&&!s->logged){log_line("Menu drawn directly into a presented game frame.");s->logged=1;}
     if(fx&&s->fx_trace_stage==2){log_line("Photo GPU commands submitted.");s->fx_trace_stage=3;}
     result=d->QueuePresentKHR(queue,&present);
+#ifdef UFC4_PERF_DIAGNOSTIC
+    perf_record(perf_start,perf_ready,perf_submit,draw,capture,fx);
+#endif
     if(fx&&s->fx_trace_stage==3){char line[90];snprintf(line,sizeof(line),"Photo GPU frame presented: result=%d",result);log_line(line);s->fx_trace_stage=4;}
 
     ReleaseSRWLockExclusive(&guard);return result;
@@ -524,6 +561,9 @@ static VkResult VKAPI_CALL menu_create_device(VkPhysicalDevice physical,const Vk
     log_line("Vulkan device dispatch captured.");return result;
 }
 static VkResult VKAPI_CALL menu_create_instance(const VkInstanceCreateInfo *info,const VkAllocationCallbacks *alloc,VkInstance *out){
+#ifdef UFC4_PERF_DIAGNOSTIC
+    {char line[120];snprintf(line,sizeof(line),"UFC4 readback isolation diagnostic 2026-11-24 pid=%lu",(unsigned long)GetCurrentProcessId());log_line(line);}
+#endif
     bind_menu(); /* Explicit core path, outside DllMain; system VERSION.dll may already be loaded. */
     VkLayerInstanceCreateInfo *link=(VkLayerInstanceCreateInfo *)info->pNext;
     while(link&&(link->sType!=VK_STRUCTURE_TYPE_LOADER_INSTANCE_CREATE_INFO||link->function!=VK_LAYER_LINK_INFO))link=(VkLayerInstanceCreateInfo *)link->pNext;

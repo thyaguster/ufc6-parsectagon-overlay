@@ -54,7 +54,7 @@ static int ufc4_matches_at(uintptr_t base, uintptr_t offset, const unsigned char
            got == sig_len && memcmp(buf, sig, sig_len) == 0;
 }
 
-static uintptr_t ufc4_resolve_guest_base(uintptr_t hint) {
+uintptr_t ufc4_resolve_guest_base(uintptr_t hint) {
     static const unsigned char sig_fn[16] = {0x4c,0x8d,0x2d,0x58,0xee,0x42,0x01,0x84,0xc0,0x4c,0x89,0xbd,0xb8,0xfd,0xff,0xff};
     static const uintptr_t cands[] = {0x800000000ULL, 0x900000000ULL, 0x1000000000ULL};
     if (u4_guest_base) return u4_guest_base;
@@ -208,7 +208,8 @@ int live_cheats_toggle(LiveCheats *state, int which) {
     }
     return 0;
 }
-int live_cheats_fight_ready(void) { return u4_stam_ready || u4_dmg_ready; }
+extern int ufc4_photo_camera_ready(void);
+int live_cheats_fight_ready(void) { return u4_stam_ready || u4_dmg_ready || ufc4_photo_camera_ready(); }
 int live_ko_toggle(void) {
     if (!u4_ko_ready) u4_ko_ready = ufc4_live_ko_prepare();
     unsigned armed = 0;
@@ -240,6 +241,8 @@ int career_cheats_move_xp_multiplier(int value) { (void)value; return 0; }
 int career_cheats_grade_a(void) { return 0; }
 int career_cheats_max_moves(void) { return 0; }
 int career_cheats_max_moves_group(int group) { (void)group; return 0; }
+int career_cheats_set_stat(int stat_idx, int value) { (void)stat_idx; (void)value; return 0; }
+int career_cheats_boost_all_stats(int delta) { (void)delta; return 0; }
 
 /* --- Fight Reports (backed by ufc4_fight_report_watcher.exe) --- */
 static void ufc4_module_dir(wchar_t *dir, DWORD count) {
@@ -412,36 +415,35 @@ BOOL startup_assets_apply(HWND game, int enabled) { (void)game; (void)enabled; r
 /* --- Stubs for UFC 6-only features --- */
 GameVersion game_version_detect(void) { return (GameVersion){1, 0, L"28.00"}; }
 int game_version_parse_json(const char *json, size_t length, GameVersion *out) { (void)json; (void)length; if (out) *out = game_version_detect(); return 1; }
-int avatar_readback_mode(const wchar_t *engine_dir) { (void)engine_dir; return AVATAR_READBACK_OFF; }
-BOOL avatar_readback_set(const wchar_t *engine_dir, int mode, wchar_t *error, size_t count) {
-    (void)engine_dir; (void)mode;
-    if (error && count) lstrcpynW(error, L"Not available in UFC 4.", (int)count);
-    return FALSE;
+int avatar_readback_mode(const wchar_t *engine_dir) {
+    if (!engine_dir || !*engine_dir) return AVATAR_READBACK_OFF;
+    wchar_t ini[MAX_PATH];
+    swprintf(ini, MAX_PATH, L"%ls\\ufc4-quit-menu.ini", engine_dir);
+    int mode = GetPrivateProfileIntW(L"Menu", L"AvatarReadback", AVATAR_READBACK_OFF, ini);
+    return (mode >= AVATAR_READBACK_OFF && mode <= AVATAR_READBACK_ALWAYS) ? mode : AVATAR_READBACK_OFF;
 }
-void photo_mode_prepare(void) {}
-int photo_mode_start(int fight_ready) { (void)fight_ready; return PHOTO_START_NO_FIGHT; }
-void photo_mode_command(unsigned command) { (void)command; }
-void photo_mode_set_fov(int degrees) { (void)degrees; }
-void photo_mode_poll(int focused, int menu_open, const PhotoInput *input) { (void)focused; (void)menu_open; (void)input; }
-int photo_mode_blocks_input(void) { return 0; }
-int photo_mode_stop_pending(void) { return 0; }
-void photo_mode_snapshot(PhotoSnapshot *out) { if (out) memset(out, 0, sizeof(*out)); }
-void photo_mode_fpv_set(int target) { (void)target; }
-int photo_mode_fpv_get(void) { return 0; }
-void photo_mode_fpv_adjust(float p, float h, float f, int fov, float g) { (void)p; (void)h; (void)f; (void)fov; (void)g; }
-void photo_mode_fpv_get_tune(float *p, float *h, float *f, int *fov, float *g) { if(p)*p=0;if(h)*h=0;if(f)*f=0;if(fov)*fov=90;if(g)*g=0.65f; }
-int photo_mode_fpv_diag(void) { return 0; }
-int replay_prepare(void) { return 0; }
-void replay_offer_decisions(int enabled) { (void)enabled; }
-unsigned replay_decision_events(void) { return 0; }
-void replay_poll(int focused, int photo_active) { (void)focused; (void)photo_active; }
-void replay_snapshot(ReplaySnapshot *out) { if (out) memset(out, 0, sizeof(*out)); }
-void replay_request_coverage(void) {}
-int replay_toggle_pause(void) { return 0; }
-int replay_toggle_range(void) { return 0; }
-int replay_set_speed(int index) { (void)index; return 0; }
-int replay_step(int direction) { (void)direction; return 0; }
-int replay_step_ms(int direction, int milliseconds) { (void)direction; (void)milliseconds; return 0; }
+BOOL avatar_readback_set(const wchar_t *engine_dir, int mode, wchar_t *error, size_t count) {
+    if (!engine_dir || !*engine_dir || mode < AVATAR_READBACK_OFF || mode > AVATAR_READBACK_ALWAYS) {
+        if (error && count) lstrcpynW(error, L"Invalid avatar readback setting.", (int)count);
+        return FALSE;
+    }
+    wchar_t ini[MAX_PATH], value[8];
+    swprintf(ini, MAX_PATH, L"%ls\\ufc4-quit-menu.ini", engine_dir);
+    swprintf(value, 8, L"%d", mode);
+    if (!WritePrivateProfileStringW(L"Menu", L"AvatarReadback", value, ini)) {
+        if (error && count) lstrcpynW(error, L"Could not save avatar readback setting.", (int)count);
+        return FALSE;
+    }
+    if (error && count) {
+        const wchar_t *msg = mode == AVATAR_READBACK_REPAIR ? L"Portrait repair enabled for the next launch."
+                           : mode == AVATAR_READBACK_ALWAYS ? L"Image readback enabled for future launches."
+                           : L"Original image readback settings restored.";
+        lstrcpynW(error, msg, (int)count);
+    }
+    return TRUE;
+}
+/* Photo mode implemented in ufc4_photo_mode.c */
+/* Replay controls implemented in ufc4_replay.c */
 int audio_focus_prepare(void) { return 0; }
 void audio_focus_poll(int enabled, int focused) { (void)enabled; (void)focused; }
 int startup_options_tick(StartupOptions *options, uintptr_t guest, int short_movie, int skip_splashes) { (void)options; (void)guest; (void)short_movie; (void)skip_splashes; return 0; }
@@ -456,7 +458,7 @@ void progression_notice_counts(unsigned long *calls, unsigned long *suppressed, 
     if (calls) *calls = 0; if (suppressed) *suppressed = 0; if (unmatched) *unmatched = 0;
 }
 int instant_replay_gate_tick(InstantReplayGate *gate, uintptr_t guest_base, int enabled) { (void)gate; (void)guest_base; (void)enabled; return 0; }
-int install_exact_hooks(ExactHook *hooks, size_t count, const char **error) { (void)hooks; (void)count; if (error) *error = "none"; return 0; }
+/* install_exact_hooks implemented in ../src/exact_hooks.c */
 int performance_load(const wchar_t *engine_dir, PerformanceSettings *out) { (void)engine_dir; if (out) memset(out, 0, sizeof(*out)); return 0; }
 int performance_save(const wchar_t *bin, const PerformanceSettings *expected, const PerformanceSettings *desired) { (void)bin; (void)expected; (void)desired; return 0; }
 int apply_parsec_preset(int preset_id) { (void)preset_id; return 0; }

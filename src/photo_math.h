@@ -7,8 +7,8 @@ static void photo_rotate(float *v,const float *axis,float angle){
  float out[3]={v[0]*cs+(axis[1]*v[2]-axis[2]*v[1])*sn+axis[0]*dot*(1-cs),v[1]*cs+(axis[2]*v[0]-axis[0]*v[2])*sn+axis[1]*dot*(1-cs),v[2]*cs+(axis[0]*v[1]-axis[1]*v[0])*sn+axis[2]*dot*(1-cs)};
  memcpy(v,out,sizeof(out));
 }
-static void photo_step(float *pose,float *fov,float seconds,float right,float up,float forward,float yaw,float pitch,float zoom,int fast){
- float dt=fminf(fmaxf(seconds,0),.05f),speed=fast?6.f:1.5f;
+static void photo_step_scaled(float *pose,float *fov,float seconds,float right,float up,float forward,float yaw,float pitch,float zoom,int fast,float speed_mult){
+ float dt=fminf(fmaxf(seconds,0),.05f),speed=(fast?6.f:1.5f)*(speed_mult>0.f?speed_mult:1.f);
  float world_up[3]={0,1,0};
  for(int axis=0;axis<3;++axis)photo_rotate(pose+axis*4,world_up,yaw*dt);
  float local_right[3]={pose[0],pose[1],pose[2]};
@@ -16,5 +16,8 @@ static void photo_step(float *pose,float *fov,float seconds,float right,float up
  float norm=sqrtf(right*right+up*up+forward*forward);if(norm>1){right/=norm;up/=norm;forward/=norm;}
  for(int j=0;j<3;++j)pose[12+j]+=speed*dt*(right*pose[j]+up*pose[4+j]-forward*pose[8+j]);
  *fov=fminf(110,fmaxf(25,*fov+zoom*dt*25));
+}
+static inline void photo_step(float *pose,float *fov,float seconds,float right,float up,float forward,float yaw,float pitch,float zoom,int fast){
+ photo_step_scaled(pose,fov,seconds,right,up,forward,yaw,pitch,zoom,fast,1.0f);
 }
 #endif

@@ -1,0 +1,110 @@
+[
+  {
+    "file": "actions.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_QUICK",
+    "layout": 1,
+    "width": 1280,
+    "height": 480,
+    "fixture": true
+  },
+  {
+    "file": "cheats.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_CHEATS",
+    "layout": 1,
+    "width": 1280,
+    "height": 480,
+    "fixture": true
+  },
+  {
+    "file": "photo.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_PHOTO",
+    "layout": 1,
+    "width": 1280,
+    "height": 480,
+    "fixture": true
+  },
+  {
+    "file": "settings.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_SETTINGS",
+    "layout": 1,
+    "width": 1280,
+    "height": 480,
+    "fixture": true
+  },
+  {
+    "file": "fpv-experimental.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_PHOTO",
+    "layout": 1,
+    "width": 1280,
+    "height": 480,
+    "fixture": true
+  },
+  {
+    "file": "top-drop-ribbon.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_QUICK",
+    "layout": 8,
+    "width": 1120,
+    "height": 282,
+    "fixture": true
+  },
+  {
+    "file": "top-bar-flyout.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_QUICK",
+    "layout": 9,
+    "width": 480,
+    "height": 470,
+    "fixture": true
+  },
+  {
+    "file": "top-bento.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_QUICK",
+    "layout": 10,
+    "width": 980,
+    "height": 390,
+    "fixture": true
+  },
+  {
+    "file": "dynamic-octagon.png",
+    "page": "PAGE_MAIN",
+    "tab": "TOPBAR_QUICK",
+    "layout": 11,
+    "width": 960,
+    "height": 297,
+    "fixture": true
+  },
+  {
+    "file": "appearance.png",
+    "page": "PAGE_APPEARANCE",
+    "tab": "TOPBAR_SETTINGS",
+    "layout": 1,
+    "width": 900,
+    "height": 628,
+    "fixture": true
+  },
+  {
+    "file": "career-stats.png",
+    "page": "PAGE_FIGHTER_STATS",
+    "tab": "TOPBAR_SETTINGS",
+    "layout": 1,
+    "width": 900,
+    "height": 628,
+    "fixture": true
+  },
+  {
+    "file": "game-icons.png",
+    "page": "PAGE_GAME_ICONS",
+    "tab": "TOPBAR_SETTINGS",
+    "layout": 1,
+    "width": 900,
+    "height": 436,
+    "fixture": true
+  }
+]

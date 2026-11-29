@@ -40,9 +40,18 @@ static volatile LONG skel_installed,fpv_target,fpv_active,fpv_diag_code;
 static uintptr_t fpv_owner,fpv_camera;
 static unsigned fpv_prev_mode;
 static unsigned char fpv_saved_flags[3];
-static float fpv_saved_pose[16],fpv_saved_fov;
+static float fpv_saved_pose[16],fpv_saved_fov,fpv_saved_near=-1.f;
+static uintptr_t fpv_grs;
 static float fpv_pitch_deg,fpv_height_m,fpv_fwd_m,fpv_grapple_dist=0.65f;
-static int fpv_fov_deg=90,fpv_wobble=0;
+static int fpv_fov_deg=90,fpv_wobble=0,fpv_hide_head=1,fpv_auto_trigger=0,fpv_preferred_fighter=1,fpv_manual_target=0;
+static int readable(uintptr_t p,size_t n);
+static uintptr_t fpv_get_grs(void){
+ if(!readable(0x909e419e0ULL,8))return 0;
+ uintptr_t g=*(uintptr_t*)0x909e419e0ULL;
+ if(!readable(g,0x180))return 0;
+ if(*(uintptr_t*)g!=0x909a8e710ULL||*(uintptr_t*)(g+8)!=0x90b167820ULL)return 0;
+ return g;
+}
 static int fpv_cfg_loaded;
 static ULONGLONG fpv_key_tick,fpv_cfg_tick;
 static void fpv_cfg_load(void){
@@ -52,18 +61,21 @@ static void fpv_cfg_load(void){
  fpv_cfg_tick=now;
  FILE *f=fopen("ufc6_fpv.ini","r");
  if(f){
-  int w=0;
-  int got=fscanf(f,"pitch=%f height=%f fwd=%f fov=%d grapple=%f wobble=%d",&fpv_pitch_deg,&fpv_height_m,&fpv_fwd_m,&fpv_fov_deg,&fpv_grapple_dist,&w);
+  int w=0,hh=1,at=0;
+  int got=fscanf(f,"pitch=%f height=%f fwd=%f fov=%d grapple=%f wobble=%d hide_head=%d auto=%d",&fpv_pitch_deg,&fpv_height_m,&fpv_fwd_m,&fpv_fov_deg,&fpv_grapple_dist,&w,&hh,&at);
   if(got>=6)fpv_wobble=w;
+  if(got>=7)fpv_hide_head=hh?1:0;
+  if(got>=8)fpv_auto_trigger=(at>=0&&at<=3)?at:0;
   fclose(f);
  }
  if(fpv_fov_deg<60||fpv_fov_deg>110)fpv_fov_deg=90;
  if(fpv_grapple_dist<0.f||fpv_grapple_dist>1.2f)fpv_grapple_dist=0.65f;
  if(fpv_wobble<0||fpv_wobble>3)fpv_wobble=0;
+ if(fpv_auto_trigger<0||fpv_auto_trigger>3)fpv_auto_trigger=0;
 }
 static void fpv_cfg_save(void){
  FILE *f=fopen("ufc6_fpv.ini","w");
- if(f){fprintf(f,"pitch=%.2f height=%.3f fwd=%.3f fov=%d grapple=%.2f wobble=%d\n",fpv_pitch_deg,fpv_height_m,fpv_fwd_m,fpv_fov_deg,fpv_grapple_dist,fpv_wobble);fclose(f);}
+ if(f){fprintf(f,"pitch=%.2f height=%.3f fwd=%.3f fov=%d grapple=%.2f wobble=%d hide_head=%d auto=%d\n",fpv_pitch_deg,fpv_height_m,fpv_fwd_m,fpv_fov_deg,fpv_grapple_dist,fpv_wobble,fpv_hide_head?1:0,fpv_auto_trigger);fclose(f);}
  fpv_cfg_tick=PHOTO_NOW();
 }
 static void fpv_poll_keys(void){
@@ -85,8 +97,8 @@ static void fpv_poll_keys(void){
   if(fpv_pitch_deg>85.f)fpv_pitch_deg=85.f;
   if(fpv_height_m<-1.5f)fpv_height_m=-1.5f;
   if(fpv_height_m>1.5f)fpv_height_m=1.5f;
-  if(fpv_fwd_m<-0.5f)fpv_fwd_m=-0.5f;
-  if(fpv_fwd_m>0.8f)fpv_fwd_m=0.8f;
+  if(fpv_fwd_m<-1.5f)fpv_fwd_m=-1.5f;
+  if(fpv_fwd_m>1.0f)fpv_fwd_m=1.0f;
   if(fpv_fov_deg<60)fpv_fov_deg=60;
   if(fpv_fov_deg>110)fpv_fov_deg=110;
   fpv_key_tick=now;
@@ -195,7 +207,7 @@ static void camera_update(uintptr_t o,float dt){
   if(command&PHOTO_CAGE)InterlockedExchange(&cage_requested,!InterlockedCompareExchange(&cage_requested,0,0));
   ULONGLONG now=PHOTO_NOW();float camera_dt=(float)(now-last_camera_tick)*.001f;last_camera_tick=now;
   PhotoInput in=published_input;
-  photo_step(test_pose,&current_fov,camera_dt,in.right,in.up,in.forward,in.yaw,in.pitch,in.zoom,in.fast);
+  photo_step_scaled(test_pose,&current_fov,camera_dt,in.right,in.up,in.forward,in.yaw,in.pitch,in.zoom,in.fast,in.speed);
   set_pose(camera,test_pose);*(float*)(camera+0xac)=current_fov;return;
  }
  if(InterlockedCompareExchange(&requested,0,1)!=1)return;
@@ -317,7 +329,8 @@ static void fpv_restore(void){
   *(unsigned char*)(fpv_owner+0xd9)=fpv_saved_flags[1];
   *(unsigned char*)(fpv_owner+0xe0)=fpv_saved_flags[2];
  }
- fpv_owner=0;fpv_camera=0;InterlockedExchange(&fpv_active,0);
+ if(fpv_grs&&fpv_saved_near>0.f&&fpv_get_grs()==fpv_grs)*(float*)(fpv_grs+0x178)=fpv_saved_near;
+ fpv_owner=0;fpv_camera=0;fpv_grs=0;fpv_saved_near=-1.f;InterlockedExchange(&fpv_active,0);
 }
 static int fpv_grapple_paused,fpv_has_last,fpv_last_target,fpv_pose_valid;
 static float fpv_last_pos[3],fpv_smooth_pose[16],fpv_prev_vel[3],fpv_bob_phase,fpv_jolt_pitch,fpv_jolt_roll;
@@ -426,6 +439,8 @@ static void fpv_step(uintptr_t o,float dt){
  if(!InterlockedCompareExchange(&fpv_active,0,0)){
   fpv_owner=o;fpv_camera=*(uintptr_t*)(o+0xc8);fpv_prev_mode=*(unsigned*)(o+8);
   memcpy(fpv_saved_pose,(void*)(fpv_camera+0x180),64);fpv_saved_fov=*(float*)(fpv_camera+0xac);
+  fpv_grs=fpv_get_grs();
+  fpv_saved_near=fpv_grs?*(float*)(fpv_grs+0x178):-1.f;
   fpv_saved_flags[0]=*(unsigned char*)(o+0xd8);fpv_saved_flags[1]=*(unsigned char*)(o+0xd9);fpv_saved_flags[2]=*(unsigned char*)(o+0xe0);
   if(fpv_saved_flags[1]||!valid_pose(fpv_saved_pose)||!isfinite(fpv_saved_fov)||fpv_saved_fov<20||fpv_saved_fov>120){
    fpv_owner=0;fpv_camera=0;InterlockedExchange(&fpv_diag_code,6);return;
@@ -440,6 +455,17 @@ static void fpv_step(uintptr_t o,float dt){
  float pose[16],out_pose[16];build_fpv_pose(head_m,opp_m,pose);
  smooth_fpv_pose(pose,dt,out_pose);
  set_pose(fpv_camera,out_pose);*(float*)(fpv_camera+0xac)=(float)fpv_fov_deg;
+ if(fpv_grs&&fpv_saved_near>0.f&&fpv_get_grs()==fpv_grs){
+  if(fpv_hide_head){
+   float fwd_dist=0.24f+fpv_fwd_m;
+   float clip=0.26f-fwd_dist;
+   if(clip<0.14f)clip=0.14f;
+   if(clip>0.85f)clip=0.85f;
+   *(float*)(fpv_grs+0x178)=clip;
+  }else{
+   *(float*)(fpv_grs+0x178)=fpv_saved_near;
+  }
+ }
  cage_apply(1);
 }
 static void __attribute__((sysv_abi)) update(uintptr_t o,float dt){
@@ -488,11 +514,42 @@ void photo_mode_poll(int focus,int menu_open,const PhotoInput *input){
 static void ensure_fpv_hooks(void);
 void photo_mode_fpv_set(int target){
  if(target<0||target>2)target=0;
+ fpv_manual_target=target;
+ if(target)fpv_preferred_fighter=target;
  ensure_fpv_hooks();
  InterlockedExchange(&fpv_target,target);
  if(target)fpv_request_scan();
 }
 int photo_mode_fpv_get(void){return (int)InterlockedCompareExchange(&fpv_target,0,0);}
+void photo_mode_fpv_set_extras(int hide_head,int auto_trigger){
+ fpv_hide_head=hide_head?1:0;
+ fpv_auto_trigger=(auto_trigger>=0&&auto_trigger<=3)?auto_trigger:0;
+ if(fpv_auto_trigger)ensure_fpv_hooks();
+ else if(!fpv_manual_target)InterlockedExchange(&fpv_target,0);
+ fpv_cfg_loaded=1;
+ fpv_cfg_save();
+}
+void photo_mode_fpv_get_extras(int *hide_head,int *auto_trigger){
+ fpv_cfg_load();
+ if(hide_head)*hide_head=fpv_hide_head;
+ if(auto_trigger)*auto_trigger=fpv_auto_trigger;
+}
+void photo_mode_fpv_tick_auto(int fight_ready,int replay_active,int match_state){
+ fpv_cfg_load();
+ if(fpv_auto_trigger==0)return;
+ ensure_fpv_hooks();
+ int want=0;
+ int live_fight=fight_ready&&!replay_active&&match_state!=3;
+ if(fpv_auto_trigger==1)want=replay_active?1:0;
+ else if(fpv_auto_trigger==2)want=live_fight?1:0;
+ else if(fpv_auto_trigger==3)want=(replay_active||live_fight)?1:0;
+ int desired=want?(fpv_preferred_fighter==2?2:1):fpv_manual_target;
+ int prev=(int)InterlockedCompareExchange(&fpv_target,desired,desired);
+ if(prev!=desired){
+  InterlockedExchange(&fpv_target,desired);
+  if(desired)fpv_request_scan();
+ }
+}
 int photo_mode_fpv_diag(void){return (int)InterlockedCompareExchange(&fpv_diag_code,0,0);}
 void photo_mode_fpv_adjust(float pitch_deg,float height_offset_m,float fwd_offset_m,int fov_deg,float grapple_dist_m){
  fpv_pitch_deg=pitch_deg;

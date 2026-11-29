@@ -33,12 +33,12 @@ def check(condition, message):
         raise PatchError(message)
 
 
-def load_profile(directory):
-    path = Path(directory) / 'profiles' / PROFILE_NAME
+def load_profile(directory, profile_name=PROFILE_NAME):
+    path = Path(directory) / 'profiles' / profile_name
     raw = path.read_bytes()
     profile = json.loads(raw)
     check(profile.get('schema') == 1, 'Unsupported patch profile.')
-    check(len(profile['entries']) == 430, 'Incomplete patch profile.')
+    check(len(profile['entries']) > 0, 'Incomplete patch profile.')
     ids = set()
     spans = {}
     for entry in profile['entries']:
@@ -70,13 +70,13 @@ def validate_game(root, profile):
     except (OSError, ValueError) as exc:
         raise PatchError('Choose the extracted game folder containing sce_sys/param.json and Data.') from exc
     check(metadata.get('titleId') == profile['title_id'],
-          'Unsupported title. This release supports PPSA23566 only.')
+          f"Unsupported title. Expected {profile['title_id']}.")
     return root
 
 
 def is_game_process(name):
     name=name.casefold()
-    return name in ('ufc 6.exe','ufc6.exe','kyty.exe','kyty_emulator.exe') or (name.startswith('ufc 6 ') and name.endswith('.exe'))
+    return name in ('ufc 6.exe','ufc6.exe','ufc 5.exe','ufc5.exe','kyty.exe','kyty_emulator.exe') or ((name.startswith('ufc 6 ') or name.startswith('ufc 5 ')) and name.endswith('.exe'))
 
 
 def game_running():
@@ -267,6 +267,13 @@ def patch_flash(original, operation):
         if kind != 76:
             check(before[pos:pos + size] == after[pos:pos + size], 'Unexpected ActionScript/graphics change.')
     rebuilt = payload[:8] + zlib.compress(bytes(after[8:]), 9)
+    if len(rebuilt) > len(payload):
+        for lv, ml in ((8, 9), (9, 9), (7, 9), (6, 9)):
+            co = zlib.compressobj(lv, zlib.DEFLATED, 15, ml)
+            cand = payload[:8] + co.compress(bytes(after[8:])) + co.flush()
+            if len(cand) <= len(payload):
+                rebuilt = cand
+                break
     check(len(rebuilt) <= len(payload), 'This zlib build cannot fit the patched UI into its original archive range.')
     rebuilt += b'\0' * (len(payload) - len(rebuilt))
     check(decode_swf(rebuilt) == after, 'Recompressed UI failed verification.')
@@ -289,11 +296,12 @@ def make_plan(files, profile, log=lambda text: None):
     for e in profile['entries']:
         data = files.read(e)
         digest = sha256(data)
-        if digest == e['known_installed_sha256']:
+        if digest == e['original_sha256']:
+            pass
+        elif digest == e['known_installed_sha256']:
             known_installed += 1
         else:
-            check(digest == e['original_sha256'],
-                  f"Unsupported or modified game data: {e['path']} at offset {e['offset']}. No changes were made.")
+            check(False, f"Unsupported or modified game data: {e['path']} at offset {e['offset']}. No changes were made.")
         originals[e['id']] = data
     if known_installed:
         raise PatchError('An earlier copy of this mod is present without this installer\'s backup. '

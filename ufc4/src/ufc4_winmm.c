@@ -6,7 +6,7 @@
 #include <string.h>
 #include <stdint.h>
 static HMODULE system_winmm;
-static int read_intro_preference(const wchar_t *bin){
+static int read_ini_digit(const wchar_t *bin,const char *key,size_t key_len,char max_digit){
     wchar_t ini[MAX_PATH];wsprintfW(ini,L"%ls\\ufc4-quit-menu.ini",bin);
     HANDLE file=CreateFileW(ini,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
     if(file==INVALID_HANDLE_VALUE){
@@ -17,12 +17,11 @@ static int read_intro_preference(const wchar_t *bin){
     int found=-1;
     char data[16384];DWORD size=0;
     if(ReadFile(file,data,sizeof(data),&size,NULL)&&size<sizeof(data)){
-        const char key[]="SkipStartupSplashes=";
-        for(DWORD i=0;i+sizeof(key)<=size;i++){
-            if((i==0||data[i-1]=='\n')&&!memcmp(data+i,key,sizeof(key)-1)&&
-               (data[i+sizeof(key)-1]=='0'||data[i+sizeof(key)-1]=='1')&&
-               (i+sizeof(key)==size||data[i+sizeof(key)]=='\r'||data[i+sizeof(key)]=='\n'))
-                found=data[i+sizeof(key)-1]-'0';
+        for(DWORD i=0;i+key_len<size;i++){
+            if((i==0||data[i-1]=='\n')&&!memcmp(data+i,key,key_len)&&
+               data[i+key_len]>='0'&&data[i+key_len]<=max_digit&&
+               (i+key_len+1==size||data[i+key_len+1]=='\r'||data[i+key_len+1]=='\n'))
+                found=data[i+key_len]-'0';
         }
     }
     CloseHandle(file);return found;
@@ -180,12 +179,14 @@ static __declspec(noinline) void enable_layer(HMODULE self){
     if(n<16000&&(!n||!u4_env_has(existing,path))){lstrcpyW(value,path);if(n){lstrcatW(value,L";");lstrcatW(value,existing);}SetEnvironmentVariableW(L"VK_ADD_IMPLICIT_LAYER_PATH",value);}
     n=GetEnvironmentVariableW(L"VK_INSTANCE_LAYERS",existing,16000);
     if(n<16000&&(!n||!u4_env_has(existing,L"VK_LAYER_UFC4_actions"))){lstrcpyW(value,L"VK_LAYER_UFC4_actions");if(n){lstrcatW(value,L";");lstrcatW(value,existing);}SetEnvironmentVariableW(L"VK_INSTANCE_LAYERS",value);}
-    int preference=read_intro_preference(path);
+    int preference=read_ini_digit(path,"SkipStartupSplashes=",20,'1');
     if(preference>=0){
         SetEnvironmentVariableW(L"BB_SKIP_MOVIES",preference?L"1":NULL);
         sync_sacredfire_movies(preference);
         sync_startup_preference(path,preference);
     }
+    int readback=read_ini_digit(path,"AvatarReadback=",15,'2');
+    if(readback>0)SetEnvironmentVariableW(L"BB_READBACK_LINEAR",L"1");
 }
 MMRESULT WINAPI ProxyTimeBeginPeriod(UINT period){
     if(!system_winmm){wchar_t path[MAX_PATH];GetSystemDirectoryW(path,MAX_PATH);lstrcatW(path,L"\\winmm.dll");system_winmm=LoadLibraryW(path);}

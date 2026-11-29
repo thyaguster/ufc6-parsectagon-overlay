@@ -34,11 +34,13 @@ namespace UFC6OverlaySetup {
         public static readonly string[] MasterPresetNames = {
             "Custom", "Parsectagon Apex", "Octagon Pill", "Championship Solid",
             "Stealth Island", "Classic Box", "Side Blade", "Bottom Dock",
-            "Bento Deck", "Broadcast Card", "Octagon Hub"
+            "Bento Deck", "Broadcast Card", "Octagon Hub",
+            "Top Drop Ribbon", "Top Bar + Flyout", "Top Bento Deck", "Dynamic Octagon"
         };
         public static readonly string[] LayoutStyleNames = {
             "Classic Box", "Top Bar", "Floating Island", "Side Blade",
-            "Bottom Dock", "Bento Deck", "Broadcast Card", "Octagon Hub"
+            "Bottom Dock", "Bento Deck", "Broadcast Card", "Octagon Hub",
+            "Top Drop Ribbon", "Top Bar + Flyout", "Top Bento Deck", "Dynamic Octagon"
         };
         public static readonly string[] BackdropStyleNames = { "Glass", "Opaque" };
         public static readonly string[] ThemeChoiceNames = { "From config", "Green", "Blue", "Red", "Purple", "Amber", "Parsectagon" };
@@ -69,8 +71,8 @@ namespace UFC6OverlaySetup {
         public uint[] Keybinds = new uint[BindingIds.Length];
 
         // Appearance
-        public int MasterPreset = 1;
-        public int LayoutStyle = 1;
+        public int MasterPreset = 14;
+        public int LayoutStyle = 11;
         public int BackdropStyle = 0;
         public int ThemeChoice = 6;
         public int UIScale = 100;
@@ -78,7 +80,16 @@ namespace UFC6OverlaySetup {
         public int BoxStyle = 4;
         public int WindowSize = 2;
 
+        public static readonly string[] ScrimModeNames = { "Off", "Full Screen", "Top Half" };
+        public static readonly string[] ScrimOpacityNames = { "20%", "35%", "50%", "65%", "80%" };
+        public static readonly int[] ScrimOpacityValues = { 20, 35, 50, 65, 80 };
+        public static readonly string[] ScrimPresetNames = { "Octagon Arena", "Fight Night", "Championship Gold", "Carbon Mesh", "Pure Black" };
+        public int ScrimMode = 1;
+        public int ScrimOpacity = 20;
+        public int ScrimPreset = 0;
+
         public static readonly string[] FpvWobbleNames = { "Stabilized", "Subtle", "Dynamic", "Raw" };
+        public static readonly string[] FpvAutoTriggerNames = { "Off (Manual)", "Replays Only", "Live Fight", "Fight + Replays" };
 
         // FPV Camera (ufc6_fpv.ini + ufc6_fpv_presets.ini)
         public float FpvPitchDeg = 0f;
@@ -87,6 +98,8 @@ namespace UFC6OverlaySetup {
         public int FpvFovDeg = 90;
         public float FpvGrappleDist = 0.65f;
         public int FpvWobble = 0;
+        public bool FpvHideHead = true;
+        public int FpvAutoTrigger = 0;
         public List<FpvPreset> FpvPresets = new List<FpvPreset>();
 
         public static FpvPreset[] BuiltInFpvPresets() {
@@ -219,8 +232,11 @@ namespace UFC6OverlaySetup {
                     cfg.Keybinds[i] = IsKeyValid(k) ? k : 0;
                 }
 
-                cfg.MasterPreset = Clamp(GetPrivateProfileIntW("Menu", "MasterPreset", 1, ini), 0, MasterPresetNames.Length - 1);
-                cfg.LayoutStyle = Clamp(GetPrivateProfileIntW("Menu", "LayoutStyle", 1, ini), 0, LayoutStyleNames.Length - 1);
+                cfg.MasterPreset = Clamp(GetPrivateProfileIntW("Menu", "MasterPreset", 14, ini), 0, MasterPresetNames.Length - 1);
+                cfg.LayoutStyle = Clamp(GetPrivateProfileIntW("Menu", "LayoutStyle", 11, ini), 0, LayoutStyleNames.Length - 1);
+                cfg.ScrimMode = Clamp(GetPrivateProfileIntW("Menu", "ScrimMode", 1, ini), 0, ScrimModeNames.Length - 1);
+                cfg.ScrimOpacity = Clamp(GetPrivateProfileIntW("Menu", "ScrimOpacity", 20, ini), 0, 85);
+                cfg.ScrimPreset = Clamp(GetPrivateProfileIntW("Menu", "ScrimPreset", 0, ini), 0, ScrimPresetNames.Length - 1);
                 cfg.BackdropStyle = Clamp(GetPrivateProfileIntW("Menu", "BackdropStyle", 0, ini), 0, 1);
                 cfg.ThemeChoice = Clamp(GetPrivateProfileIntW("Menu", "ThemeChoice", 6, ini), 0, ThemeChoiceNames.Length - 1);
                 int scale = GetPrivateProfileIntW("Menu", "UIScale", 100, ini);
@@ -246,6 +262,8 @@ namespace UFC6OverlaySetup {
                         else if (k == "fov" && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out iv)) cfg.FpvFovDeg = Clamp(iv, 60, 110);
                         else if (k == "grapple" && float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out fv)) cfg.FpvGrappleDist = Math.Max(0f, Math.Min(1.2f, fv));
                         else if (k == "wobble" && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out iv)) cfg.FpvWobble = Clamp(iv, 0, FpvWobbleNames.Length - 1);
+                        else if (k == "hide_head" && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out iv)) cfg.FpvHideHead = iv != 0;
+                        else if (k == "auto" && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out iv)) cfg.FpvAutoTrigger = Clamp(iv, 0, FpvAutoTriggerNames.Length - 1);
                     }
                 } catch { }
             }
@@ -311,6 +329,9 @@ namespace UFC6OverlaySetup {
                 Write(ini, "Keybinds", BindingIds[i] + "Key", string.Format(CultureInfo.InvariantCulture, "0x{0:x8}", Keybinds[i]));
             Write(ini, "Menu", "MasterPreset", MasterPreset.ToString(CultureInfo.InvariantCulture));
             Write(ini, "Menu", "LayoutStyle", LayoutStyle.ToString(CultureInfo.InvariantCulture));
+            Write(ini, "Menu", "ScrimMode", ScrimMode.ToString(CultureInfo.InvariantCulture));
+            Write(ini, "Menu", "ScrimOpacity", ScrimOpacity.ToString(CultureInfo.InvariantCulture));
+            Write(ini, "Menu", "ScrimPreset", ScrimPreset.ToString(CultureInfo.InvariantCulture));
             Write(ini, "Menu", "BackdropStyle", BackdropStyle.ToString(CultureInfo.InvariantCulture));
             Write(ini, "Menu", "ThemeChoice", ThemeChoice.ToString(CultureInfo.InvariantCulture));
             Write(ini, "Menu", "UIScale", UIScale.ToString(CultureInfo.InvariantCulture));
@@ -319,8 +340,8 @@ namespace UFC6OverlaySetup {
             Write(ini, "Menu", "WindowSize", WindowSize.ToString(CultureInfo.InvariantCulture));
 
             string fpv = Path.Combine(folder, "ufc6_fpv.ini");
-            string fpvLine = string.Format(CultureInfo.InvariantCulture, "pitch={0:0.00} height={1:0.000} fwd={2:0.000} fov={3} grapple={4:0.00} wobble={5}\n",
-                FpvPitchDeg, FpvHeightM, FpvFwdM, FpvFovDeg, FpvGrappleDist, FpvWobble);
+            string fpvLine = string.Format(CultureInfo.InvariantCulture, "pitch={0:0.00} height={1:0.000} fwd={2:0.000} fov={3} grapple={4:0.00} wobble={5} hide_head={6} auto={7}\n",
+                FpvPitchDeg, FpvHeightM, FpvFwdM, FpvFovDeg, FpvGrappleDist, FpvWobble, FpvHideHead ? 1 : 0, FpvAutoTrigger);
             File.WriteAllText(fpv, fpvLine, Encoding.ASCII);
 
             string presetsPath = Path.Combine(folder, "ufc6_fpv_presets.ini");

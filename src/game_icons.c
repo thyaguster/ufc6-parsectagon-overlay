@@ -88,8 +88,50 @@ static BOOL apply_assets(HWND game,int style,int startup){
 
 BOOL game_icons_apply(HWND game,int style){return style>=0&&style<=2?apply_assets(game,style,0):FALSE;}
 BOOL game_icons_edit_bindings(HWND game){
+    wchar_t local_app[MAX_PATH],mod_dir[1100],mod_exe[1100],command[2400];
+    if(GetEnvironmentVariableW(L"LOCALAPPDATA",local_app,MAX_PATH)>0){
+        swprintf(mod_dir,1100,L"%ls\\UFCButtonIconsInstaller",local_app);
+        swprintf(mod_exe,1100,L"%ls\\UFC_Controller_Icons_Mod.exe",mod_dir);
+        if(GetFileAttributesW(mod_exe)!=INVALID_FILE_ATTRIBUTES){
+            if(root[0])swprintf(command,2400,L"\"%ls\" --game UFC6 --folder \"%ls\"",mod_exe,root);
+            else swprintf(command,2400,L"\"%ls\" --game UFC6",mod_exe);
+            STARTUPINFOW si={.cb=sizeof(si)};PROCESS_INFORMATION pi={0};
+            wchar_t *environment=icons_process_environment();
+            BOOL ok=CreateProcessW(mod_exe,command,NULL,NULL,FALSE,environment?CREATE_UNICODE_ENVIRONMENT:0,environment,mod_dir,&si,&pi);
+            if(environment)HeapFree(GetProcessHeap(),0,environment);
+            if(ok){
+                CloseHandle(pi.hThread);CloseHandle(pi.hProcess);ShowWindow(game,SW_MINIMIZE);return TRUE;
+            }
+        }
+        /* Auto-download latest UFC_Controller_Icons_Mod.exe from GitHub and launch */
+        wchar_t ps_cmd[2400];
+        if(root[0]){
+            swprintf(ps_cmd,2400,
+                L"powershell.exe -NoProfile -WindowStyle Hidden -Command \""
+                L"$d=Join-Path $env:LOCALAPPDATA 'UFCButtonIconsInstaller';"
+                L"New-Item -ItemType Directory -Force -Path $d|Out-Null;"
+                L"$e=Join-Path $d 'UFC_Controller_Icons_Mod.exe';"
+                L"Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/thyaguster/ufc-controller-icons-mod/releases/latest/download/UFC_Controller_Icons_Mod.exe' -OutFile $e;"
+                L"Start-Process -FilePath $e -WorkingDirectory $d -ArgumentList @('--game','UFC6','--folder','%ls')\"",root);
+        }else{
+            swprintf(ps_cmd,2400,
+                L"powershell.exe -NoProfile -WindowStyle Hidden -Command \""
+                L"$d=Join-Path $env:LOCALAPPDATA 'UFCButtonIconsInstaller';"
+                L"New-Item -ItemType Directory -Force -Path $d|Out-Null;"
+                L"$e=Join-Path $d 'UFC_Controller_Icons_Mod.exe';"
+                L"Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/thyaguster/ufc-controller-icons-mod/releases/latest/download/UFC_Controller_Icons_Mod.exe' -OutFile $e;"
+                L"Start-Process -FilePath $e -WorkingDirectory $d -ArgumentList @('--game','UFC6')\"");
+        }
+        STARTUPINFOW si={.cb=sizeof(si)};PROCESS_INFORMATION pi={0};
+        wchar_t *environment=icons_process_environment();
+        BOOL ok=CreateProcessW(NULL,ps_cmd,NULL,NULL,FALSE,CREATE_NO_WINDOW|(environment?CREATE_UNICODE_ENVIRONMENT:0),environment,NULL,&si,&pi);
+        if(environment)HeapFree(GetProcessHeap(),0,environment);
+        if(ok){
+            CloseHandle(pi.hThread);CloseHandle(pi.hProcess);ShowWindow(game,SW_MINIMIZE);return TRUE;
+        }
+    }
     if(!root[0]||GetFileAttributesW(helper)==INVALID_FILE_ATTRIBUTES)return FALSE;
-    wchar_t command[2400];swprintf(command,2400,L"\"%ls\" --edit-bindings --game-dir \"%ls\"",helper,root);
+    swprintf(command,2400,L"\"%ls\" --edit-bindings --game-dir \"%ls\"",helper,root);
     STARTUPINFOW si={.cb=sizeof(si)};PROCESS_INFORMATION pi={0};
     wchar_t *environment=icons_process_environment();
     BOOL started=environment&&CreateProcessW(helper,command,NULL,NULL,FALSE,CREATE_UNICODE_ENVIRONMENT,environment,bin,&si,&pi);

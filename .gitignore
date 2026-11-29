@@ -15,5 +15,10 @@ dist/*.pdb
 dist/*.log
 dist/*.png
 ufc4/dist/
+ufc3/dist/
+ufc3/.build/
+# Optional local game-derived icon packs; do not publish with the source.
+ufc4/src/ufc4_xbox_gnf.zip
+ufc3/src/ufc23_xbox_gnf.zip
 ufc4/UFC4-NEXT-CHAT.md
 *.pyc

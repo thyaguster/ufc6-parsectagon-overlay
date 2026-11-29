@@ -5,7 +5,11 @@ enum { PHOTO_PANEL_EFFECTS_CHANGED=1,PHOTO_PANEL_REPLAY_TOGGLE,PHOTO_PANEL_REPLA
 enum { PHOTO_PANEL_PAGE_KEY=64,PHOTO_PANEL_UP_KEY=128,PHOTO_PANEL_DOWN_KEY=256,PHOTO_PANEL_LEFT_KEY=512,PHOTO_PANEL_RIGHT_KEY=1024 };
 static int photo_panel_editing(const MenuState *s){return !s->photo_help_hidden&&s->photo_panel_page>0;}
 static int photo_panel_controls(MenuState *s,uint32_t *pad,unsigned keys){
+#ifdef UFC4_OVERLAY
+ if((*pad&PAD_MENU)||(keys&PHOTO_PANEL_PAGE_KEY)){s->photo_panel_page=s->photo_help_hidden?1:(s->photo_panel_page+1)%5;s->photo_help_hidden=0;*pad=0;return 0;}
+#else
  if((*pad&PAD_MENU)||(keys&PHOTO_PANEL_PAGE_KEY)){s->photo_panel_page=s->photo_help_hidden?1:s->photo_panel_page==0?1:s->photo_panel_page==1?2:s->photo_panel_page==2?(s->replay_ready?3:4):s->photo_panel_page==3?4:0;s->photo_help_hidden=0;*pad=0;return 0;}
+#endif
  if(!photo_panel_editing(s))return 0;
  if(*pad&PAD_B){s->photo_panel_page=0;*pad&=~PAD_B;return 0;}
  if(s->photo_panel_page==4){
@@ -18,7 +22,11 @@ static int photo_panel_controls(MenuState *s,uint32_t *pad,unsigned keys){
   return left?0:s->photo_preset_row==1?PHOTO_PANEL_PRESET_LOAD:PHOTO_PANEL_PRESET_SAVE;
  }
  if(s->photo_panel_page==3){
+#ifdef UFC4_OVERLAY
+  if(!s->replay_ready){*pad&=~(PAD_UP|PAD_DOWN|PAD_LEFT|PAD_RIGHT|PAD_LB|PAD_RB|0x1000);return 0;}
+#else
   if(!s->replay_ready){*pad&=~(PAD_UP|PAD_DOWN|PAD_LEFT|PAD_RIGHT|PAD_A|PAD_LB|PAD_RB|0x1000);return 0;}
+#endif
   if(*pad&0x1000){*pad&=~0x1000;return PHOTO_PANEL_REPLAY_TOGGLE;}
   if(*pad&(PAD_LB|PAD_RB)){int back=!!(*pad&PAD_LB),forward=!!(*pad&PAD_RB);*pad&=~(PAD_LB|PAD_RB);return back==forward?0:back?PHOTO_PANEL_REPLAY_BACK:PHOTO_PANEL_REPLAY_FORWARD;}
 

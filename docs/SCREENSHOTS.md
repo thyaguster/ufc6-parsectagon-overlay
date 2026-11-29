@@ -1,5 +1,7 @@
 # Screenshot gallery — v0.9.36
 
+For the latest development UI, see the [2026-11-29 checkpoint gallery](DEVELOPMENT-CHECKPOINT-20261129.md#fresh-ui-previews). The older gallery below is retained as historical evidence.
+
 Appearance: **Amber**, **Rounded** boxes, **Xbox** icons, **18 px** font, **125%** UI scale and **Tall** window.
 
 The page previews below are rendered by the current v0.9.36 overlay. Sample replay/career values are used for previews; confirmation actions are not executed. The retained full-game examples are identified separately. Windows tools retain their own styling.

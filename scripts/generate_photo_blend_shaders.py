@@ -21,4 +21,12 @@ f+=inst(19,1)+inst(33,2,1)+inst(22,3,32)+inst(23,4,3,4)+inst(21,5,32,0)+inst(43,
 f+=inst(30,17,5,5,5)+inst(32,18,9,17)+inst(32,19,9,5)+inst(59,18,20,9)+inst(43,5,21,2)
 f+=inst(54,1,30,0,2)+inst(248,31)+inst(61,4,32,15)+inst(81,3,33,32,0)+inst(81,3,34,32,1)+inst(109,5,35,33)+inst(109,5,36,34)
 f+=inst(65,19,37,20,6)+inst(65,19,38,20,7)+inst(65,19,39,20,21)+inst(61,5,40,37)+inst(61,5,41,38)+inst(61,5,42,39)+inst(130,5,43,35,40)+inst(130,5,44,36,41)+inst(132,5,45,44,42)+inst(128,5,46,45,43)+inst(65,11,47,12,6,46)+inst(61,4,48,47)+inst(62,16,48)+inst(253)+inst(56)
-Path('src/photo_blend_shaders.h').write_text('/* SPIR-V 1.0: vertex XY; fragment reads straight-alpha RGBA from a readonly buffer. */\n'+emit('photo_blend_vert',26,v)+emit('photo_blend_frag',49,f))
+import subprocess,tempfile
+glslang=Path(__file__).resolve().parents[4]/'.tools/glslang/bin/glslang.exe'
+with tempfile.TemporaryDirectory() as tmp:
+ spv=Path(tmp)/'scrim.spv'
+ subprocess.run([str(glslang),'-V','--target-env','vulkan1.0','src/shaders/photo_scrim.frag','-o',str(spv)],check=True)
+ sb=spv.read_bytes()
+ sw=struct.unpack('<'+'I'*(len(sb)//4),sb)
+ scrim_c='static const uint32_t photo_scrim_frag[]={\n'+','.join(hex(x)+'u' for x in sw)+'\n};\n'
+Path('src/photo_blend_shaders.h').write_text('/* SPIR-V 1.0: vertex XY; fragment reads straight-alpha RGBA from a readonly buffer + procedural arena scrim. */\n'+emit('photo_blend_vert',26,v)+emit('photo_blend_frag',49,f)+scrim_c)

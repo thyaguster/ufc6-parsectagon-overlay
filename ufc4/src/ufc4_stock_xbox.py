@@ -10,7 +10,7 @@ import zlib
 sys.path.insert(0, str(Path(__file__).with_name('ufc4_keyboard')))
 from ufc4_keyboard.patcher_core import decode_swf, swf_symbols, swf_tags
 from ufc4_keyboard.keyboard_flash import bitmap_for_shape, records
-from ufc4_keyboard.keyboard_art import pillow
+from ufc4_keyboard.keyboard_art import FONT, pillow
 
 
 @lru_cache(maxsize=4)
@@ -58,12 +58,25 @@ def stock_images(source: Path) -> dict[str, object]:
     return result
 
 
+def _render_clean_abxy(width: int, height: int, stem: str) -> bytes:
+    """Render crisp 4x supersampled circular A/B/X/Y glyphs for inline tutorials."""
+    Image, ImageDraw, ImageFont = pillow()
+    scale = 4
+    im = Image.new("RGBA", (width * scale, height * scale), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    lbl = {"digital_one": "A", "digital_two": "B", "digital_three": "Y", "digital_four": "X"}[stem]
+    d = min(width, height) * 0.76 * scale
+    cx, cy = width * 0.5 * scale, height * 0.5 * scale
+    draw.ellipse((cx - d / 2, cy - d / 2, cx + d / 2, cy + d / 2), fill=(246, 246, 246, 255))
+    font = ImageFont.truetype(str(FONT), round(d * 0.62))
+    draw.text((cx, cy), lbl, fill=(32, 32, 32, 255), font=font, anchor="mm")
+    return im.resize((width, height), Image.Resampling.LANCZOS).tobytes()
+
+
 def render(source: Path, width: int, height: int, name: str, scale_factor: float = 0.72) -> bytes | None:
     stem = name.rsplit('/', 1)[-1].removesuffix('.gnf').removeprefix('ue_')
     state = 'hold' if stem.endswith('_hold') else 'normal'
     stem = stem.removesuffix('_hold')
-    if stem in ('las', 'ras'):
-        stem += '_c'
     images = stock_images(source)
     stock = images.get(f'{stem}:{state}') or images.get(f'{stem}:normal')
     if stock is None:

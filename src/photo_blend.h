@@ -3,6 +3,7 @@
 #include "photo_blend_shaders.h"
 static void cleanup_blend(Device *d,Swap *s){
  if(s->blend_pool)d->DestroyDescriptorPool(d->device,s->blend_pool,NULL);
+ if(s->scrim_pipeline)d->DestroyPipeline(d->device,s->scrim_pipeline,NULL);
  if(s->blend_pipeline)d->DestroyPipeline(d->device,s->blend_pipeline,NULL);
  if(s->blend_layout)d->DestroyPipelineLayout(d->device,s->blend_layout,NULL);
  if(s->blend_descriptors)d->DestroyDescriptorSetLayout(d->device,s->blend_descriptors,NULL);
@@ -12,7 +13,7 @@ static void cleanup_blend(Device *d,Swap *s){
   s->blend_frames[i]=VK_NULL_HANDLE;s->blend_views[i]=VK_NULL_HANDLE;s->frames[i].blend_set=VK_NULL_HANDLE;
  }
  if(s->blend_pass)d->DestroyRenderPass(d->device,s->blend_pass,NULL);
- s->blend_pool=VK_NULL_HANDLE;s->blend_pipeline=VK_NULL_HANDLE;s->blend_layout=VK_NULL_HANDLE;s->blend_descriptors=VK_NULL_HANDLE;s->blend_pass=VK_NULL_HANDLE;s->blend_ready=0;
+ s->blend_pool=VK_NULL_HANDLE;s->scrim_pipeline=VK_NULL_HANDLE;s->blend_pipeline=VK_NULL_HANDLE;s->blend_layout=VK_NULL_HANDLE;s->blend_descriptors=VK_NULL_HANDLE;s->blend_pass=VK_NULL_HANDLE;s->blend_ready=0;
 }
 static int initialize_blend(Device *d,Swap *s){
  VkShaderModule vertex=VK_NULL_HANDLE,fragment=VK_NULL_HANDLE;
@@ -25,7 +26,7 @@ static int initialize_blend(Device *d,Swap *s){
  VkDescriptorSetLayoutBinding binding={.binding=0,.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,.descriptorCount=1,.stageFlags=VK_SHADER_STAGE_FRAGMENT_BIT};
  VkDescriptorSetLayoutCreateInfo descriptors={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,.bindingCount=1,.pBindings=&binding};
  if(d->CreateDescriptorSetLayout(d->device,&descriptors,NULL,&s->blend_descriptors)!=VK_SUCCESS)goto fail;
- VkPushConstantRange constants={VK_SHADER_STAGE_FRAGMENT_BIT,0,12};
+ VkPushConstantRange constants={VK_SHADER_STAGE_FRAGMENT_BIT,0,16};
  VkPipelineLayoutCreateInfo layout={.sType=VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,.setLayoutCount=1,.pSetLayouts=&s->blend_descriptors,.pushConstantRangeCount=1,.pPushConstantRanges=&constants};
  if(d->CreatePipelineLayout(d->device,&layout,NULL,&s->blend_layout)!=VK_SUCCESS)goto fail;
  VkShaderModuleCreateInfo shader={.sType=VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,.codeSize=sizeof(photo_blend_vert),.pCode=photo_blend_vert};
@@ -47,6 +48,11 @@ static int initialize_blend(Device *d,Swap *s){
  VkPipelineDynamicStateCreateInfo dynamic={.sType=VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,.dynamicStateCount=2,.pDynamicStates=dynamic_states};
  VkGraphicsPipelineCreateInfo pipeline={.sType=VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,.stageCount=2,.pStages=stages,.pVertexInputState=&input,.pInputAssemblyState=&assembly,.pViewportState=&viewport,.pRasterizationState=&raster,.pMultisampleState=&multisample,.pColorBlendState=&blend,.pDynamicState=&dynamic,.layout=s->blend_layout,.renderPass=s->blend_pass};
  if(d->CreateGraphicsPipelines(d->device,VK_NULL_HANDLE,1,&pipeline,NULL,&s->blend_pipeline)!=VK_SUCCESS)goto fail;
+ d->DestroyShaderModule(d->device,fragment,NULL);fragment=VK_NULL_HANDLE;
+ shader.codeSize=sizeof(photo_scrim_frag);shader.pCode=photo_scrim_frag;
+ if(d->CreateShaderModule(d->device,&shader,NULL,&fragment)!=VK_SUCCESS)goto fail;
+ stages[1].module=fragment;
+ if(d->CreateGraphicsPipelines(d->device,VK_NULL_HANDLE,1,&pipeline,NULL,&s->scrim_pipeline)!=VK_SUCCESS)goto fail;
  d->DestroyShaderModule(d->device,vertex,NULL);vertex=VK_NULL_HANDLE;d->DestroyShaderModule(d->device,fragment,NULL);fragment=VK_NULL_HANDLE;
  VkDescriptorPoolSize pool_size={VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,s->count};
  VkDescriptorPoolCreateInfo pool={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,.maxSets=s->count,.poolSizeCount=1,.pPoolSizes=&pool_size};
@@ -59,12 +65,12 @@ static int initialize_blend(Device *d,Swap *s){
   VkDescriptorSetAllocateInfo set={.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,.descriptorPool=s->blend_pool,.descriptorSetCount=1,.pSetLayouts=&s->blend_descriptors};
   if(d->AllocateDescriptorSets(d->device,&set,&s->frames[i].blend_set)!=VK_SUCCESS)goto fail;
  }
- s->blend_ready=1;log_line("Photo Mode GPU alpha blending ready.");return 1;
+ s->blend_ready=1;log_line("Photo Mode GPU alpha blending + focus scrim ready.");return 1;
 fail:
  if(vertex)d->DestroyShaderModule(d->device,vertex,NULL);if(fragment)d->DestroyShaderModule(d->device,fragment,NULL);
  cleanup_blend(d,s);s->blend_failed=1;log_line("Photo Mode alpha blending unavailable; using opaque panel.");return 0;
 }
-static void prepare_blend(Device *d,Swap *s,Frame *f,uint32_t width,uint32_t height,uint32_t x,uint32_t y){
+static void prepare_blend(Device *d,Swap *s,Frame *f,uint32_t width,uint32_t height,uint32_t x,uint32_t y,int scrim_half){
  static float linear[256];static int initialized;
  if(!initialized){for(int i=0;i<256;++i){float v=i/255.f;linear[i]=v<=.04045f?v/12.92f:powf((v+.055f)/1.055f,2.4f);}initialized=1;}
  int srgb=s->format==VK_FORMAT_B8G8R8A8_SRGB||s->format==VK_FORMAT_R8G8B8A8_SRGB;
@@ -72,20 +78,35 @@ static void prepare_blend(Device *d,Swap *s,Frame *f,uint32_t width,uint32_t hei
  /* Backward expansion preserves the unread BGRA pixels in the same upload. */
  for(size_t i=count;i-->0;){unsigned b=bytes[i*4],g=bytes[i*4+1],r=bytes[i*4+2],a=bytes[i*4+3];rgba[i*4]=srgb?linear[r]:r/255.f;rgba[i*4+1]=srgb?linear[g]:g/255.f;rgba[i*4+2]=srgb?linear[b]:b/255.f;rgba[i*4+3]=a/255.f;}
  float left=2.f*x/s->extent.width-1,right=2.f*(x+width)/s->extent.width-1,top=2.f*y/s->extent.height-1,bottom=2.f*(y+height)/s->extent.height-1;
- float vertices[]={left,top,right,top,left,bottom,left,bottom,right,top,right,bottom};memcpy(rgba+count*4,vertices,sizeof(vertices));
+ float sb=1.f;(void)scrim_half;
+ float vertices[]={left,top,right,top,left,bottom,left,bottom,right,top,right,bottom, -1.f,-1.f,1.f,-1.f,-1.f,sb,-1.f,sb,1.f,-1.f,1.f,sb};memcpy(rgba+count*4,vertices,sizeof(vertices));
  VkDescriptorBufferInfo buffer={f->buffer,0,count*16};
  VkWriteDescriptorSet write={.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,.dstSet=f->blend_set,.dstBinding=0,.descriptorCount=1,.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,.pBufferInfo=&buffer};
  d->UpdateDescriptorSets(d->device,1,&write,0,NULL);
 }
-static void draw_blend(Device *d,Swap *s,Frame *f,uint32_t index,uint32_t width,uint32_t height,uint32_t x,uint32_t y){
+static void draw_blend(Device *d,Swap *s,Frame *f,uint32_t index,uint32_t width,uint32_t height,uint32_t x,uint32_t y,int scrim,const float scrim_rgba[4]){
  VkBufferMemoryBarrier host={.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,.srcAccessMask=VK_ACCESS_HOST_WRITE_BIT,.dstAccessMask=VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT,.srcQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,.buffer=f->buffer,.size=VK_WHOLE_SIZE};
  d->CmdPipelineBarrier(f->command,VK_PIPELINE_STAGE_HOST_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,0,0,NULL,1,&host,0,NULL);
  VkRenderPassBeginInfo begin={.sType=VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,.renderPass=s->blend_pass,.framebuffer=s->blend_frames[index],.renderArea={{0,0},s->extent}};
- d->CmdBeginRenderPass(f->command,&begin,VK_SUBPASS_CONTENTS_INLINE);d->CmdBindPipeline(f->command,VK_PIPELINE_BIND_POINT_GRAPHICS,s->blend_pipeline);
- VkViewport viewport={0,0,(float)s->extent.width,(float)s->extent.height,0,1};VkRect2D scissor={{(int32_t)x,(int32_t)y},{width,height}};
- d->CmdSetViewport(f->command,0,1,&viewport);d->CmdSetScissor(f->command,0,1,&scissor);
+ d->CmdBeginRenderPass(f->command,&begin,VK_SUBPASS_CONTENTS_INLINE);
+ VkViewport viewport={0,0,(float)s->extent.width,(float)s->extent.height,0,1};
+ d->CmdSetViewport(f->command,0,1,&viewport);
+ VkDeviceSize offset=(VkDeviceSize)width*height*16;
+ if(scrim&&s->scrim_pipeline&&scrim_rgba){
+  VkRect2D full_scissor={{0,0},s->extent};
+  float spc[4]={s->extent.width?1.f/(float)s->extent.width:0.f,s->extent.height?1.f/(float)s->extent.height:0.f,scrim_rgba[3],scrim_rgba[0]};
+  d->CmdBindPipeline(f->command,VK_PIPELINE_BIND_POINT_GRAPHICS,s->scrim_pipeline);
+  d->CmdSetScissor(f->command,0,1,&full_scissor);
+  d->CmdPushConstants(f->command,s->blend_layout,VK_SHADER_STAGE_FRAGMENT_BIT,0,16,spc);
+  VkDeviceSize scrim_offset=offset+48;
+  d->CmdBindVertexBuffers(f->command,0,1,&f->buffer,&scrim_offset);
+  d->CmdDraw(f->command,6,1,0,0);
+ }
+ VkRect2D scissor={{(int32_t)x,(int32_t)y},{width,height}};
+ d->CmdBindPipeline(f->command,VK_PIPELINE_BIND_POINT_GRAPHICS,s->blend_pipeline);
+ d->CmdSetScissor(f->command,0,1,&scissor);
  d->CmdBindDescriptorSets(f->command,VK_PIPELINE_BIND_POINT_GRAPHICS,s->blend_layout,0,1,&f->blend_set,0,NULL);
  uint32_t constants[]={x,y,width};d->CmdPushConstants(f->command,s->blend_layout,VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof(constants),constants);
- VkDeviceSize offset=(VkDeviceSize)width*height*16;d->CmdBindVertexBuffers(f->command,0,1,&f->buffer,&offset);d->CmdDraw(f->command,6,1,0,0);d->CmdEndRenderPass(f->command);
+ d->CmdBindVertexBuffers(f->command,0,1,&f->buffer,&offset);d->CmdDraw(f->command,6,1,0,0);d->CmdEndRenderPass(f->command);
 }
 #endif

@@ -20,6 +20,8 @@
 
 ## Quick installation
 
+**Development checkpoint (2026-11-29):** [latest UI previews, accumulated changes and validation limits](docs/DEVELOPMENT-CHECKPOINT-20261129.md). FPV head hiding remains experimental and unfinished; these previews do not represent a new stable release.
+
 1. [Download the latest installer](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/latest): **UFC6-Parsectagon-Overlay-Setup-*.exe**.
 2. Close **UFC 6**, **UFC 4**, and **PORTHEON**, run the installer, and select your **`PORTHEON\games`** folder (to auto-detect both games) or an individual **`PORTHEON\games\UFC6`** / **`PORTHEON\games\UFC4`** folder.
 3. Check **UFC 6** and/or **UFC 4** in the installer, click **Check**, then **Install / Update** once. For UFC 6, the installer handles both **Original / Parsec (`bin`)** and **PS5 Pro / DLSS (`novo`)** when present; for UFC 4, it installs the shared overlay, controller prompt patcher, fight-report watcher, DLC & vanity unlocker, and Online menu Parsectagon takeover (see [UFC 4 details](ufc4/README.md)).

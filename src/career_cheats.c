@@ -35,6 +35,18 @@ static uintptr_t cache_collection,cache_begin,last_moves_collection;
 static uint64_t next_moves_probe;
 static uint32_t cached_moves_ready,cached_moves_upgradable;
 static size_t cached_slot[2]={SIZE_MAX,SIZE_MAX};
+typedef struct {uintptr_t store,addr;uint32_t row,col,max_raw;int32_t bias;int present;} CareerStatField;
+static CareerStatField stat_fields[CAREER_STAT_COUNT];
+static int stat_pending_mode,stat_pending_idx,stat_pending_val;
+static const char *const career_stat_names[CAREER_STAT_COUNT]={
+    "Rating_PunchSpeed","Rating_PunchPower","Rating_Accuracy","Rating_Blocking",
+    "Rating_HeadMovement","Rating_Footwork","Rating_SwitchStance","Rating_KickSpeed","Rating_KickPower",
+    "Rating_Takedowns","Rating_TakedownDefense","Rating_TopGame","Rating_BottomGame",
+    "Rating_SubmissionOffense","Rating_SubmissionDefense","Rating_GroundStriking",
+    "Rating_ClinchStriking","Rating_ClinchGrapple","Rating_ClinchThrows",
+    "Rating_Cardio","Rating_HeadStrength","Rating_BodyStrength","Rating_LegStrength",
+    "Rating_Recovery","Rating_CutSusceptibility"
+};
 #ifdef CAREER_CHEATS_TEST
 static uint64_t probe_count;
 #endif
@@ -61,6 +73,7 @@ static int schema(uintptr_t store,uintptr_t *begin,size_t count){
     uintptr_t s=pointer(store+8),b=pointer(s+0x30),e=pointer(s+0x38);
     if(!b||e<b||e-b!=count*80)return 0;*begin=b;return 1;
 }
+static int grade_write_access(uintptr_t address);
 static int describe_checked(uintptr_t store,int kind,CareerField *out,int *failure){
     int fighter=kind==CAREER_MONEY||kind==CAREER_FITNESS||kind==CAREER_LONGEVITY;
     uintptr_t b=0;uint32_t index=kind==CAREER_MONEY?48:kind==CAREER_FITNESS?50:kind==CAREER_LONGEVITY?24:10;
@@ -411,12 +424,74 @@ static int move_arrays_find(uintptr_t store525,uintptr_t store109,uintptr_t c,ui
     }
     *xp_store=xps;*lv_store=lvs;*lk_store=lks;*xp_packed=xpp;*lv_packed=lvp;*lk_packed=lkp;*rows_out=xpr;*xp_start=xpst;*lv_start=lvst;*lk_start=lkst;*upgradable_out=upg;return 1;
 }
+static int scan_stat_store(uintptr_t store,uint32_t row,CareerStatField *out){
+    if(!store||pointer(store)!=guest+0x9bf7be8)return 0;
+    uintptr_t s=pointer(store+8),b=pointer(s+0x30),e=pointer(s+0x38);
+    if(!b||e<=b||(e-b)%80)return 0;
+    uint32_t cols=(uint32_t)((e-b)/80);
+    if(!cols||cols>512)return 0;
+    uintptr_t p=pointer(store+0x30);uint32_t rows=0,stride=0,start=0;
+    if(!u32(p+0x10,&rows)||row>=rows||!u32(p+0xc,&stride)||!stride||stride>4096||!u32(p+0x18,&start)||start<8||start>16384)return 0;
+    if(!grade_write_access(pointer(store+0x10)+0xe8))return 0;
+    int found=0;
+    for(uint32_t j=0;j<cols;++j){
+        uintptr_t f=b+j*80;uint16_t bits=0;uint32_t bias_u=0,type=0,bit=0;
+        if(!rd(f+0x30,&bits,2)||bits<6||bits>16||!u32(f+0x34,&bias_u)||!u32(f+0x38,&type)||type!=2)continue;
+        if(!u32(p+0x20+j*4,&bit)||bit/32>=stride)continue;
+        uintptr_t addr=p+((uintptr_t)start+(uintptr_t)row*stride+bit/32)*4;
+        if((addr&3)||!grade_write_access(addr))continue;
+        for(int k=0;k<CAREER_STAT_COUNT;++k){
+            if(out[k].present)continue;
+            if(name_is(f,career_stat_names[k])){
+                out[k]=(CareerStatField){store,addr,row,j,(1u<<bits)-1,(int32_t)bias_u,1};
+                ++found;break;
+            }
+        }
+    }
+    return found;
+}
+static int fighter_stats_resolve(uintptr_t store525,uintptr_t c,CareerStatField *out){
+    memset(out,0,sizeof(CareerStatField)*CAREER_STAT_COUNT);
+    uintptr_t b525=0;if(!schema(store525,&b525,64))return 0;
+    uint32_t bf_idx=UINT32_MAX;for(uint32_t i=0;i<64;++i)if(name_is(b525+i*80,"BaseFighter")){bf_idx=i;break;}
+    if(bf_idx==UINT32_MAX)return 0;
+    uint32_t bf_h=0;if(!store_read_u32_field(store525,0,bf_idx,&bf_h)||!bf_h)return 0;
+    uintptr_t st_bf=find_store_by_tag(c,bf_h>>17,0);if(!st_bf)return 0;
+    uint32_t bf_row=bf_h&0x1ffffu;
+    uintptr_t b_bf=0;if(!schema(st_bf,&b_bf,118))return 0;
+    uint32_t st_idx=UINT32_MAX;for(uint32_t i=0;i<118;++i)if(name_is(b_bf+i*80,"Stats")){st_idx=i;break;}
+    if(st_idx==UINT32_MAX)return 0;
+    uint32_t st_h=0;if(!store_read_u32_field(st_bf,bf_row,st_idx,&st_h)||!st_h||st_h==UINT32_MAX)return 0;
+    uintptr_t st_stats=find_store_by_tag(c,st_h>>17,0);if(!st_stats)return 0;
+    return scan_stat_store(st_stats,st_h&0x1ffffu,out);
+}
+static int stat_read_clamped(const CareerStatField *sf){
+    uint32_t raw=game_get(sf->store,sf->row,sf->col);
+    int val=(int)raw+sf->bias;
+    if(val<0)val=0;
+    if(val>100)val=100;
+    return val;
+}
+static void stat_write_clamped(const CareerStatField *sf,int val){
+    if(val<1)val=1;
+    if(val>100)val=100;
+    int64_t raw=(int64_t)val-(int64_t)sf->bias;
+    if(raw<0)raw=0;
+    if((uint64_t)raw>(uint64_t)sf->max_raw)raw=(int64_t)sf->max_raw;
+    MEMORY_BASIC_INFORMATION m;DWORD old=0,ignored=0;int changed=0;
+    if(VirtualQuery((void*)sf->addr,&m,sizeof(m))&&m.Protect==PAGE_READONLY){
+        DWORD prot=m.Type==MEM_MAPPED?PAGE_WRITECOPY:PAGE_READWRITE;
+        if(VirtualProtect((void*)sf->addr,8,prot,&old))changed=1;
+    }
+    game_set(sf->store,sf->row,sf->col,(uint32_t)raw);
+    if(changed)VirtualProtect((void*)sf->addr,8,old,&ignored);
+}
 static void process_user(uintptr_t root,int64_t user,int has_user){
     if(user!=-1||!TryAcquireSRWLockExclusive(&guard))return;
     CareerField fresh[2];uintptr_t c=0;
     if(!has_user||!resolve(root,fresh,&c)){
         if(!has_user)diagnose(CAREER_DIAG_NO_USER);
-        snapshot.ready=0;snapshot.fitness_ready=0;snapshot.training_ready=0;snapshot.longevity_ready=0;snapshot.moves_ready=0;snapshot.moves_upgradable=0;longevity_disable();if(snapshot.status==CAREER_PENDING)snapshot.status=CAREER_CHANGED;active_root=collection=last_moves_collection=prev_move_xp_c=0;cached_moves_ready=cached_moves_upgradable=prev_move_xp_rows=0;next_moves_probe=0;ReleaseSRWLockExclusive(&guard);return;
+        snapshot.ready=0;snapshot.fitness_ready=0;snapshot.training_ready=0;snapshot.longevity_ready=0;snapshot.moves_ready=0;snapshot.moves_upgradable=0;snapshot.stats_ready=0;stat_pending_mode=0;longevity_disable();if(snapshot.status==CAREER_PENDING)snapshot.status=CAREER_CHANGED;active_root=collection=last_moves_collection=prev_move_xp_c=0;cached_moves_ready=cached_moves_upgradable=prev_move_xp_rows=0;next_moves_probe=0;ReleaseSRWLockExclusive(&guard);return;
     }
     CareerField long_field={0};uint32_t identity=0;int long_ready=describe(fresh[0].store,CAREER_LONGEVITY,&long_field)&&long_field.bits==17&&long_field.value<=10000&&fighter_identity(fresh[0].store,&identity);
     if(InterlockedCompareExchange(&longevity_on,0,0)&&(!long_ready||root!=active_root||c!=collection||!same(&longevity,&long_field)||identity!=longevity_identity))longevity_disable();
@@ -507,7 +582,17 @@ static void process_user(uintptr_t root,int64_t user,int has_user){
         else{
             uint32_t desired=k==CAREER_DAYS?7:k==CAREER_FITNESS?10000:target->value+snapshot.amount;
             /* Consume before the one-time setter: never repeat on UI refresh. */
-            snapshot.status=CAREER_ERROR;game_set(target->store,target->row,target->index,desired);game_dirty(target->store);
+            snapshot.status=CAREER_ERROR;
+            {
+                MEMORY_BASIC_INFORMATION m;DWORD old=0,ignored=0;int changed=0;
+                if(VirtualQuery((void*)target->address,&m,sizeof(m))&&m.Protect==PAGE_READONLY){
+                    DWORD prot=m.Type==MEM_MAPPED?PAGE_WRITECOPY:PAGE_READWRITE;
+                    if(VirtualProtect((void*)target->address,8,prot,&old))changed=1;
+                }
+                game_set(target->store,target->row,target->index,desired);
+                if(changed)VirtualProtect((void*)target->address,8,old,&ignored);
+            }
+            game_dirty(target->store);
             CareerField after;
             uint32_t after_ref=0,after_week=0;
             int described=k==CAREER_DAYS?describe_training(fresh[0].store,c,&after,&after_ref,&after_week)&&after_ref==ref&&after_week==week:describe(target->store,k,&after);
@@ -523,6 +608,29 @@ static void process_user(uintptr_t root,int64_t user,int has_user){
     }
     snapshot.longevity_requested=InterlockedCompareExchange(&longevity_wanted,0,0)!=0;
     training_rewards_refresh(c);
+    if(fighter_stats_resolve(fresh[0].store,c,stat_fields)>0){
+        if(stat_pending_mode==1&&stat_pending_idx>=0&&stat_pending_idx<CAREER_STAT_COUNT&&stat_fields[stat_pending_idx].present){
+            stat_write_clamped(&stat_fields[stat_pending_idx],stat_pending_val);
+            dirty_safe(stat_fields[stat_pending_idx].store);
+        }else if(stat_pending_mode==2||stat_pending_mode==3){
+            uintptr_t dirtied[4]={0};int nd=0;
+            for(int k=0;k<CAREER_STAT_COUNT;++k){
+                if(!stat_fields[k].present)continue;
+                int nv=stat_pending_mode==3?100:(stat_read_clamped(&stat_fields[k])+stat_pending_val);
+                stat_write_clamped(&stat_fields[k],nv);
+                int seen=0;for(int d=0;d<nd;++d)if(dirtied[d]==stat_fields[k].store)seen=1;
+                if(!seen&&nd<4){dirtied[nd++]=stat_fields[k].store;dirty_safe(stat_fields[k].store);}
+            }
+        }
+        stat_pending_mode=0;
+        for(int k=0;k<CAREER_STAT_COUNT;++k){
+            snapshot.stats_present[k]=(uint8_t)stat_fields[k].present;
+            snapshot.stats[k]=stat_fields[k].present?(uint8_t)stat_read_clamped(&stat_fields[k]):0;
+        }
+        snapshot.stats_ready=1;
+    }else{
+        snapshot.stats_ready=0;stat_pending_mode=0;
+    }
     if(snapshot.status==CAREER_WAIT)snapshot.status=CAREER_READY;
     ReleaseSRWLockExclusive(&guard);
 }
@@ -651,3 +759,40 @@ int career_cheats_max_moves_group(int group){
     ReleaseSRWLockExclusive(&guard);return ok;
 }
 int career_cheats_max_moves(void){return career_cheats_max_moves_group(MOVE_GROUP_ALL);}
+int career_cheats_set_stat(int stat_idx,int value){
+    if(stat_idx<0||stat_idx>=CAREER_STAT_COUNT)return 0;
+    if(value<1)value=1;
+    if(value>100)value=100;
+    AcquireSRWLockExclusive(&guard);
+    int ok=0;
+    if(snapshot.ready&&snapshot.stats_ready&&snapshot.stats_present[stat_idx]){
+        stat_pending_mode=1;stat_pending_idx=stat_idx;stat_pending_val=value;
+        snapshot.stats[stat_idx]=(uint8_t)value;
+        InterlockedExchange64(&next_probe,0);
+        ok=1;
+    }
+    ReleaseSRWLockExclusive(&guard);
+    return ok;
+}
+int career_cheats_boost_all_stats(int delta){
+    AcquireSRWLockExclusive(&guard);
+    int ok=0;
+    if(snapshot.ready&&snapshot.stats_ready){
+        if(delta>=100){
+            stat_pending_mode=3;stat_pending_val=100;
+            for(int k=0;k<CAREER_STAT_COUNT;++k)if(snapshot.stats_present[k])snapshot.stats[k]=100;
+        }else{
+            stat_pending_mode=2;stat_pending_val=delta;
+            for(int k=0;k<CAREER_STAT_COUNT;++k)if(snapshot.stats_present[k]){
+                int nv=(int)snapshot.stats[k]+delta;
+                if(nv<1)nv=1;
+                if(nv>100)nv=100;
+                snapshot.stats[k]=(uint8_t)nv;
+            }
+        }
+        InterlockedExchange64(&next_probe,0);
+        ok=1;
+    }
+    ReleaseSRWLockExclusive(&guard);
+    return ok;
+}
