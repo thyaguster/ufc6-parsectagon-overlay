@@ -20,7 +20,7 @@
 
 ## Quick installation
 
-**Development checkpoint (2026-11-29):** [latest UI previews, accumulated changes and validation limits](docs/DEVELOPMENT-CHECKPOINT-20261129.md). FPV head hiding remains experimental and unfinished; these previews do not represent a new stable release.
+**v0.9.95 preview (2026-11-29):** [download the testing release](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/tag/v0.9.95) · [new UI previews and validation limits](docs/DEVELOPMENT-CHECKPOINT-20261129.md). FPV head hiding remains unfinished. The stable download above remains v0.9.94.
 
 1. [Download the latest installer](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/latest): **UFC6-Parsectagon-Overlay-Setup-*.exe**.
 2. Close **UFC 6**, **UFC 4**, and **PORTHEON**, run the installer, and select your **`PORTHEON\games`** folder (to auto-detect both games) or an individual **`PORTHEON\games\UFC6`** / **`PORTHEON\games\UFC4`** folder.

@@ -1,3 +1,15 @@
+## v0.9.95 preview — Layouts, career controls and FPV options
+
+- Adds Top Drop Ribbon, Top Bar + Flyout, Top Bento Deck and Dynamic Octagon layouts, merged Quick actions/favorites, scrim options and expanded photo help.
+- Adds UFC 6 career stat editing and categorized controls, FPV automatic activation options and additional camera tuning.
+- Includes accumulated UFC 4 compatibility, controller icon preset and Photo/Replay development. Research code for other games is not a claim of full overlay support.
+- Restores the existing career money/points writable-memory checks and native dirty tracking; the career fixture passes again.
+- Includes twelve fresh UI renderer previews. These use fixture data and are not new in-game captures.
+
+**Known limits:** FPV Hide Player Head currently adjusts near clipping and does not hide the actual head mesh. Its expanded Top Bar panel can clip lower controls. Full automated validation stops at legacy menu tests referencing removed Actions/Favorites tabs; later gates have not completed. Production compilation, installer/configurator self-tests, the career fixture and the UFC 4 Python suite passed at the checkpoint. This is a testing preview; v0.9.94 remains the stable release.
+
+See the [checkpoint and screenshots](docs/DEVELOPMENT-CHECKPOINT-20261129.md).
+
 ## v0.9.94 — UFC 4 Configurator Support & Vulkan Bootstrap Fix
 
 - **UFC 4 Configurator (`ufc6_menu_config.exe`):** Bundled `ufc6_menu_config.exe` into UFC 4 installs (`ufc4.companion_files`), added `sacredfire-game.exe` / `ufc4-quit-menu.ini` detection (with `ufc4_actions.ini` fallback), added **UFC 4: Unlock DLC & vanity items** and **Replace Online menu with Parsectagon** toggles, and enabled Setup's **Configure...** / auto-open for UFC 4.

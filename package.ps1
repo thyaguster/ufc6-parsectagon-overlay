@@ -22,7 +22,7 @@ if (Test-Path -LiteralPath 'ufc4') {
             Copy-Item -LiteralPath (Join-Path 'ufc4' $u4Dir) -Destination "$package\ufc4" -Recurse -Force
         }
     }
-    foreach ($u4File in @('README.md','UFC4-CHEATS.md','UFC4-FIGHT-REPORT.md','UFC4-NEXT-CHAT.md','UFC4-STARTUP.md','UFC4-XBOX-ICONS.md','build.ps1','install-test.ps1')) {
+    foreach ($u4File in @('README.md','UFC4-CHEATS.md','UFC4-FIGHT-REPORT.md','UFC4-STARTUP.md','UFC4-XBOX-ICONS.md','build.ps1','install-test.ps1')) {
         if (Test-Path -LiteralPath (Join-Path 'ufc4' $u4File)) {
             Copy-Item -LiteralPath (Join-Path 'ufc4' $u4File) -Destination "$package\ufc4" -Force
         }
@@ -37,7 +37,8 @@ if (Test-Path -LiteralPath 'ufc4') {
     }
 }
 New-Item -ItemType Directory -Force -Path "$package\docs", "$package\docs\screenshots" | Out-Null
-foreach ($name in @('PHOTO-MODE.md','SCREENSHOTS.md','PERFORMANCE.md','STARTUP.md','FIGHT-REPORT-EXPORT.md','LIVE-FIGHT-UPLOAD.md','ROADMAP.md','theme-config.example.cfg')) { Copy-Item -LiteralPath (Join-Path 'docs' $name) -Destination "$package\docs" }
+foreach ($name in @('PHOTO-MODE.md','SCREENSHOTS.md','PERFORMANCE.md','STARTUP.md','FIGHT-REPORT-EXPORT.md','LIVE-FIGHT-UPLOAD.md','ROADMAP.md','DEVELOPMENT-CHECKPOINT-20261129.md','theme-config.example.cfg')) { Copy-Item -LiteralPath (Join-Path 'docs' $name) -Destination "$package\docs" }
+Copy-Item -LiteralPath 'docs/screenshots/checkpoint-20261129' -Destination "$package\docs\screenshots" -Recurse -Force
 Get-ChildItem -LiteralPath 'docs/screenshots' -File | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination "$package\docs\screenshots" }
 if (Test-Path -LiteralPath 'scripts') {
     $scriptPackage = Join-Path $package 'scripts'
@@ -68,5 +69,11 @@ Get-ChildItem -LiteralPath $package -Directory -Recurse -Filter '__pycache__' | 
     Remove-Item -LiteralPath $cachePath -Recurse -Force
 }
 $archive = Join-Path $PSScriptRoot "release\UFC6-Parsectagon-Overlay-$version.zip"
+# Keep optional local game-format packs out of the public source archive.
+foreach ($relative in @('ufc4\src\ufc4_xbox_gnf.zip','ufc3\src\ufc23_xbox_gnf.zip')) {
+    $localPack = [IO.Path]::GetFullPath((Join-Path $package $relative))
+    if (-not $localPack.StartsWith($packageRoot, [StringComparison]::OrdinalIgnoreCase)) { throw 'Asset path is outside the release package.' }
+    if (Test-Path -LiteralPath $localPack) { Remove-Item -LiteralPath $localPack -Force }
+}
 Compress-Archive -LiteralPath $package -DestinationPath $archive -Force
 Get-Item -LiteralPath $archive | Select-Object FullName,Length | Format-List
