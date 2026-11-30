@@ -1,0 +1,9 @@
+# Automatic overlay input icons
+
+**Settings → Controls → Auto-detect input icons** defaults to On. Fresh keyboard or controller input changes the overlay prompts, including while the overlay is already open. Keyboard keys select keyboard prompts, XInput/native gamepad input selects Xbox prompts, and detected Sony HID activity selects PlayStation prompts. Controller buttons and deliberate stick/trigger movements count; releases, unchanged held inputs, small stick drift and mouse motion do not.
+
+Turn the switch Off to use the saved **Settings → Appearance → Overlay button icons** choice. Choosing that manual style also turns automatic detection Off. The manual style and the switch are saved independently as `ButtonIcons` and `AutoDetectInputIcons`; detected styles are transient. Automatic changes never replace game textures, restart the game or open the game-icon confirmation dialog. Resetting settings enables automatic detection again.
+
+PlayStation detection observes Sony gamepad HID input through separate shared read-only handles on a background thread. It does not register Raw Input, replace SDL callbacks or alter gamepad reports. Enumeration and driver reads stay off the overlay/UI thread. Brief duplicate XInput delivery after Sony input keeps PlayStation prompts. Sony HID devices hidden by remapping tools, exclusively opened interfaces, unsupported third-party devices or unavailable HID reports may appear as Xbox input; disable automatic detection and choose PlayStation manually in those cases.
+
+Validation: `input_icon_policy_test.c` checks device priority, duplicate suppression, manual locking and switch actions. `input_icon_switch_test.py` checks real shared-UI keyboard/XInput transitions, unchanged held input, the simulated Sony notification path, saved manual preference and restart persistence. Physical PlayStation USB/Bluetooth detection still needs a live controller check; simulated tests do not verify a device's HID descriptor.

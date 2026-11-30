@@ -16,6 +16,8 @@
 #include "menu_state.h"
 #include "keyboard_navigation.h"
 #include "southpaw_input.h"
+#include "input_icons.h"
+#include "input_icon_policy.h"
 #include "lobby_bridge.h"
 #include "fight_report_export.h"
 #include "overlay_widget.h"
@@ -103,6 +105,7 @@ static AxisFn original_axis;
 static DisconnectFn original_disconnect;
 static CRITICAL_SECTION lock;
 static MenuState menu;
+static int native_icon_input;
 static OverlayPreferences preferences;
 static OverlayTheme current_theme;
 static __thread OverlayTheme paint_theme;
@@ -643,6 +646,7 @@ static void hooked_button(void *controller, int id, uint32_t button, bool down) 
         uint32_t before = d->buttons;
         d->buttons = down ? before | button : before & ~button;
         int index = (int)(d - devices);
+        if(down&&(button&~before)&&native_allowed(d))native_icon_input=1;
         if(down&&menu.visible&&menu.online_takeover&&menu.layout_style==LAYOUT_CLASSIC&&(button&(PAD_LB|PAD_RB))){
             action(menu_close(&menu,MENU_RESUME));
             menu.draining=0;
@@ -660,6 +664,7 @@ static void hooked_axis(void *controller, int id, int axis, int value) {
         uint32_t before=native_menu_stick(d->axes[0],d->axes[1]);
         uint32_t before_trig=native_menu_triggers(d->axes[4],d->axes[5]);
         d->axes[axis]=value;
+        if(native_allowed(d)&&((axis<2&&(native_menu_stick(d->axes[0],d->axes[1])&~before))||((axis==4||axis==5)&&(native_menu_triggers(d->axes[4],d->axes[5])&~before_trig))))native_icon_input=1;
         if(axis<2)navigate_device((int)(d-devices),native_menu_stick(d->axes[0],d->axes[1])&~before,1);
         else if(axis==4||axis==5)navigate_device((int)(d-devices),native_menu_triggers(d->axes[4],d->axes[5])&~before_trig,0);
     }
@@ -709,9 +714,10 @@ static void button_icon(HDC dc,int x,int y,int back,int playstation){controller_
 static void dpad_icon(HDC dc,int x,int y,int ps){controller_artwork_draw(dc,x,y,30,30,0,ps);}
 static const wchar_t *menu_overlay_icons_label(int style){return style==OVERLAY_ICONS_PLAYSTATION?L"PlayStation":style==OVERLAY_ICONS_KEYBOARD?L"Keyboard":L"Xbox";}
 static void save_settings(void) {
-    EnterCriticalSection(&lock); int training_setting=menu_training_multiplier(&menu),move_xp_setting=menu_move_xp_multiplier(&menu),longevity_setting=career.longevity_requested,ps=menu.playstation_icons,scale=menu_scale(&menu),auto_launch=menu_auto_launch(&menu),guide_enabled=menu_guide_enabled(&menu),startup_popups=menu.startup_popups,skip_splashes=menu.skip_splashes,suppress_online_notices=menu.suppress_online_notices,first_only=menu.first_player_only,include_ui=menu.screenshot_include_ui,mute_background=menu.mute_background,decision_replays=menu.decision_replays,instant_replay=menu.instant_replay,replay_step=menu.replay_step_index,replace_online=menu.replace_online_tab,unlock_dlc=menu.unlock_dlc,open_fav_first=menu.open_favorites_first,fav_count=menu.favorite_count,fav_ids[MENU_MAX_FAVORITES];for(int i=0;i<fav_count&&i<MENU_MAX_FAVORITES;++i)fav_ids[i]=menu.favorites[i];uint32_t chord=menu_shortcut(&menu); LeaveCriticalSection(&lock);
+    EnterCriticalSection(&lock); int training_setting=menu_training_multiplier(&menu),move_xp_setting=menu_move_xp_multiplier(&menu),longevity_setting=career.longevity_requested,ps=menu.playstation_icons,auto_icons=menu.auto_icons,scale=menu_scale(&menu),auto_launch=menu_auto_launch(&menu),guide_enabled=menu_guide_enabled(&menu),startup_popups=menu.startup_popups,skip_splashes=menu.skip_splashes,suppress_online_notices=menu.suppress_online_notices,first_only=menu.first_player_only,include_ui=menu.screenshot_include_ui,mute_background=menu.mute_background,decision_replays=menu.decision_replays,instant_replay=menu.instant_replay,replay_step=menu.replay_step_index,replace_online=menu.replace_online_tab,unlock_dlc=menu.unlock_dlc,open_fav_first=menu.open_favorites_first,fav_count=menu.favorite_count,fav_ids[MENU_MAX_FAVORITES];for(int i=0;i<fav_count&&i<MENU_MAX_FAVORITES;++i)fav_ids[i]=menu.favorites[i];uint32_t chord=menu_shortcut(&menu); LeaveCriticalSection(&lock);
     wchar_t value[24];swprintf(value,24,L"0x%08lx",(unsigned long)chord);
     BOOL saved=WritePrivateProfileStringW(L"Menu",L"ButtonIcons",menu_overlay_icons_label(ps),settings_path);
+    saved=WritePrivateProfileStringW(L"Menu",L"AutoDetectInputIcons",auto_icons?L"1":L"0",settings_path)&&saved;
     saved=WritePrivateProfileStringW(L"Menu",L"OpeningShortcut",value,settings_path)&&saved;
     swprintf(value,24,L"%d",scale);
     saved=WritePrivateProfileStringW(L"Menu",L"UIScale",value,settings_path)&&saved;
@@ -1323,7 +1329,7 @@ static void draw_lobby_home(HDC dc,RECT canvas,const MenuState *state,const Lobb
         text(dc,font_small,last[i-4],caption,selected?white:RGB(210,214,222),DT_CENTER|DT_VCENTER|DT_SINGLELINE);
     }
 
-    int ps=state->playstation_icons,fy=884;
+    int ps=menu_display_icons(state),fy=884;
     dpad_icon(dc,44,fy,ps);
     RECT select_r={80,fy+4,180,fy+28};text(dc,font_small,L"Navigate",select_r,RGB(187,196,209),DT_LEFT|DT_SINGLELINE);
     button_icon(dc,190,fy,0,ps);
@@ -1373,7 +1379,7 @@ static void draw_stream_presets(HDC dc,RECT canvas,const MenuState *state){
         }
     }
 
-    int ps=state->playstation_icons,fy=884;
+    int ps=menu_display_icons(state),fy=884;
     button_icon(dc,44,fy,0,ps);
     RECT apply_r={80,fy+4,260,fy+28};text(dc,font_small,L"Apply Preset to Parsec",apply_r,RGB(187,196,209),DT_LEFT|DT_SINGLELINE);
     button_icon(dc,270,fy,1,ps);
@@ -1455,7 +1461,7 @@ static void draw_host_fight(HDC dc,RECT canvas,const MenuState *state,const Lobb
     RECT can_caption={can_box.left+20,can_box.top+8,can_box.right-20,can_box.bottom-8};
     text(dc,font_small,L"✕  CANCEL / RETURN TO OCTAGON",can_caption,can_sel?white:muted,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
 
-    int ps=state->playstation_icons,fy=884;
+    int ps=menu_display_icons(state),fy=884;
     dpad_icon(dc,44,fy,ps);
     RECT nav_r={80,fy+4,200,fy+28};text(dc,font_small,L"Adjust Option",nav_r,RGB(187,196,209),DT_LEFT|DT_SINGLELINE);
     button_icon(dc,210,fy,0,ps);
@@ -1558,16 +1564,16 @@ static void draw_lobby_dashboard(HDC dc,RECT canvas,const MenuState *state,const
         text(dc,font_small,i==lobby->room_count+4?L"Refresh rooms":i==lobby->room_count+5?L"Export fight report":i==lobby->room_count+6?L"Account":L"Back",label,focused?text_color:muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
     }
     int hint_y=actions_top+50;
-    controller_artwork_draw(dc,36,hint_y,26,26,2,state->playstation_icons);
+    controller_artwork_draw(dc,36,hint_y,26,26,2,menu_display_icons(state));
     RECT stick_r={68,hint_y-1,160,hint_y+28};
     text(dc,font_small,L"Stick: focus",stick_r,muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
-    controller_artwork_draw(dc,168,hint_y,26,26,0,state->playstation_icons);
+    controller_artwork_draw(dc,168,hint_y,26,26,0,menu_display_icons(state));
     RECT dpad_r={200,hint_y-1,300,hint_y+28};
     text(dc,font_small,L"D-pad: filter",dpad_r,muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
-    controller_artwork_draw(dc,312,hint_y,26,26,PAD_A,state->playstation_icons);
+    controller_artwork_draw(dc,312,hint_y,26,26,PAD_A,menu_display_icons(state));
     RECT confirm={345,hint_y-1,460,hint_y+28};
     text(dc,font_small,L"Select / open",confirm,muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
-    controller_artwork_draw(dc,472,hint_y,26,26,PAD_B,state->playstation_icons);
+    controller_artwork_draw(dc,472,hint_y,26,26,PAD_B,menu_display_icons(state));
     RECT back={505,hint_y-1,580,hint_y+28};
     text(dc,font_small,L"Back",back,muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
     RECT footer_line={36,canvas.bottom-55,right,canvas.bottom-54};HBRUSH line_brush=CreateSolidBrush(border);FillRect(dc,&footer_line,line_brush);DeleteObject(line_brush);
@@ -1639,7 +1645,7 @@ static void draw_inline_subtabs(HDC dc, RECT bar, const wchar_t *const *names, i
     controller_artwork_draw(dc, sx + total + 6, cy - 10, 28, 20, PAD_RT, ps);
 }
 static void draw_inline_cheats_body(HDC dc, RECT drawer, int body_top, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const CareerSnapshot *career_state, const int *cheat_states, const int *cheat_enabled, int ko_state, int ui_box, int is_pill_ui) {
-    int ps = state->playstation_icons;
+    int ps = menu_display_icons(state);
 #ifndef UFC4_OVERLAY
     static const wchar_t *sub_names[5] = { L"Live Fight", L"Career", L"Stand-Up", L"Grappling", L"Health" };
     int sub = (state->cheats_subtab >= 0 && state->cheats_subtab < 5) ? state->cheats_subtab : 0;
@@ -1810,14 +1816,14 @@ static void draw_inline_cheats_body(HDC dc, RECT drawer, int body_top, const Men
 }
 static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, int conflict, int ui_box, int is_pill_ui) {
     static const wchar_t *stabs[4] = { L"Appearance", L"Controls", L"Game & Replay", L"System & Tools" };
-    static const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items",L"UI style",L"Background",L"Background opacity",L"Background preset"};
+    static const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items",L"UI style",L"Background",L"Background opacity",L"Background preset",L"Auto-detect input icons"};
     int stab = (state->settings_subtab >= 0 && state->settings_subtab < 4) ? state->settings_subtab : 0;
     int spage = topbar_settings_page(state);
     int cnt = topbar_settings_count(state);
     RECT subbar = { drawer.left + 14, body_top, drawer.right - 14, body_top + 30 };
-    draw_inline_subtabs(dc, subbar, stabs, 4, stab, ui_box, is_pill_ui, theme, state->playstation_icons);
+    draw_inline_subtabs(dc, subbar, stabs, 4, stab, ui_box, is_pill_ui, theme, menu_display_icons(state));
 
-    int col_gap = 12, row_h = 38, row_gap = 6;
+    int col_gap = 12, row_h = 40, row_gap = 6;
     int cw = (drawer.right - drawer.left - 32 - col_gap) / 2;
     int ctrl_w = 152;
     int cur_y = subbar.bottom + 8, sec_col = 0;
@@ -1870,6 +1876,7 @@ static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const M
             case SETTING_ICONS: val = state->playstation_icons == OVERLAY_ICONS_XBOX ? L"Xbox" : state->playstation_icons == OVERLAY_ICONS_KEYBOARD ? L"Keyboard" : L"PlayStation"; arrows = 1; if (focused) foc_desc = L"Switch button prompt icons shown inside the overlay."; break;
             case SETTING_FAVORITES_FIRST: toggle = state->open_favorites_first; if (focused) foc_desc = L"Prioritize pinned favorites when opening the overlay."; break;
             case SETTING_KEYBINDS: val = L"Open"; if (focused) foc_desc = L"Customize keyboard hotkeys and controller button combos."; break;
+            case SETTING_AUTO_ICONS: toggle = state->auto_icons; if (focused) foc_desc = L"Follow the last input device. Turn Off to lock the manual overlay icon style."; break;
             case SETTING_GUIDE: toggle = menu_guide_enabled(state); if (focused) foc_desc = L"Allow the Xbox / Guide button to open and close the overlay."; break;
             case SETTING_GAMEBAR: toggle = !conflict; if (focused) foc_desc = L"Toggle Windows Game Bar shortcut conflict prevention."; break;
             case SETTING_ACCESS: val = state->first_player_only ? L"Player 1 Only" : L"All Pads"; arrows = 1; if (focused) foc_desc = L"Restrict overlay navigation to Player 1 or allow all connected controllers."; break;
@@ -1914,7 +1921,7 @@ static void draw_modern_tab_rows_ex(HDC dc, RECT panel, int start_y, int item_h,
     if(state->topbar_tab==TOPBAR_PHOTO){
         static const wchar_t *const tabs[]={L"Photo Mode",L"FPV Camera"};
         RECT subbar={panel.left+14,start_y,panel.right-14,start_y+30};
-        draw_inline_subtabs(dc,subbar,tabs,2,state->photo_subtab==1,style,style==3,theme,state->playstation_icons);
+        draw_inline_subtabs(dc,subbar,tabs,2,state->photo_subtab==1,style,style==3,theme,menu_display_icons(state));
         start_y+=40;
     }
     int item_count = topbar_tab_rows_for(state);
@@ -2095,7 +2102,7 @@ static void draw_modern_tab_rows(HDC dc, RECT panel, int start_y, int item_h, in
 }
 
 static void draw_sideblade_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, int conflict, int owner_player, int has_owner, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
-    int ps = state->playstation_icons, style = bindings->box_style;
+    int ps = menu_display_icons(state), style = bindings->box_style;
     const wchar_t *tabs[] = { L"Quick", L"Lobby", L"Cheats", L"Photo", L"Settings" };
     const wchar_t *headers[] = { L"QUICK ACTIONS & FAVORITES", L"ONLINE LOBBY", L"LIVE CHEATS", L"PHOTO MODE", L"SETTINGS" };
 
@@ -2132,7 +2139,7 @@ static void draw_sideblade_menu(HDC dc, RECT r, const MenuState *state, const Ov
 }
 
 static void draw_bottomdock_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, int conflict, int owner_player, int has_owner, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
-    int ps = state->playstation_icons, style = bindings->box_style;
+    int ps = menu_display_icons(state), style = bindings->box_style;
     const wchar_t *tabs[] = { L"Quick", L"Lobby", L"Cheats", L"Photo", L"Settings" };
     const wchar_t *headers[] = { L"QUICK ACTIONS & FAVORITES", L"PARSECTAGON LOBBY", L"LIVE CHEATS & LAB", L"PHOTO MODE", L"APPEARANCE & SYSTEM" };
 
@@ -2176,7 +2183,7 @@ static void draw_bottomdock_menu(HDC dc, RECT r, const MenuState *state, const O
 }
 
 static void draw_bento_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, int conflict, int owner_player, int has_owner, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
-    int ps = state->playstation_icons, style = bindings->box_style;
+    int ps = menu_display_icons(state), style = bindings->box_style;
     const wchar_t *tabs[] = { L"Quick Actions", L"Fight Lobby", L"Live Cheats", L"Photo Mode", L"UI & Settings" };
     const wchar_t *headers[] = { L"QUICK ACTIONS & FAVORITES", L"ONLINE MATCHMAKING", L"CHEATS & SPARRING", L"CAMERA & FX", L"OVERLAY PRESETS" };
 
@@ -2218,7 +2225,7 @@ static void draw_bento_menu(HDC dc, RECT r, const MenuState *state, const Overla
 }
 
 static void draw_broadcast_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, int conflict, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
-    int ps = state->playstation_icons, style = bindings->box_style;
+    int ps = menu_display_icons(state), style = bindings->box_style;
     const wchar_t *tabs[] = { L"QUICK", L"LOBBY", L"CHEATS", L"PHOTO", L"UI" };
     RECT card = { 14, 14, r.right - 14, r.bottom - 14 };
     row_surface(dc, card, style, style == 3 ? 12 : 4, theme->surface, theme->border);
@@ -2247,7 +2254,7 @@ static void draw_broadcast_menu(HDC dc, RECT r, const MenuState *state, const Ov
 }
 
 static void draw_octagon_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, int conflict, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
-    int ps = state->playstation_icons;
+    int ps = menu_display_icons(state);
     const wchar_t *tabs[] = { L"Quick", L"Lobby", L"Cheats", L"Photo", L"Settings" };
     const wchar_t *headers[] = { L"QUICK ACTIONS & FAVORITES", L"FIGHT LOBBY", L"LIVE CHEATS", L"PHOTO & FX", L"UI & SETTINGS" };
 
@@ -2279,7 +2286,7 @@ static void draw_octagon_menu(HDC dc, RECT r, const MenuState *state, const Over
 }
 
 static void draw_apex_drop_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const CareerSnapshot *career_state, int conflict, int owner_player, int has_owner, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
-    int ps = state->playstation_icons, style = bindings->box_style;
+    int ps = menu_display_icons(state), style = bindings->box_style;
     const wchar_t *tabs[] = { L"Quick", L"Lobby", L"Cheats", L"Photo", L"Settings" };
     RECT shell = { 10, 6, r.right - 10, r.bottom - 8 };
     row_surface(dc, shell, style, style == 3 ? 16 : 10, theme->surface, theme->border);
@@ -2327,7 +2334,7 @@ static void draw_apex_drop_menu(HDC dc, RECT r, const MenuState *state, const Ov
 }
 
 static void draw_corner_flyout_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const CareerSnapshot *career_state, int conflict, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
-    int ps = state->playstation_icons, style = bindings->box_style;
+    int ps = menu_display_icons(state), style = bindings->box_style;
     const wchar_t *tabs[] = { L"QUICK", L"LOBBY", L"CHEATS", L"PHOTO", L"UI" };
     RECT card = { 8, 6, r.right - 8, r.bottom - 8 };
     row_surface(dc, card, style, style == 3 ? 14 : 8, theme->surface, theme->border);
@@ -2365,7 +2372,7 @@ static void draw_corner_flyout_menu(HDC dc, RECT r, const MenuState *state, cons
 }
 
 static void draw_top_bento_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const CareerSnapshot *career_state, int conflict, int owner_player, int has_owner, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
-    int ps = state->playstation_icons, style = bindings->box_style;
+    int ps = menu_display_icons(state), style = bindings->box_style;
     const wchar_t *tabs[] = { L"Quick", L"Lobby", L"Cheats", L"Photo", L"Settings" };
     RECT shell = { 10, 6, r.right - 10, r.bottom - 8 };
     row_surface(dc, shell, style, style == 3 ? 18 : 12, theme->surface, theme->border);
@@ -2433,7 +2440,7 @@ static void draw_top_bento_menu(HDC dc, RECT r, const MenuState *state, const Ov
 }
 
 static void draw_dynamic_pill_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const CareerSnapshot *career_state, int conflict, int owner_player, int has_owner, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
-    int ps = state->playstation_icons;
+    int ps = menu_display_icons(state);
     const wchar_t *tabs[] = { L"Quick", L"Lobby", L"Cheats", L"Photo", L"Settings" };
     const wchar_t *headers[] = { L"QUICK ACTIONS & FAVORITES", L"PARSECTAGON LOBBY", L"CHEATS & CAREER LAB", L"PHOTO & CAMERA", L"OVERLAY SETTINGS" };
 
@@ -2511,7 +2518,7 @@ static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const Overl
     if (state->layout_style == LAYOUT_BROADCAST) { draw_broadcast_menu(dc, r, state, bindings, theme, conflict, message, cheat_states, cheat_enabled, ko_state); return; }
     if (state->layout_style == LAYOUT_OCTAGON) { draw_octagon_menu(dc, r, state, bindings, theme, conflict, message, cheat_states, cheat_enabled, ko_state); return; }
     int is_island = state->layout_style == LAYOUT_ISLAND;
-    int ps = state->playstation_icons;
+    int ps = menu_display_icons(state);
     int style = bindings->box_style;
     COLORREF bg_color = bindings->backdrop_style == BACKDROP_OPAQUE ? theme->background : RGB(8, 10, 14);
     HBRUSH bg = CreateSolidBrush(bg_color);
@@ -2696,7 +2703,7 @@ static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const Overl
 }
 
 static void draw_fight_report_page(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const FightReportSummary *rep, int conflict, const wchar_t *message) {
-    int ps = state->playstation_icons, style = bindings->box_style;
+    int ps = menu_display_icons(state), style = bindings->box_style;
     RECT panel = { 24, 16, r.right - 24, r.bottom - 16 };
     row_surface(dc, panel, style, style == 3 ? 22 : 12, theme->surface, theme->border);
 
@@ -2797,7 +2804,7 @@ static void draw_menu(HDC dc, RECT r) {
     if(state.page==PAGE_LOBBY){draw_lobby_dashboard(dc,r,&state,&lobby,lobby_total,message,conflict);return;}
     if(state.page==PAGE_MAIN&&state.layout_style!=LAYOUT_CLASSIC){draw_topbar_menu(dc,r,&state,&bindings,&paint_theme,&career_state,&lobby,cheat_states,cheat_enabled,ko_state,conflict,owner_player,has_owner,message);return;}
     int extra=(int)menu_canvas_height(&state)-(int)MENU_BASE_HEIGHT;
-    int selection=state.selection,ps=state.playstation_icons;wchar_t icon_reason[512];int icon_state;
+    int selection=state.selection,ps=menu_display_icons(&state);wchar_t icon_reason[512];int icon_state;
 #ifdef QUIT_MENU_TEST
     if(test_mode){icon_state=test_game_icons;wcscpy(icon_reason,L"Test game icons; no game files are changed.");}else
 #endif
@@ -2821,7 +2828,7 @@ static void draw_menu(HDC dc, RECT r) {
     const wchar_t *avatar_always_labels[]={L"Cancel",state.avatar_mode==2?L"Turn Off and restart":L"Turn On and restart"};
     const wchar_t *lobby_account_labels[]={L"Link or change account",L"Unlink this PC",L"Back"};
     const wchar_t *main_labels[]={L"Resume",L"Take screenshot",L"Restart game",L"Cheats",L"Photo Mode",L"Parsectagon",L"Settings",L"Quit game",L"Restart PC",L"Shut down PC"};
-    const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items",L"UI style",L"Background",L"Background opacity",L"Background preset"};
+    const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items",L"UI style",L"Background",L"Background opacity",L"Background preset",L"Auto-detect input icons"};
     const wchar_t *photo_labels[]={state.photo_active?L"Continue camera":L"Enter Photo Mode",L"Freeze action",L"Hide HUD",L"Keep cage visible",L"Show controls panel",L"Reset camera",L"Take screenshot",L"Exit Photo Mode",L"Controls...",L"Filters & effects...",L"Watermark...",L"Camera speed",L"Back"};
     const wchar_t *effect_labels[]={L"Filter",L"Filter strength",L"Exposure",L"Contrast",L"Saturation",L"Warmth",L"Vignette",L"Film grain",L"Cinematic bars",L"Reset effects",L"Back"};
     const wchar_t *mark_labels[]={L"Show watermark",L"Player name",L"Corner",L"Opacity",L"Size",L"Style",L"Font",L"Text color",L"Back"};
@@ -3151,6 +3158,7 @@ static void draw_menu(HDC dc, RECT r) {
                     case SETTING_ICONS: val = state.playstation_icons == OVERLAY_ICONS_XBOX ? L"Xbox" : state.playstation_icons == OVERLAY_ICONS_KEYBOARD ? L"Keyboard" : L"PlayStation"; arrows = 1; if (focused) foc_desc = L"Switch button prompt icons shown inside the overlay."; break;
                     case SETTING_FAVORITES_FIRST: toggle = state.open_favorites_first; if (focused) foc_desc = L"Open the Favorites tab automatically whenever you summon the overlay."; break;
                     case SETTING_KEYBINDS: val = L"Open"; if (focused) foc_desc = L"Customize keyboard hotkeys and controller button combos."; break;
+                    case SETTING_AUTO_ICONS: toggle = state.auto_icons; if (focused) foc_desc = L"Follow the last input device. Turn Off to lock the manual overlay icon style."; break;
                     case SETTING_GUIDE: toggle = menu_guide_enabled(&state); if (focused) foc_desc = L"Allow the Xbox / Guide button to open and close the overlay."; break;
                     case SETTING_GAMEBAR: toggle = !conflict; if (focused) foc_desc = L"Toggle Windows Game Bar shortcut conflict prevention."; break;
                     case SETTING_ACCESS: val = state.first_player_only ? L"Player 1 Only" : L"All Pads"; arrows = 1; if (focused) foc_desc = L"Restrict overlay navigation to Player 1 or allow all connected controllers."; break;
@@ -3321,6 +3329,7 @@ static void draw_menu(HDC dc, RECT r) {
                 case SETTING_ICONS:value=menu_overlay_icons_label(state.playstation_icons);arrows=1;break;
                 case SETTING_SCALE:swprintf(formatted,80,L"%d%%",menu_scale(&state));value=formatted;arrows=1;break;
                 case SETTING_AUTO_LAUNCH:toggle=menu_auto_launch(&state);break;
+                case SETTING_AUTO_ICONS:toggle=state.auto_icons;break;
                 case SETTING_GUIDE:toggle=menu_guide_enabled(&state);break;
                 case SETTING_GAMEBAR:toggle=!state.gamebar_shortcut;break;
                 case SETTING_ACCESS:value=state.first_player_only?L"Player 1":L"Either pad";arrows=1;break;
@@ -3488,7 +3497,7 @@ static void draw_menu(HDC dc, RECT r) {
         if(state.page==PAGE_MAIN&&i==MAIN_REBOOT)label_row.right=330;
         if(menu_setting_page(state.page)&&gi==SETTING_SHORTCUT)label_row.right=280;
         else if(menu_setting_page(state.page)&&(gi==SETTING_ICONS||gi==SETTING_SCALE||gi==SETTING_ACCESS||gi==SETTING_FONT||gi==SETTING_BOX_STYLE||gi==SETTING_WINDOW_SIZE||gi==SETTING_UI_STYLE||gi==SETTING_MASTER_PRESET||gi==SETTING_LAYOUT_STYLE||gi==SETTING_BACKDROP_STYLE||gi==SETTING_SCRIM_MODE||gi==SETTING_SCRIM_OPACITY||gi==SETTING_SCRIM_PRESET))label_row.right=345;
-        else if((menu_setting_page(state.page)&&(gi==SETTING_UNLOCK_DLC||gi==SETTING_REPLACE_ONLINE||gi==SETTING_SCREENSHOT_UI||gi==SETTING_INSTANT_REPLAY||gi==SETTING_AVATAR_ALWAYS||gi==SETTING_STARTUP_POPUPS||gi==SETTING_SKIP_SPLASHES||gi==SETTING_SUPPRESS_ONLINE_NOTICES||gi==SETTING_AUTO_LAUNCH||gi==SETTING_GUIDE||gi==SETTING_GAMEBAR))||(state.page==PAGE_CHEATS&&(i<2||i==7)))label_row.right=410;
+        else if((menu_setting_page(state.page)&&(gi==SETTING_UNLOCK_DLC||gi==SETTING_REPLACE_ONLINE||gi==SETTING_SCREENSHOT_UI||gi==SETTING_INSTANT_REPLAY||gi==SETTING_AVATAR_ALWAYS||gi==SETTING_STARTUP_POPUPS||gi==SETTING_SKIP_SPLASHES||gi==SETTING_SUPPRESS_ONLINE_NOTICES||gi==SETTING_AUTO_LAUNCH||gi==SETTING_AUTO_ICONS||gi==SETTING_GUIDE||gi==SETTING_GAMEBAR))||(state.page==PAGE_CHEATS&&(i<2||i==7)))label_row.right=410;
         else if(state.page==PAGE_CHEATS&&(i==2||i==3||i==4||i==8))label_row.right=300;
         if(state.page==PAGE_KEYBINDS&&i<BIND_COUNT)label_row.right=285;
         if(state.page==PAGE_BINDING&&i<2)label_row.right=280;
@@ -3587,12 +3596,13 @@ static void draw_menu(HDC dc, RECT r) {
         if(menu_setting_page(state.page)&&gi==SETTING_SCREENSHOT_UI)toggle_switch(dc,control,state.screenshot_include_ui,focused);
         if(menu_setting_page(state.page)&&(gi==SETTING_STARTUP_POPUPS||gi==SETTING_SKIP_SPLASHES||gi==SETTING_SUPPRESS_ONLINE_NOTICES))toggle_switch(dc,control,gi==SETTING_STARTUP_POPUPS?state.startup_popups:gi==SETTING_SKIP_SPLASHES?state.skip_splashes:state.suppress_online_notices,focused);
         if(menu_setting_page(state.page)&&gi==SETTING_AUTO_LAUNCH)toggle_switch(dc,control,menu_auto_launch(&state),focused);
+        if(menu_setting_page(state.page)&&gi==SETTING_AUTO_ICONS)toggle_switch(dc,control,state.auto_icons,focused);
         if(menu_setting_page(state.page)&&(gi==SETTING_GUIDE||gi==SETTING_GAMEBAR)){
             if(gi==SETTING_GAMEBAR&&state.gamebar_shortcut<0)value_chip(dc,control,L"Unavailable",focused,0);
             else toggle_switch(dc,control,gi==SETTING_GUIDE?menu_guide_enabled(&state):state.gamebar_shortcut,focused);
         }
         if(menu_setting_page(state.page)&&gi==SETTING_ACCESS)value_chip(dc,control,state.first_player_only?L"Player 1 only":L"Either",focused,1);
-        if(menu_setting_page(state.page)&&gi==SETTING_ICONS)value_chip(dc,control,menu_overlay_icons_label(ps),focused,1);
+        if(menu_setting_page(state.page)&&gi==SETTING_ICONS)value_chip(dc,control,menu_overlay_icons_label(state.playstation_icons),focused,1);
         if(menu_setting_page(state.page)&&gi==SETTING_SHORTCUT){ActionBinding chord={.pad=menu_shortcut(&state)};if(state.capturing)value_chip(dc,control,L"Recording...",focused,0);else binding_chip(dc,control,&chord,focused,ps,0,NULL);}
         if(menu_setting_page(state.page)&&gi==SETTING_FONT){wchar_t size[32];swprintf(size,32,L"%d px",16+state.font_index*2);value_chip(dc,control,size,focused,1);}
         if(menu_setting_page(state.page)&&gi==SETTING_WINDOW_SIZE){const wchar_t *sizes[]={L"Compact (6 rows)",L"Expanded (9 rows)",L"Tall (12 rows)"};value_chip(dc,control,sizes[state.window_size],focused,1);}
@@ -3720,7 +3730,7 @@ static void draw_menu(HDC dc, RECT r) {
         RECT select={84,y+5,190,y+28};text(dc,font_small,L"Select",select,RGB(187,196,209),DT_LEFT);
         button_icon(dc,210,y,0,ps);
         int setting=menu_setting_id(state.page,selection);
-        const wchar_t *confirm=state.page==PAGE_CHEATS?(selection==2?(ko_state==1?L"Cancel":L"Arm"):(selection<2||selection==7||selection==8||selection==11)?L"Change":selection>=3&&selection<5?L"Add...":L"Confirm"):menu_setting_page(state.page)?(setting==SETTING_SHORTCUT?L"Record":(setting==SETTING_REPLACE_ONLINE||setting==SETTING_INSTANT_REPLAY||setting==SETTING_DECISION_REPLAY||setting==SETTING_AUDIO_FOCUS||setting==SETTING_SCREENSHOT_UI||setting==SETTING_ICONS||setting==SETTING_AUTO_LAUNCH||setting==SETTING_GUIDE||setting==SETTING_GAMEBAR||setting==SETTING_ACCESS||setting==SETTING_FONT||setting==SETTING_BOX_STYLE||setting==SETTING_WINDOW_SIZE||setting==SETTING_UI_STYLE||setting==SETTING_MASTER_PRESET||setting==SETTING_LAYOUT_STYLE||setting==SETTING_BACKDROP_STYLE||setting==SETTING_SCRIM_MODE||setting==SETTING_SCRIM_OPACITY||setting==SETTING_SCRIM_PRESET)?L"Change":setting==SETTING_SCALE?L"Reset":L"Confirm"):menu_power_page(&state)?(state.shutdown_countdown?L"Cancel":selection==1?L"Hold 3s":L"Confirm"):L"Confirm";
+        const wchar_t *confirm=state.page==PAGE_CHEATS?(selection==2?(ko_state==1?L"Cancel":L"Arm"):(selection<2||selection==7||selection==8||selection==11)?L"Change":selection>=3&&selection<5?L"Add...":L"Confirm"):menu_setting_page(state.page)?(setting==SETTING_SHORTCUT?L"Record":(setting==SETTING_REPLACE_ONLINE||setting==SETTING_INSTANT_REPLAY||setting==SETTING_DECISION_REPLAY||setting==SETTING_AUDIO_FOCUS||setting==SETTING_SCREENSHOT_UI||setting==SETTING_ICONS||setting==SETTING_AUTO_LAUNCH||setting==SETTING_AUTO_ICONS||setting==SETTING_GUIDE||setting==SETTING_GAMEBAR||setting==SETTING_ACCESS||setting==SETTING_FONT||setting==SETTING_BOX_STYLE||setting==SETTING_WINDOW_SIZE||setting==SETTING_UI_STYLE||setting==SETTING_MASTER_PRESET||setting==SETTING_LAYOUT_STYLE||setting==SETTING_BACKDROP_STYLE||setting==SETTING_SCRIM_MODE||setting==SETTING_SCRIM_OPACITY||setting==SETTING_SCRIM_PRESET)?L"Change":setting==SETTING_SCALE?L"Reset":L"Confirm"):menu_power_page(&state)?(state.shutdown_countdown?L"Cancel":selection==1?L"Hold 3s":L"Confirm"):L"Confirm";
         RECT yes={250,y+5,367,y+28};text(dc,font_small,confirm,yes,RGB(187,196,209),DT_LEFT);
         button_icon(dc,386,y,1,ps);
         RECT back={426,y+5,530,y+28};text(dc,font_small,state.page==PAGE_MAIN?L"Resume":L"Back",back,RGB(187,196,209),DT_LEFT);
@@ -3738,7 +3748,8 @@ static void draw_menu(HDC dc, RECT r) {
             if(selection==SETTING_AVATAR_ALWAYS)wcscpy(line,L"Untested long-term. Extra GPU readback may lower FPS.");
             if(selection==SETTING_AUDIO_FOCUS)wcscpy(line,engine_profile==3?L"Mute only " OVERLAY_GAME_NAME L" through its Windows audio session.":L"Silence only " OVERLAY_GAME_NAME L" while minimized or in the background.");
             if(selection==SETTING_GAME_ICONS)wcscpy(line,L"Patch the game controller icons. Restart required.");
-            if(selection==SETTING_ICONS)wcscpy(line,L"Changing overlay icons asks whether to match game prompts.");
+            if(selection==SETTING_ICONS)wcscpy(line,L"Choose a fixed icon style; automatic detection turns Off.");
+            if(selection==SETTING_AUTO_ICONS)wcscpy(line,L"Off locks the manual style. Virtual Xbox pads may need this.");
             if(selection==SETTING_SCALE)wcscpy(line,L"Left/right: resize   |   Confirm: reset to 100%");
     if(selection==SETTING_AUTO_LAUNCH)wcscpy(line,L"Reopen " OVERLAY_GAME_NAME L" after PC restart and Windows sign-in.");
             if(selection==SETTING_GUIDE)wcscpy(line,L"Turn Game Bar shortcut Off if Guide navigation stalls.");
@@ -3880,6 +3891,7 @@ static void reset_overlay_settings(void){
     EnterCriticalSection(&lock);int gamebar=menu.gamebar_shortcut,legacy=menu.settings_legacy;
     menu=(MenuState){.visible=1,.page=legacy?PAGE_SETTINGS:PAGE_TOOLS,.selection=legacy?SETTING_RESET:4,.gamebar_shortcut=gamebar,.settings_legacy=legacy};
     menu.disable_guide=!test_mode&&southpaw_input_is_host();
+    menu.auto_icons=1;menu.detected_icons=menu.playstation_icons;
     menu.decision_replays=GetPrivateProfileIntW(L"Menu",L"OfferDecisionReplays",0,settings_path)!=0;
     menu.instant_replay=GetPrivateProfileIntW(L"Menu",L"InstantReplayInFight",0,settings_path)!=0;
     menu.replace_online_tab=GetPrivateProfileIntW(L"Menu",L"ReplaceOnlineTabWithParsectagon",1,settings_path)!=0;
@@ -4200,11 +4212,16 @@ static void poll_action_bindings(uint64_t now,int active,int controller_active){
     if(test_mode)memcpy(keys,test_keys,sizeof(keys));else
 #endif
     {
-        for(int k=0;k<256;++k){int needed=menu.key_capturing||k==VK_CONTROL||k==VK_MENU||k==VK_SHIFT;
+        for(int k=0;k<256;++k){int needed=menu.auto_icons||menu.key_capturing||k==VK_CONTROL||k==VK_MENU||k==VK_SHIFT;
             for(int id=0;id<BIND_COUNT&&!needed;++id)needed=(preferences.actions[id].key&255)==(unsigned)k;
             if(needed){SHORT state=GetAsyncKeyState(k);keys[k]=(state&0x8000)!=0;key_pressed[k]=(state&1)!=0;}
         }
     }
+    static unsigned char icon_keys[256];
+    int keyboard_icon_input=0;
+    for(int k=8;k<256;++k)if(keys[k]&&!icon_keys[k]&&k!=VK_SHIFT&&k!=VK_CONTROL&&k!=VK_MENU&&!(k>=VK_LSHIFT&&k<=VK_RMENU))keyboard_icon_input=1;
+    memcpy(icon_keys,keys,sizeof(icon_keys));
+    if(active&&menu.auto_icons&&keyboard_icon_input)menu.detected_icons=OVERLAY_ICONS_KEYBOARD;
     if(menu.key_capturing){
         if(!active){key_capture_ready=0;captured_key=0;return;}
         int held=0;for(int k=8;k<256;++k)if(keys[k]&&k!=VK_SHIFT&&k!=VK_CONTROL&&k!=VK_MENU&&!(k>=VK_LSHIFT&&k<=VK_RMENU))held=1;
@@ -4440,6 +4457,20 @@ static void tick(void) {
     if(guide_pressed&&hotkey&&menu.visible)wait_guide_release=1;
     if(!guide&&wait_guide_release)wait_guide_release=0;
     uint64_t now = GetTickCount64();
+    static uint32_t icon_raw_previous[4],icon_sony_serial;
+    int pad_icon_input=native_icon_input||guide_pressed;native_icon_input=0;
+    for(int slot=0;slot<4;++slot){
+        uint32_t held=raw_connected[slot]?raw_menu_buttons(slot):0;
+        if(raw_allowed(slot)&&(held&~icon_raw_previous[slot]))pad_icon_input=1;
+        icon_raw_previous[slot]=held;
+    }
+    uint32_t sony_serial=test_mode?0:input_icons_sony_serial();
+    if(active&&menu.auto_icons){
+        if(!test_mode)input_icons_start();
+        menu.detected_icons=input_icon_choice(menu.detected_icons,0,controller_active&&pad_icon_input,sony_serial!=icon_sony_serial,
+            !test_mode&&input_icons_sony_recent((uint32_t)now));
+    }
+    icon_sony_serial=sony_serial;
     poll_action_bindings(now,active,controller_active);
     uint32_t all_buttons = 0;
     for (int i = 0; i < 16; ++i) if (devices[i].used) all_buttons |= devices[i].buttons;
@@ -4723,6 +4754,8 @@ static DWORD WINAPI worker(void *unused) {
     wchar_t icons[32];
     GetPrivateProfileStringW(L"Menu",L"ButtonIcons",L"Xbox",icons,32,settings_path);
     EnterCriticalSection(&lock);menu.playstation_icons=lstrcmpiW(icons,L"PlayStation")==0?OVERLAY_ICONS_PLAYSTATION:(lstrcmpiW(icons,L"Keyboard")==0||lstrcmpiW(icons,L"KeyboardMouse")==0)?OVERLAY_ICONS_KEYBOARD:OVERLAY_ICONS_XBOX;LeaveCriticalSection(&lock);
+    menu.auto_icons=GetPrivateProfileIntW(L"Menu",L"AutoDetectInputIcons",1,settings_path)!=0;
+    menu.detected_icons=menu.playstation_icons;
     wchar_t shortcut[40];GetPrivateProfileStringW(L"Menu",L"OpeningShortcut",L"",shortcut,40,settings_path);
     wchar_t *end;unsigned long chord=wcstoul(shortcut,&end,0);
     EnterCriticalSection(&lock);if(shortcut[0]&&!*end&&menu_valid_shortcut((uint32_t)chord))menu.open_chord=(uint32_t)chord;LeaveCriticalSection(&lock);
@@ -4956,7 +4989,7 @@ static DWORD WINAPI worker(void *unused) {
                 }
             }
             else if(msg.wParam==MENU_SHORTCUT_CHANGED)save_binding(BIND_OPEN,0,menu_shortcut(&menu));
-            else if(msg.wParam==MENU_STYLE_CHANGED||msg.wParam==MENU_SCALE_CHANGED||msg.wParam==MENU_AUTO_LAUNCH_CHANGED||msg.wParam==MENU_GUIDE_CHANGED||msg.wParam==MENU_ACCESS_CHANGED)save_settings();
+            else if(msg.wParam==MENU_AUTO_ICONS_CHANGED||msg.wParam==MENU_STYLE_CHANGED||msg.wParam==MENU_SCALE_CHANGED||msg.wParam==MENU_AUTO_LAUNCH_CHANGED||msg.wParam==MENU_GUIDE_CHANGED||msg.wParam==MENU_ACCESS_CHANGED)save_settings();
             else if(msg.wParam==MENU_LAUNCHER_SETTINGS){
 #ifdef QUIT_MENU_TEST
                 status(L"Test launcher setup requested; no desktop dialog opened.");
@@ -5353,6 +5386,8 @@ __declspec(dllexport) int MenuTestPerformanceRestarts(void){return test_performa
 __declspec(dllexport) int MenuTestScreenshotUI(void){EnterCriticalSection(&lock);int value=menu.screenshot_include_ui;LeaveCriticalSection(&lock);return value;}
 __declspec(dllexport) void MenuTestScreenshotPath(wchar_t *out,int size){EnterCriticalSection(&lock);if(size>0)lstrcpynW(out,last_screenshot_path?last_screenshot_path:L"",size);LeaveCriticalSection(&lock);}
 __declspec(dllexport) int MenuTestShutdownRemaining(void){EnterCriticalSection(&lock);int seconds=menu.shutdown_countdown?menu.shutdown_seconds:0;LeaveCriticalSection(&lock);return seconds;}
+__declspec(dllexport) int MenuTestInputIconMode(void){EnterCriticalSection(&lock);int result=menu_display_icons(&menu)|(menu.auto_icons<<4)|(menu.playstation_icons<<8);LeaveCriticalSection(&lock);return result;}
+__declspec(dllexport) void MenuTestSonyIconInput(void){EnterCriticalSection(&lock);if(menu.auto_icons)menu.detected_icons=input_icon_choice(menu.detected_icons,0,0,1,1);LeaveCriticalSection(&lock);}
 __declspec(dllexport) int MenuTestGuideEnabled(void){EnterCriticalSection(&lock);int value=menu_guide_enabled(&menu);LeaveCriticalSection(&lock);return value;}
 __declspec(dllexport) int MenuTestAutoLaunch(void){EnterCriticalSection(&lock);int value=menu_auto_launch(&menu);LeaveCriticalSection(&lock);return value;}
 __declspec(dllexport) int MenuTestScale(void){EnterCriticalSection(&lock);int scale=menu_scale(&menu);LeaveCriticalSection(&lock);return scale;}

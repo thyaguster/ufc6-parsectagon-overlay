@@ -25,6 +25,7 @@ int wmain(int argc,wchar_t **argv){
     assert(WritePrivateProfileStringW(L"Launch",L"WorkingDirectory",L"",ini));assert(launch_config_load(bin,&c)&&!wcscmp(c.directory,root));
     assert(WritePrivateProfileStringW(L"Launch",L"Mode",L"unknown",ini));assert(!launch_config_load(bin,&c));
     assert(WritePrivateProfileStringW(L"Menu",L"ButtonIcons",L"PlayStation",ini));
+    assert(WritePrivateProfileStringW(L"Menu",L"AutoDetectInputIcons",L"0",ini));
     assert(WritePrivateProfileStringW(L"Menu",L"GuideButtonOpensMenu",L"0",ini));
     assert(WritePrivateProfileStringW(L"Menu",L"ControllerAccess",L"Player1",ini));
     assert(WritePrivateProfileStringW(L"Menu",L"LongevityProtection",L"1",ini));
@@ -37,6 +38,7 @@ int wmain(int argc,wchar_t **argv){
     assert(WritePrivateProfileStringW(L"Menu",L"MuteWhenUnfocused",L"1",ini));
     assert(WritePrivateProfileStringW(L"Menu",L"ReplayStepIndex",L"6",ini));
     assert(overlay_settings_reset(ini)&&launch_config_load(bin,&c)&&!c.custom&&c.wait_parent);
+    assert(GetPrivateProfileIntW(L"Menu",L"AutoDetectInputIcons",0,ini)==1);
     assert(GetPrivateProfileIntW(L"Menu",L"SkipStartupSplashes",0,ini)==1 && GetPrivateProfileIntW(L"Menu",L"SuppressOnlineNotices",0,ini)==1);
     assert(GetPrivateProfileIntW(L"Menu",L"MuteWhenUnfocused",1,ini)==0&&GetPrivateProfileIntW(L"Menu",L"ReplayStepIndex",6,ini)==0);
     assert(GetPrivateProfileIntW(L"Menu",L"StartupShortMovie",1,ini)==0&&GetPrivateProfileIntW(L"Menu",L"StartupSkipPopups",1,ini)==0);

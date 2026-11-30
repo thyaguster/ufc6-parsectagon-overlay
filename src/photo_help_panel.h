@@ -108,7 +108,7 @@ static void draw_photo_help(HDC dc,RECT r){
  wchar_t info[100];swprintf(info,100,L"%ls  |  FOV %d%lc  |  Cage %ls",s.photo_frozen?L"Frozen":L"Live",s.photo_fov,0x00b0,s.photo_cage?L"visible":L"native");
  RECT state_line={18,43,r.right-16,71};text(dc,font_small,info,state_line,paint_theme.accent,DT_LEFT|DT_VCENTER);
  RECT hud_line={18,71,r.right-16,99};text(dc,font_small,message[0]?message:s.screenshot_include_ui?(s.photo_hud?L"HUD hidden  |  Screenshots include overlay":L"HUD visible  |  Screenshots include overlay"):(s.photo_hud?L"HUD hidden  |  Clean screenshots":L"HUD visible  |  Clean screenshots"),hud_line,message[0]?paint_theme.accent:paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
- int ps=s.playstation_icons,page_key_f8=1,page_key_f4=1;
+ int ps=menu_display_icons(&s),page_key_f8=1,page_key_f4=1;
  for(int i=0;i<BIND_COUNT;++i){unsigned key=prefs.actions[i].key&255;if(key==VK_F8)page_key_f8=0;if(key==VK_F4)page_key_f4=0;}
  const wchar_t *page_key=page_key_f8?L"F8":page_key_f4?L"F4":L"Use controller Menu";
  if(s.photo_panel_page==3){

@@ -6,8 +6,8 @@ if (!(Test-Path -LiteralPath $zig)) { throw 'Zig compiler missing' }
 Push-Location -LiteralPath $PSScriptRoot
 try {
     New-Item -ItemType Directory -Path dist -Force | Out-Null
-    $u4Sources = @('../src/quit_menu.c', '../src/exact_hooks.c', '../src/lobby_bridge.c', '../src/overlay_preferences.c', '../src/save_backups.c', '../src/audio_session_mute.c', 'src/screenshot_folder.c', '../src/gamebar_shortcut.c', '../src/gamebar_monitor.c', '../src/launch_config.c', '../src/launcher_dialog.c', 'src/ufc4_live_cheats.c', 'src/ufc4_photo_mode.c', 'src/ufc4_replay.c', 'src/ufc4_compat_stubs.c')
-    & $zig cc -target x86_64-windows-gnu -O2 -Wall -Wextra -shared -DUFC4_OVERLAY -Isrc -I../src @u4Sources -lgdi32 -luser32 -lkernel32 -lshell32 -lole32 -luuid -ladvapi32 -lcomdlg32 -lwinhttp -o dist/ufc4_actions_core.dll
+    $u4Sources = @('../src/quit_menu.c', '../src/input_icons.c', '../src/exact_hooks.c', '../src/lobby_bridge.c', '../src/overlay_preferences.c', '../src/save_backups.c', '../src/audio_session_mute.c', 'src/screenshot_folder.c', '../src/gamebar_shortcut.c', '../src/gamebar_monitor.c', '../src/launch_config.c', '../src/launcher_dialog.c', 'src/ufc4_live_cheats.c', 'src/ufc4_photo_mode.c', 'src/ufc4_replay.c', 'src/ufc4_compat_stubs.c')
+    & $zig cc -target x86_64-windows-gnu -O2 -Wall -Wextra -shared -DUFC4_OVERLAY -Isrc -I../src @u4Sources -lhid -lgdi32 -luser32 -lkernel32 -lshell32 -lole32 -luuid -ladvapi32 -lcomdlg32 -lwinhttp -o dist/ufc4_actions_core.dll
     if ($LASTEXITCODE) { throw 'Core build failed' }
     & $zig cc -target x86_64-windows-gnu -O2 -Wall -Wextra -shared -DUFC4_TEST -Isrc -I../src src/ufc4_core.c src/ufc4_live_cheats.c src/screenshot_folder.c ../src/audio_session_mute.c -lgdi32 -luser32 -lkernel32 -lshell32 -lole32 -luuid -o dist/ufc4_actions_core_test.dll
     if ($LASTEXITCODE) { throw 'Core test build failed' }
