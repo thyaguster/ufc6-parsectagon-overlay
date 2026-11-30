@@ -1911,10 +1911,17 @@ static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const M
 }
 static void draw_modern_tab_rows_ex(HDC dc, RECT panel, int start_y, int item_h, int gap, int columns, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const int *cheat_states, const int *cheat_enabled, int ko_state) {
     int style = bindings->box_style;
+    if(state->topbar_tab==TOPBAR_PHOTO){
+        static const wchar_t *const tabs[]={L"Photo Mode",L"FPV Camera"};
+        RECT subbar={panel.left+14,start_y,panel.right-14,start_y+30};
+        draw_inline_subtabs(dc,subbar,tabs,2,state->photo_subtab==1,style,style==3,theme,state->playstation_icons);
+        start_y+=40;
+    }
     int item_count = topbar_tab_rows_for(state);
     int rows_needed = columns == 2 ? (item_count + 1) / 2 : item_count;
     if (rows_needed > 8) { item_h = 28; gap = 4; }
     else if (rows_needed > 6) { item_h = 34; gap = 5; }
+    if(state->topbar_tab==TOPBAR_PHOTO&&item_h<40)item_h=40;
     int col_gap = 10;
     int avail_w = (panel.right - panel.left) - 32;
     int col_w = columns == 2 ? (avail_w - col_gap) / 2 : avail_w;
@@ -1972,24 +1979,25 @@ static void draw_modern_tab_rows_ex(HDC dc, RECT panel, int start_y, int item_h,
 #endif
             else value_chip(dc, control_rect, L"Open", focused, 0);
         } else if (state->topbar_tab == TOPBAR_PHOTO) {
-            const wchar_t *pht_items[] = { L"Enter Freecam Photo Mode", L"Freeze Fight Action", L"Visual Effects & Filters...", L"Custom Watermark & Brand...", L"FPV / POV Camera (Beta)", L"FPV Auto-Trigger", L"FPV Hide Player Head", L"FPV Pitch Angle", L"FPV Eye Height", L"FPV Forward / Back", L"FPV Field of View", L"FPV Grapple Auto-Exit" };
+            int photo_item=topbar_photo_item(state,i);
+            const wchar_t *pht_items[] = { L"Freecam Photo Mode", L"Freeze Fight Action", L"Visual Effects & Filters...", L"Custom Watermark & Brand...", L"FPV / POV Camera (Beta)", L"FPV Auto-Trigger", L"FPV Hide Player Head", L"FPV Pitch Angle", L"FPV Eye Height", L"FPV Forward / Back", L"FPV Field of View", L"FPV Grapple Auto-Exit" };
             static const wchar_t *fpv_names[] = { L"Off", L"Fighter 1", L"Fighter 2" };
             static const wchar_t *auto_names[] = { L"Off (Manual)", L"Replays Only", L"Live Fight", L"Fight + Replays" };
             wchar_t tune_buf[32];
             int fov_v = (state->fpv_fov_deg >= 60 && state->fpv_fov_deg <= 110) ? state->fpv_fov_deg : 90;
             int grp_v = (state->fpv_grapple_cm < 0) ? 0 : (state->fpv_grapple_cm == 0 ? 65 : state->fpv_grapple_cm);
-            text(dc, font_main, pht_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-            if (i == 0) toggle_switch(dc, control_rect, state->photo_active, focused);
-            else if (i == 1) toggle_switch(dc, control_rect, state->photo_frozen, focused);
-            else if (i == 2) value_chip(dc, control_rect, L"10 FX Sliders", focused, 0);
-            else if (i == 3) value_chip(dc, control_rect, L"PORTHEON ID", focused, 0);
-            else if (i == 4) value_chip(dc, control_rect, fpv_names[state->fpv_mode % 3], focused, 1);
-            else if (i == 5) value_chip(dc, control_rect, auto_names[state->fpv_auto_trigger & 3], focused, 1);
-            else if (i == 6) toggle_switch(dc, control_rect, state->fpv_hide_head != 0, focused);
-            else if (i == 7) { swprintf(tune_buf, 32, L"%+d\x00B0", state->fpv_pitch_deg); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (i == 8) { swprintf(tune_buf, 32, L"%.2f m", 1.58f + state->fpv_height_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (i == 9) { swprintf(tune_buf, 32, L"%+.2f m", 0.24f + state->fpv_fwd_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (i == 10) { swprintf(tune_buf, 32, L"%d\x00B0", fov_v); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            text(dc, font_main, pht_items[photo_item], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            if (photo_item == 0) toggle_switch(dc, control_rect, state->photo_active, focused);
+            else if (photo_item == 1) toggle_switch(dc, control_rect, state->photo_frozen, focused);
+            else if (photo_item == 2) value_chip(dc, control_rect, L"10 FX Sliders", focused, 0);
+            else if (photo_item == 3) value_chip(dc, control_rect, L"PORTHEON ID", focused, 0);
+            else if (photo_item == 4) value_chip(dc, control_rect, fpv_names[state->fpv_mode % 3], focused, 1);
+            else if (photo_item == 5) value_chip(dc, control_rect, auto_names[state->fpv_auto_trigger & 3], focused, 1);
+            else if (photo_item == 6) toggle_switch(dc, control_rect, state->fpv_hide_head != 0, focused);
+            else if (photo_item == 7) { swprintf(tune_buf, 32, L"%+d\x00B0", state->fpv_pitch_deg); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (photo_item == 8) { swprintf(tune_buf, 32, L"%.2f m", 1.58f + state->fpv_height_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (photo_item == 9) { swprintf(tune_buf, 32, L"%+.2f m", 0.24f + state->fpv_fwd_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (photo_item == 10) { swprintf(tune_buf, 32, L"%d\x00B0", fov_v); value_chip(dc, control_rect, tune_buf, focused, 1); }
             else { if (grp_v == 0) value_chip(dc, control_rect, L"Off", focused, 1); else { swprintf(tune_buf, 32, L"%.2f m", grp_v * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); } }
         } else if (state->topbar_tab == TOPBAR_SETTINGS) {
             const wchar_t *sett_items[] = { L"Layout", L"Appearance & theme...", L"Controls & keybinds...", L"All settings..." };
@@ -2427,7 +2435,7 @@ static void draw_top_bento_menu(HDC dc, RECT r, const MenuState *state, const Ov
 static void draw_dynamic_pill_menu(HDC dc, RECT r, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const CareerSnapshot *career_state, int conflict, int owner_player, int has_owner, const wchar_t *message, const int *cheat_states, const int *cheat_enabled, int ko_state) {
     int ps = state->playstation_icons;
     const wchar_t *tabs[] = { L"Quick", L"Lobby", L"Cheats", L"Photo", L"Settings" };
-    const wchar_t *headers[] = { L"QUICK ACTIONS & FAVORITES", L"PARSECTAGON LOBBY", L"CHEATS & CAREER LAB", L"PHOTO & FPV CAMERA", L"OVERLAY SETTINGS" };
+    const wchar_t *headers[] = { L"QUICK ACTIONS & FAVORITES", L"PARSECTAGON LOBBY", L"CHEATS & CAREER LAB", L"PHOTO & CAMERA", L"OVERLAY SETTINGS" };
 
     /* Top-Center Dynamic Island Pill */
     int pill_w = r.right - 40;
@@ -2478,11 +2486,11 @@ static void draw_dynamic_pill_menu(HDC dc, RECT r, const MenuState *state, const
     } else if (state->topbar_tab == TOPBAR_SETTINGS) {
         draw_inline_settings_body(dc, drawer, drawer.top + 10, state, bindings, theme, conflict, 3, 1);
     } else {
-        RECT dh = { drawer.left + 18, drawer.top + 10, drawer.right - 180, drawer.top + 32 };
+        RECT dh = { drawer.left + 18, drawer.top + 10, drawer.right - 180, drawer.top + 34 };
         text(dc, font_stat_label, headers[state->topbar_tab], dh, theme->accent, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         if (career_state && career_state->ready) {
             wchar_t funds[64]; swprintf(funds, 64, L"Career: $%lu · %lu SP", (unsigned long)career_state->balance[0], (unsigned long)career_state->balance[1]);
-            RECT fr = { drawer.right - 260, drawer.top + 10, drawer.right - 18, drawer.top + 32 };
+            RECT fr = { drawer.right - 260, drawer.top + 10, drawer.right - 18, drawer.top + 34 };
             text(dc, font_small, funds, fr, RGB(120, 240, 160), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
         }
         draw_modern_tab_rows_ex(dc, drawer, drawer.top + 38, 40, 7, 2, state, bindings, theme, cheat_states, cheat_enabled, ko_state);
@@ -2559,8 +2567,9 @@ static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const Overl
     int item_count = topbar_tab_rows_for(state);
     int item_h = item_count > 8 ? 28 : (item_count > 6 ? 34 : 42);
     int row_gap = item_count > 8 ? 4 : (item_count > 6 ? 5 : 8);
+    if(state->topbar_tab==TOPBAR_PHOTO&&item_h<40)item_h=40;
     int header_h = 40;
-    int flyout_h = header_h + item_count * (item_h + row_gap) + 14;
+    int flyout_h = header_h + item_count * (item_h + row_gap) + 14 + (state->topbar_tab==TOPBAR_PHOTO?40:0);
     RECT flyout = { flyout_left, 74, flyout_right, 74 + flyout_h };
     row_surface(dc, flyout, style, style == 3 ? 20 : 10, theme->surface, theme->border);
 
@@ -2577,6 +2586,12 @@ static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const Overl
     text(dc, font_small, conflict ? L"Game Bar active" : L"D-Pad / Stick Navigate", header_hint, conflict ? RGB(255, 196, 94) : theme->muted, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
 
     int start_y = flyout.top + header_h;
+    if(state->topbar_tab==TOPBAR_PHOTO){
+        static const wchar_t *const tabs[]={L"Photo Mode",L"FPV Camera"};
+        RECT subbar={flyout.left+14,start_y,flyout.right-14,start_y+30};
+        draw_inline_subtabs(dc,subbar,tabs,2,state->photo_subtab==1,style,style==3,theme,ps);
+        start_y+=40;
+    }
     for (int i = 0; i < item_count; ++i) {
         int y = start_y + i * (item_h + row_gap);
         RECT row_rect = { flyout.left + 16, y, flyout.right - 16, y + item_h };
@@ -2620,25 +2635,26 @@ static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const Overl
             else if (i == 2) toggle_switch(dc, control_rect, ko_state == 1, focused);
             else if (i == 3 || i == 4) value_chip(dc, control_rect, L"Open", focused, 0);
         } else if (state->topbar_tab == TOPBAR_PHOTO) {
+            int photo_item=topbar_photo_item(state,i);
             const wchar_t *pht_items[] = { L"📷  Enter Freecam Photo Mode", L"❄  Freeze Fight Action", L"🎨  Visual Effects & Filters...", L"🏷  Custom Watermark & Brand...", L"👁  FPV / POV Camera (Beta)", L"⚡  FPV Auto-Trigger", L"👤  FPV Hide Player Head", L"↕  FPV Pitch Angle", L"📏  FPV Eye Height", L"↔  FPV Forward / Back", L"🔭  FPV Field of View", L"🤼  FPV Grapple Auto-Exit" };
             static const wchar_t *fpv_names[] = { L"Off", L"Fighter 1", L"Fighter 2" };
             static const wchar_t *auto_names[] = { L"Off (Manual)", L"Replays Only", L"Live Fight", L"Fight + Replays" };
             wchar_t tune_buf[32];
             int fov_v = (state->fpv_fov_deg >= 60 && state->fpv_fov_deg <= 110) ? state->fpv_fov_deg : 90;
             int grp_v = (state->fpv_grapple_cm < 0) ? 0 : (state->fpv_grapple_cm == 0 ? 65 : state->fpv_grapple_cm);
-            text(dc, font_main, pht_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-            if (i == 0) toggle_switch(dc, control_rect, state->photo_active, focused);
-            else if (i == 1) toggle_switch(dc, control_rect, state->photo_frozen, focused);
-            else if (i == 2) value_chip(dc, control_rect, L"10 FX Sliders", focused, 0);
-            else if (i == 3) value_chip(dc, control_rect, L"PORTHEON ID", focused, 0);
-            else if (i == 4) value_chip(dc, control_rect, fpv_names[state->fpv_mode % 3], focused, 1);
-            else if (i == 5) value_chip(dc, control_rect, auto_names[state->fpv_auto_trigger & 3], focused, 1);
-            else if (i == 6) toggle_switch(dc, control_rect, state->fpv_hide_head != 0, focused);
-            else if (i == 7) { swprintf(tune_buf, 32, L"%+d\x00B0", state->fpv_pitch_deg); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (i == 8) { swprintf(tune_buf, 32, L"%.2f m", 1.58f + state->fpv_height_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (i == 9) { swprintf(tune_buf, 32, L"%+.2f m", 0.24f + state->fpv_fwd_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (i == 10) { swprintf(tune_buf, 32, L"%d\x00B0", fov_v); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (i == 11) { if (grp_v == 0) value_chip(dc, control_rect, L"Off", focused, 1); else { swprintf(tune_buf, 32, L"%.2f m", grp_v * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); } }
+            text(dc, font_main, pht_items[photo_item], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            if (photo_item == 0) toggle_switch(dc, control_rect, state->photo_active, focused);
+            else if (photo_item == 1) toggle_switch(dc, control_rect, state->photo_frozen, focused);
+            else if (photo_item == 2) value_chip(dc, control_rect, L"10 FX Sliders", focused, 0);
+            else if (photo_item == 3) value_chip(dc, control_rect, L"PORTHEON ID", focused, 0);
+            else if (photo_item == 4) value_chip(dc, control_rect, fpv_names[state->fpv_mode % 3], focused, 1);
+            else if (photo_item == 5) value_chip(dc, control_rect, auto_names[state->fpv_auto_trigger & 3], focused, 1);
+            else if (photo_item == 6) toggle_switch(dc, control_rect, state->fpv_hide_head != 0, focused);
+            else if (photo_item == 7) { swprintf(tune_buf, 32, L"%+d\x00B0", state->fpv_pitch_deg); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (photo_item == 8) { swprintf(tune_buf, 32, L"%.2f m", 1.58f + state->fpv_height_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (photo_item == 9) { swprintf(tune_buf, 32, L"%+.2f m", 0.24f + state->fpv_fwd_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (photo_item == 10) { swprintf(tune_buf, 32, L"%d\x00B0", fov_v); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (photo_item == 11) { if (grp_v == 0) value_chip(dc, control_rect, L"Off", focused, 1); else { swprintf(tune_buf, 32, L"%.2f m", grp_v * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); } }
         } else if (state->topbar_tab == TOPBAR_SETTINGS) {
             const wchar_t *sett_items[] = { L"Layout", L"Appearance & theme...", L"Controls & keybinds...", L"All settings..." };
             text(dc, font_main, sett_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -5273,7 +5289,7 @@ __declspec(dllexport) void MenuTestCapturePage(int page,int tab,int selection,in
     if(page>=PAGE_MAIN&&page<=PAGE_FAVORITE_SEARCH&&tab>=0&&tab<TOPBAR_COUNT){
         menu.page=page;menu.topbar_tab=tab;menu.selection=selection;menu.fpv_mode=fpv;
         menu.visible=1;menu.draining=0;menu.armed=0;
-        menu.settings_subtab=0;menu.cheats_subtab=0;menu.stat_category=0;
+        menu.settings_subtab=0;menu.cheats_subtab=0;menu.photo_subtab=0;menu.stat_category=0;
         if(menu_is_top_edge_layout(&menu)){
             const int sections[]={PAGE_APPEARANCE,PAGE_CONTROLS,PAGE_GAME_SETTINGS,PAGE_TOOLS};
             for(int i=0;i<4;++i)if(page==sections[i]){

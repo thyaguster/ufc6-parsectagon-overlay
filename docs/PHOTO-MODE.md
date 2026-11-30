@@ -2,6 +2,8 @@
 
 Photo Mode is available in the overlay's main menu and through F9 in a running fight, practice or the game's View Replay. It is enabled only for the verified engine and matching game-code signatures. Unsupported code leaves the normal game camera intact.
 
+The modern overlay Photo section has two subtabs: **Photo Mode** (freecam, freeze, effects and watermark) and **FPV Camera** (fighter selection, auto-trigger, head hiding and camera tuning). Switch with **LT/RT** or keyboard **Page Up/Page Down**. All FPV tuning controls remain visible with FPV Off, and switching tabs preserves camera settings.
+
 ## Controls and tools
 
 Use the sticks to move/look, bumpers for height and triggers for field of view. A/Cross freezes, X/Square takes a screenshot, Y/Triangle resets and B/Circle exits. D-pad Up toggles the game HUD, Right toggles native cage fading versus a fully visible cage, Down toggles the controls panel and Left has no built-in action. Controller camera controls apply with the tools menu closed. F10 opens the tools.

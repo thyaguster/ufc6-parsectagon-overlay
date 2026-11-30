@@ -147,6 +147,10 @@ if (-not $Test) {
     $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath 'dist/release.json' -Encoding utf8
 }
 if ($Test) {
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Wno-unused-function -Isrc tests/photo_subtabs_test.c -o .build/photo_subtabs_test.exe
+    if ($LASTEXITCODE) { throw 'Photo subtab test compilation failed' }
+    & .build/photo_subtabs_test.exe
+    if ($LASTEXITCODE) { throw 'Photo subtab tests failed' }
     & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Wno-unused-function -DSOUTHPAW_INPUT_TEST -Isrc tests/southpaw_input_test.c src/southpaw_input.c src/exact_hooks.c -lkernel32 -luser32 -o .build/southpaw_input_test.exe
     if ($LASTEXITCODE) { throw 'Southpaw input test compilation failed' }
     & .build/southpaw_input_test.exe
