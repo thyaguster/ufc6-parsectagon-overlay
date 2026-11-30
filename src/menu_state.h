@@ -104,8 +104,8 @@ static int menu_modern_settings_page(const MenuState *s){return s->layout_style!
 static int menu_modern_dialog_page(const MenuState *s){return s->layout_style!=LAYOUT_CLASSIC&&(s->page==PAGE_RESTART||s->page==PAGE_SHUTDOWN||s->page==PAGE_REBOOT||s->page==PAGE_SCREENSHOT||s->page==PAGE_RESET||s->page==PAGE_CAREER_ADD||s->page==PAGE_GAME_ICONS_CONFIRM||s->page==PAGE_PERFORMANCE_RESTART||s->page==PAGE_PERFORMANCE_DISCARD||s->page==PAGE_STARTUP_CONFIRM||s->page==PAGE_QUIT||s->page==PAGE_AVATAR_REPAIR||s->page==PAGE_AVATAR_ALWAYS||s->page==PAGE_LOBBY_ACCOUNT);}
 static int menu_modern_welcome_page(const MenuState *s){return s->layout_style!=LAYOUT_CLASSIC&&s->page==PAGE_WELCOME;}
 static int menu_setting_id(int page,int row){
-    static const int appearance[]={SETTING_UI_STYLE,SETTING_LAYOUT_STYLE,SETTING_THEME,SETTING_SCALE,SETTING_SCRIM_MODE,SETTING_SCRIM_PRESET,SETTING_SCRIM_OPACITY,SETTING_ICONS,SETTING_FAVORITES_FIRST,SETTING_BACK};
-    static const int controls[]={SETTING_KEYBINDS,SETTING_GUIDE,SETTING_GAMEBAR,SETTING_ACCESS,SETTING_AUTO_ICONS,SETTING_BACK};
+    static const int appearance[]={SETTING_UI_STYLE,SETTING_LAYOUT_STYLE,SETTING_THEME,SETTING_SCALE,SETTING_SCRIM_MODE,SETTING_SCRIM_PRESET,SETTING_SCRIM_OPACITY,SETTING_ICONS,SETTING_AUTO_ICONS,SETTING_FAVORITES_FIRST,SETTING_BACK};
+    static const int controls[]={SETTING_KEYBINDS,SETTING_GUIDE,SETTING_GAMEBAR,SETTING_ACCESS,SETTING_BACK};
 #ifdef UFC4_OVERLAY
     static const int game[]={SETTING_UNLOCK_DLC,SETTING_AUTO_LAUNCH,SETTING_GAME_ICONS,SETTING_SKIP_SPLASHES,SETTING_SUPPRESS_ONLINE_NOTICES,SETTING_AUDIO_FOCUS,SETTING_REPLACE_ONLINE,SETTING_BACK};
     static const int tools[]={SETTING_SCREENSHOTS,SETTING_SCREENSHOT_UI,SETTING_LINK_PARSECTAGON,SETTING_LINK_DISCORD,SETTING_LINK_GITHUB,SETTING_RESET,SETTING_BACK};
@@ -151,9 +151,9 @@ static inline int topbar_settings_page(const MenuState *s){
 }
 static inline int topbar_settings_count(const MenuState *s){
 #ifdef UFC4_OVERLAY
-    static const int counts[4]={9,5,7,6};
+    static const int counts[4]={10,4,7,6};
 #else
-    static const int counts[4]={9,5,11,8};
+    static const int counts[4]={10,4,11,8};
 #endif
     return counts[(s->settings_subtab>=0&&s->settings_subtab<4)?s->settings_subtab:0];
 }
@@ -173,10 +173,10 @@ static void menu_return_setting(MenuState *s,int id){
     s->page=PAGE_SETTINGS;s->selection=id;s->armed=0;if(s->settings_legacy)return;
 #ifdef UFC4_OVERLAY
     if(id==SETTING_STARTUP_POPUPS){s->page=PAGE_EXPERIMENTAL;s->selection=0;return;}
-    const int pages[]={PAGE_APPEARANCE,PAGE_CONTROLS,PAGE_GAME_SETTINGS,PAGE_TOOLS},counts[]={9,5,7,6};
+    const int pages[]={PAGE_APPEARANCE,PAGE_CONTROLS,PAGE_GAME_SETTINGS,PAGE_TOOLS},counts[]={10,4,7,6};
 #else
     if(id==SETTING_STARTUP_POPUPS||id==SETTING_AVATAR_REPAIR||id==SETTING_AVATAR_ALWAYS){s->page=PAGE_EXPERIMENTAL;s->selection=id==SETTING_STARTUP_POPUPS?0:id==SETTING_AVATAR_REPAIR?1:2;return;}
-    const int pages[]={PAGE_APPEARANCE,PAGE_CONTROLS,PAGE_GAME_SETTINGS,PAGE_TOOLS},counts[]={9,5,11,8};
+    const int pages[]={PAGE_APPEARANCE,PAGE_CONTROLS,PAGE_GAME_SETTINGS,PAGE_TOOLS},counts[]={10,4,11,8};
 #endif
     for(int p=0;p<4;++p)for(int i=0;i<counts[p];++i)if(menu_setting_id(pages[p],i)==id){
         if(menu_is_top_edge_layout(s)){s->page=PAGE_MAIN;s->topbar_tab=TOPBAR_SETTINGS;s->settings_subtab=p;s->selection=i;return;}
@@ -325,7 +325,7 @@ static int menu_scroll_page(int page){return page==PAGE_LOBBY||page==PAGE_STARTU
 static int menu_rows(const MenuState *s) {
     if(s->page==PAGE_MAIN&&s->layout_style!=LAYOUT_CLASSIC)return topbar_tab_rows_for(s);
     if(s->page==PAGE_FAVORITE_SEARCH){int ids[FAV_CATALOG_COUNT];return 3+fav_filter_items(s->fav_search_category,s->fav_search_query,ids,FAV_CATALOG_COUNT);}
-    return s->page==PAGE_FIGHT_REPORT?4:s->page==PAGE_LOBBY_HOME?8:s->page==PAGE_STREAM_PRESETS?5:s->page==PAGE_HOST_FIGHT?7:s->page==PAGE_LOBBY?8+s->lobby_room_count:s->page==PAGE_LOBBY_ACCOUNT?3:s->page==PAGE_WELCOME?1:s->page==PAGE_STARTUP?3:s->page==PAGE_STARTUP_CONFIRM||s->page==PAGE_AVATAR_REPAIR||s->page==PAGE_AVATAR_ALWAYS?2:s->page==PAGE_PERFORMANCE?PERF_ROWS:s->page==PAGE_PERFORMANCE_RESTART||s->page==PAGE_PERFORMANCE_DISCARD?2:s->page==PAGE_PHOTO_EFFECTS?FX_ROWS:s->page==PAGE_PHOTO_WATERMARK?MARK_ROWS:s->page==PAGE_PHOTO?13:s->page==PAGE_PHOTO_CONTROLS?12:s->page==PAGE_SETTINGS_HOME?7:s->page==PAGE_APPEARANCE?10:s->page==PAGE_CONTROLS?6:s->page==PAGE_GAME_SETTINGS?(
+    return s->page==PAGE_FIGHT_REPORT?4:s->page==PAGE_LOBBY_HOME?8:s->page==PAGE_STREAM_PRESETS?5:s->page==PAGE_HOST_FIGHT?7:s->page==PAGE_LOBBY?8+s->lobby_room_count:s->page==PAGE_LOBBY_ACCOUNT?3:s->page==PAGE_WELCOME?1:s->page==PAGE_STARTUP?3:s->page==PAGE_STARTUP_CONFIRM||s->page==PAGE_AVATAR_REPAIR||s->page==PAGE_AVATAR_ALWAYS?2:s->page==PAGE_PERFORMANCE?PERF_ROWS:s->page==PAGE_PERFORMANCE_RESTART||s->page==PAGE_PERFORMANCE_DISCARD?2:s->page==PAGE_PHOTO_EFFECTS?FX_ROWS:s->page==PAGE_PHOTO_WATERMARK?MARK_ROWS:s->page==PAGE_PHOTO?13:s->page==PAGE_PHOTO_CONTROLS?12:s->page==PAGE_SETTINGS_HOME?7:s->page==PAGE_APPEARANCE?11:s->page==PAGE_CONTROLS?5:s->page==PAGE_GAME_SETTINGS?(
 #ifdef UFC4_OVERLAY
 8
 #else

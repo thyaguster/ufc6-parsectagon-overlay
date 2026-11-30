@@ -75,8 +75,8 @@ try:
         raw(0, 0)
         core.MenuTestSonyIconInput()
         assert mode() == (1, True, 1), mode()
-        # Open Controls with the new row selected, then disable automatic mode.
-        core.MenuTestCapturePage(19, 4, 4, 0)
+        # Open Appearance with the auto-detect row selected, then disable automatic mode.
+        core.MenuTestCapturePage(18, 4, 8, 0)
         pump(.2)
         core.MenuTestButton(0x4000, 1)
         core.MenuTestButton(0x4000, 0)

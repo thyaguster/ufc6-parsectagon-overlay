@@ -23,6 +23,7 @@ int main(void){
     s.selection=SETTING_ICONS;
     assert(menu_button(&s,PAD_RIGHT,1)==MENU_STYLE_CHANGED);
     assert(!s.auto_icons&&s.playstation_icons==2&&menu_display_icons(&s)==2);
-    assert(menu_setting_id(PAGE_CONTROLS,4)==SETTING_AUTO_ICONS);
+    assert(menu_setting_id(PAGE_APPEARANCE,7)==SETTING_ICONS);
+    assert(menu_setting_id(PAGE_APPEARANCE,8)==SETTING_AUTO_ICONS);
     puts("PASS: last-device prompt policy, duplicate suppression, stable manual lock and switch action without game-icon confirmation.");
 }
