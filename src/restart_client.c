@@ -7,6 +7,7 @@
 #include <wchar.h>
 #include "restart_client.h"
 #include "launch_config.h"
+#include "southpaw_avatar.h"
 
 static DWORD launcher_parent(const wchar_t *launcher) {
     DWORD parent=0;HANDLE snapshot=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
@@ -47,7 +48,13 @@ static BOOL handoff(HWND game,HMODULE module,int power_action) {
     }
     CloseHandle(ready);return success;
 }
-BOOL menu_restart_game(HWND game,HMODULE module){return handoff(game,module,FALSE);}
+BOOL menu_restart_game(HWND game,HMODULE module){
+#ifndef UFC4_OVERLAY
+    wchar_t dir[MAX_PATH];
+    if(GetModuleFileNameW(module,dir,MAX_PATH)){wchar_t *slash=wcsrchr(dir,L'\\');if(slash){*slash=0;if(southpaw_avatar_is_dir(dir))return southpaw_restart_request(game,module);}}
+#endif
+    return handoff(game,module,FALSE);
+}
 BOOL menu_shutdown_pc(HWND game,HMODULE module){return handoff(game,module,TRUE);}
 
 BOOL menu_reboot_pc(HWND game,HMODULE module,BOOL auto_launch){return handoff(game,module,auto_launch?2:3);}

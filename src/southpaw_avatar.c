@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <tlhelp32.h>
+#include <shellapi.h>
 #include <wchar.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -147,18 +148,29 @@ static BOOL CALLBACK close_launcher(HWND window,LPARAM pid){
     DWORD found=0;GetWindowThreadProcessId(window,&found);
     if(found==(DWORD)pid&&IsWindowVisible(window)&&!GetWindow(window,GW_OWNER))PostMessageW(window,WM_CLOSE,0,0);return TRUE;
 }
-BOOL southpaw_avatar_request(HWND game,HMODULE module,int mode,wchar_t *error,size_t count){
+/* Quote one Windows argv item, including embedded quotes and trailing slashes. */
+static BOOL append_argument(wchar_t *command,size_t capacity,const wchar_t *argument){
+    size_t n=wcslen(command);if(n+3>=capacity)return FALSE;command[n++]=L' ';command[n++]=L'"';
+    for(const wchar_t *p=argument;;){size_t slashes=0;while(*p==L'\\'){++slashes;++p;}
+        size_t copies=(*p==L'"'||!*p)?slashes*2:slashes;
+        if(n+copies+3>=capacity)return FALSE;while(copies--)command[n++]=L'\\';
+        if(!*p)break;if(*p==L'"')command[n++]=L'\\';command[n++]=*p++;
+    }
+    command[n++]=L'"';command[n]=0;return TRUE;
+}
+static BOOL request_restart(HWND game,HMODULE module,int mode,wchar_t *error,size_t count){
     message(error,count,L"Could not prepare Southpaw portrait repair; settings kept.");
-    wchar_t dir[MAX_PATH],exe[MAX_PATH],helper[MAX_PATH],ini[MAX_PATH],event[120],command[1000];
+    wchar_t dir[MAX_PATH],exe[MAX_PATH],helper[MAX_PATH],ini[MAX_PATH],event[120],command[32768];
     if(!GetModuleFileNameW(module,dir,MAX_PATH))return FALSE;wchar_t *slash=wcsrchr(dir,L'\\');if(!slash)return FALSE;*slash=0;
-    if(!southpaw_avatar_is_dir(dir)||!native_ini(ini)){message(error,count,L"Southpaw settings were not found.");return FALSE;}
+    if(!southpaw_avatar_is_dir(dir)||(mode>=0&&!native_ini(ini))){message(error,count,L"Southpaw settings were not found.");return FALSE;}
     DWORD bytes;WIN32_FILE_ATTRIBUTE_DATA stamp;char prefix[32],path[2048];
-    char *settings=read_ini(ini,&bytes,&stamp);BOOL valid=settings&&find_game(settings,prefix,path);free(settings);
+    char *settings=mode>=0?read_ini(ini,&bytes,&stamp):NULL;BOOL valid=mode<0||(settings&&find_game(settings,prefix,path));free(settings);
     if(!valid){message(error,count,L"Could not identify one writable UFC 6 entry in Southpaw settings.");return FALSE;}
     swprintf(exe,MAX_PATH,L"%ls\\southpaw.exe",dir);swprintf(helper,MAX_PATH,L"%ls\\ufc6_menu_restart.exe",dir);
     DWORD parent=parent_pid();HANDLE launcher=matching_process(parent,exe);if(launcher)CloseHandle(launcher);else parent=0;
     swprintf(event,120,L"Local\\UFC6AvatarRepair_%lu_%llu",GetCurrentProcessId(),(unsigned long long)GetTickCount64());HANDLE ready=CreateEventW(NULL,TRUE,FALSE,event);if(!ready)return FALSE;
-    swprintf(command,1000,L"\"%ls\" --southpaw-avatar %lu %lu %d \"%ls\"",helper,GetCurrentProcessId(),parent,mode,event);
+    swprintf(command,32768,L"\"%ls\" %ls %lu %lu %d \"%ls\"",helper,mode<0?L"--southpaw-restart":L"--southpaw-avatar",GetCurrentProcessId(),mode<0?0:parent,mode,event);
+    if(mode<0&&!append_argument(command,32768,GetCommandLineW())){CloseHandle(ready);return FALSE;}
     STARTUPINFOW si={.cb=sizeof(si)};PROCESS_INFORMATION pi={0};
     DWORD flags=DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP|CREATE_BREAKAWAY_FROM_JOB;
     BOOL ok=CreateProcessW(helper,command,NULL,NULL,FALSE,flags,NULL,dir,&si,&pi);
@@ -171,26 +183,36 @@ BOOL southpaw_avatar_request(HWND game,HMODULE module,int mode,wchar_t *error,si
     if(ok)ok=PostMessageW(game,WM_CLOSE,0,0);CloseHandle(ready);
     if(!ok)message(error,count,L"Southpaw repair helper could not start; settings kept.");return ok;
 }
+BOOL southpaw_avatar_request(HWND game,HMODULE module,int mode,wchar_t *error,size_t count){return request_restart(game,module,mode,error,count);}
+BOOL southpaw_restart_request(HWND game,HMODULE module){wchar_t error[160];return request_restart(game,module,-1,error,160);}
 int southpaw_avatar_helper(int argc,wchar_t **argv){
-    if(argc<2||wcscmp(argv[1],L"--southpaw-avatar"))return -1;
+    if(argc<2)return -1;
+    BOOL restart=!wcscmp(argv[1],L"--southpaw-restart");
+    if(!restart&&wcscmp(argv[1],L"--southpaw-avatar"))return -1;
     repair_log("helper entered",0);
-    if(argc!=6)return 2;
+    if(argc!=(restart?7:6))return 2;
     wchar_t *end;DWORD pid=wcstoul(argv[2],&end,10);if(*end||!pid)return 2;
     DWORD parent=wcstoul(argv[3],&end,10);if(*end||parent==pid)return 2;
-    int mode=(int)wcstol(argv[4],&end,10);if(*end||mode<0||mode>2||wcsncmp(argv[5],L"Local\\UFC6AvatarRepair_",wcslen(L"Local\\UFC6AvatarRepair_")))return 2;
+    int mode=(int)wcstol(argv[4],&end,10);if(*end||(restart?mode!=-1:(mode<0||mode>2))||wcsncmp(argv[5],L"Local\\UFC6AvatarRepair_",wcslen(L"Local\\UFC6AvatarRepair_")))return 2;
     wchar_t dir[MAX_PATH],exe[MAX_PATH],ini[MAX_PATH];if(!GetModuleFileNameW(NULL,dir,MAX_PATH))return 2;wchar_t *slash=wcsrchr(dir,L'\\');if(!slash)return 2;*slash=0;
-    swprintf(exe,MAX_PATH,L"%ls\\southpaw.exe",dir);if(!native_ini(ini)||!southpaw_avatar_is_dir(dir))return 2;
+    swprintf(exe,MAX_PATH,L"%ls\\southpaw.exe",dir);if((!restart&&!native_ini(ini))||!southpaw_avatar_is_dir(dir))return 2;
+    if(restart){int n;wchar_t **launch=CommandLineToArgvW(argv[6],&n);BOOL valid=launch&&n>1&&!lstrcmpiW(launch[0],exe);if(launch)LocalFree(launch);if(!valid||parent)return 2;}
     HANDLE game=matching_process(pid,exe),launcher=parent?matching_process(parent,exe):NULL,ready=OpenEventW(EVENT_MODIFY_STATE,FALSE,argv[5]);
     if(!game||(parent&&!launcher)||!ready){repair_log("process/event verification failed",GetLastError());if(game)CloseHandle(game);if(launcher)CloseHandle(launcher);if(ready)CloseHandle(ready);return 2;}
     repair_log("waiting for game exit",pid);
     SetEvent(ready);CloseHandle(ready);DWORD result=WaitForSingleObject(game,60000);CloseHandle(game);
     repair_log("game wait finished",result);
-    if(result==WAIT_OBJECT_0&&launcher){repair_log("closing launcher",parent);EnumWindows(close_launcher,(LPARAM)parent);result=WaitForSingleObject(launcher,30000);repair_log("launcher wait finished",result);}if(launcher)CloseHandle(launcher);
+    if(result==WAIT_OBJECT_0&&launcher){repair_log("closing launcher",parent);
+        ULONGLONG deadline=GetTickCount64()+30000;
+        do{EnumWindows(close_launcher,(LPARAM)parent);result=WaitForSingleObject(launcher,100);}
+        while(result==WAIT_TIMEOUT&&GetTickCount64()<deadline);
+        repair_log("launcher wait finished",result);
+    }if(launcher)CloseHandle(launcher);
     if(result!=WAIT_OBJECT_0)return 4; /* No configuration writes while Qt can still overwrite them. */
-    wchar_t error[160];BOOL ok=southpaw_avatar_apply(dir,ini,mode,error,160);
+    wchar_t error[160];BOOL ok=restart||southpaw_avatar_apply(dir,ini,mode,error,160);
     repair_log(ok?"settings applied":"settings apply failed",ok?0:GetLastError());
     if(!ok){wchar_t log[MAX_PATH];swprintf(log,MAX_PATH,L"%ls\\ufc6-avatar-repair-error.txt",dir);HANDLE f=CreateFileW(log,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,0,NULL);if(f!=INVALID_HANDLE_VALUE){DWORD n;WriteFile(f,error,(DWORD)(wcslen(error)*sizeof(wchar_t)),&n,NULL);CloseHandle(f);}}
-    wchar_t command[MAX_PATH+4];swprintf(command,MAX_PATH+4,L"\"%ls\"",exe);STARTUPINFOW si={.cb=sizeof(si)};PROCESS_INFORMATION pi={0};
+    wchar_t command[32768];if(restart)lstrcpynW(command,argv[6],32768);else swprintf(command,32768,L"\"%ls\"",exe);STARTUPINFOW si={.cb=sizeof(si)};PROCESS_INFORMATION pi={0};
     BOOL launched=CreateProcessW(exe,command,NULL,NULL,FALSE,CREATE_NO_WINDOW,NULL,dir,&si,&pi);if(launched){CloseHandle(pi.hThread);CloseHandle(pi.hProcess);}
     repair_log(launched?"launcher started":"launcher start failed",launched?pi.dwProcessId:GetLastError());
     return ok&&launched?0:5;

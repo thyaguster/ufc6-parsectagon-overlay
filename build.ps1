@@ -168,11 +168,11 @@ if ($Test) {
     if ($LASTEXITCODE) { throw 'Performance test compilation failed' }
     & .build/performance_settings_test.exe
     if ($LASTEXITCODE) { throw 'Performance tests failed' }
-    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Isrc tests/avatar_readback_test.c src/avatar_readback.c src/southpaw_avatar.c -luser32 -o .build/avatar_readback_test.exe
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Isrc tests/avatar_readback_test.c src/avatar_readback.c src/southpaw_avatar.c -luser32 -lshell32 -o .build/avatar_readback_test.exe
     if ($LASTEXITCODE) { throw 'Avatar readback test compilation failed' }
     & .build/avatar_readback_test.exe
     if ($LASTEXITCODE) { throw 'Avatar readback tests failed' }
-    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Wno-unused-function -Isrc tests/southpaw_avatar_test.c src/avatar_readback.c src/southpaw_avatar.c -luser32 -o .build/southpaw_avatar_test.exe
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Wno-unused-function -Isrc tests/southpaw_avatar_test.c src/avatar_readback.c src/southpaw_avatar.c -luser32 -lshell32 -o .build/southpaw_avatar_test.exe
     if ($LASTEXITCODE) { throw 'Southpaw avatar test compilation failed' }
     & .build/southpaw_avatar_test.exe
     if ($LASTEXITCODE) { throw 'Southpaw avatar tests failed' }

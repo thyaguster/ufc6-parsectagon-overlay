@@ -53,6 +53,30 @@ try:
         assert time.monotonic() < until
         time.sleep(.03)
     print('PASS: helper waits for game, closes only its verified launcher, writes after Qt flush, and relaunches Southpaw.')
+    # Ordinary Restart launches the same game arguments without rewriting settings.
+    before = ini.read_bytes()
+    game_process = subprocess.Popen([str(root / 'southpaw.exe'), 'game'], env=env, creationflags=subprocess.CREATE_NO_WINDOW)
+    values = ['E:/game folder/eboot.bin', 'a"quoted value', 'trailing\\', 'ação']
+    command = subprocess.list2cmdline([str(root / 'southpaw.exe'), 'record', *values])
+    event = 'Local\\UFC6AvatarRepair_' + uuid.uuid4().hex
+    ready = k.CreateEventW(None, True, False, event)
+    helper = subprocess.Popen([str(root / 'ufc6_menu_restart.exe'), '--southpaw-restart', str(game_process.pid), '0', '-1', event, command], env=env, creationflags=subprocess.CREATE_NO_WINDOW)
+    assert k.WaitForSingleObject(ready, 10000) == 0
+    k.CloseHandle(ready)
+    until = time.monotonic() + 5
+    while not (window := u.FindWindowW('SouthpawAvatarFixture', 'Avatar game fixture')):
+        assert time.monotonic() < until
+        time.sleep(.03)
+    assert u.PostMessageW(window, 0x10, 0, 0)
+    assert helper.wait(15) == 0
+    until = time.monotonic() + 5
+    record = root / 'restarted-args.txt'
+    while not record.exists():
+        assert time.monotonic() < until
+        time.sleep(.03)
+    assert record.read_bytes().decode('utf-16-le').splitlines() == values
+    assert ini.read_bytes() == before
+    print('PASS: ordinary Southpaw restart preserves spaces, quotes, slashes and Unicode arguments without changing native settings.')
 finally:
     for title in ['Avatar game fixture', 'Avatar launcher fixture']:
         window = u.FindWindowW('SouthpawAvatarFixture', title)
