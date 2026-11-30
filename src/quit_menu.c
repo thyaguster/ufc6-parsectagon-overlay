@@ -4423,7 +4423,7 @@ static void tick(void) {
     if(GetTickCount64()>=next_theme_read){apply_theme();next_theme_read=GetTickCount64()+1000;}
     int active = test_mode||foreground();
     EnterCriticalSection(&lock);int mute_background=menu.mute_background;LeaveCriticalSection(&lock);
-    if(!test_mode){if(engine_profile==3)audio_session_mute_poll(mute_background,active&&!IsIconic(game_window));else audio_focus_poll(mute_background,active&&!IsIconic(game_window));}
+    if(!test_mode){if(engine_profile==3||southpaw_input_is_host())audio_session_mute_poll(mute_background,active&&!IsIconic(game_window));else audio_focus_poll(mute_background,active&&!IsIconic(game_window));}
     int controller_active=active&&!input_redirected();
     if(GetTickCount64()>=next_gamebar_read){refresh_gamebar();next_gamebar_read=GetTickCount64()+1000;}
     int f10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;

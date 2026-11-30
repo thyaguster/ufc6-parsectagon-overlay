@@ -211,6 +211,10 @@ if ($Test) {
     if ($LASTEXITCODE) { throw 'Audio focus fixture compilation failed' }
     & .build/audio_focus_test.exe
     if ($LASTEXITCODE) { throw 'Audio focus fixture failed' }
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Isrc tests/progression_notice_test.c -o .build/progression_notice_test.exe
+    if ($LASTEXITCODE) { throw 'Progression notice fixture compilation failed' }
+    & .build/progression_notice_test.exe
+    if ($LASTEXITCODE) { throw 'Progression notice fixture failed' }
     & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Isrc tests/replay_cinematic_test.c -o .build/replay_cinematic_test.exe
     if ($LASTEXITCODE) { throw 'Replay cinematic fixture compilation failed' }
     & .build/replay_cinematic_test.exe
