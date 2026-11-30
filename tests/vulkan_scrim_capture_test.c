@@ -40,9 +40,18 @@ int main(void){
     WritePrivateProfileStringW(L"Menu",L"UIScale",L"100",test_settings);
     WritePrivateProfileStringW(L"Menu",L"WindowSize",L"0",test_settings);
     HINSTANCE app=GetModuleHandleW(NULL);
-    WNDCLASSW wc={0};wc.lpfnWndProc=proc;wc.hInstance=app;wc.lpszClassName=L"VulkanMenuSmoke";RegisterClassW(&wc);
+    WNDCLASSW wc={0};wc.lpfnWndProc=proc;wc.hInstance=app;
+#ifdef UFC6_GENERIC_HOST_FIXTURE
+    wc.lpszClassName=L"SDL_app";
+#else
+    wc.lpszClassName=L"VulkanMenuSmoke";
+#endif
+    RegisterClassW(&wc);
     HWND window=CreateWindowW(wc.lpszClassName,L"Vulkan menu isolated test",WS_OVERLAPPEDWINDOW,0,0,1024,768,NULL,NULL,app,NULL);
     if(!window)return 1;
+#ifdef UFC6_GENERIC_HOST_FIXTURE
+    ShowWindow(window,SW_SHOWNOACTIVATE);
+#endif
     HMODULE loader=LoadLibraryExW(L"vulkan-1.dll",NULL,LOAD_LIBRARY_SEARCH_SYSTEM32);
     if(!loader){puts("Vulkan loader missing");return 1;}
     PFN_vkGetInstanceProcAddr gipa=(PFN_vkGetInstanceProcAddr)GetProcAddress(loader,"vkGetInstanceProcAddr");

@@ -138,12 +138,25 @@ static Device *device_for(void *handle) {
     for(int i=0;i<MAX_DEVICES;++i)if(devices[i].device&&devices[i].key==key)return &devices[i];
     return NULL;
 }
+static BOOL CALLBACK find_generic_game_window(HWND window,LPARAM result) {
+    DWORD pid=0;wchar_t cls[80];
+    GetWindowThreadProcessId(window,&pid);
+    if(pid!=GetCurrentProcessId()||!IsWindowVisible(window)||GetWindow(window,GW_OWNER))return TRUE;
+    if(GetClassNameW(window,cls,80)&&!lstrcmpW(cls,L"SDL_app")){
+        *(BOOL*)result=TRUE;return FALSE;
+    }
+    return TRUE;
+}
 static void bind_menu(void) {
     if(render_menu)return;
     wchar_t executable[MAX_PATH];if(!GetModuleFileNameW(NULL,executable,MAX_PATH))return;
     wchar_t *exe_slash=wcsrchr(executable,L'\\');if(!exe_slash)return;
     const wchar_t *exe_name=exe_slash+1;
-    if(lstrcmpiW(exe_name,L"UFC 6.exe")&&lstrcmpiW(exe_name,L"UFC 6 Parsec.exe")&&lstrcmpiW(exe_name,L"UFC 6 novo.exe"))return;
+    int generic=!lstrcmpiW(exe_name,L"southpaw.exe")||!lstrcmpiW(exe_name,L"kyty_emulator.exe");
+    if(lstrcmpiW(exe_name,L"UFC 6.exe")&&lstrcmpiW(exe_name,L"UFC 6 Parsec.exe")&&lstrcmpiW(exe_name,L"UFC 6 novo.exe")&&!generic)return;
+    /* Southpaw's launcher and engine share an executable. A launcher Vulkan
+     * probe must not bind the game overlay; wait for its visible SDL window. */
+    if(generic){BOOL game_window=FALSE;EnumWindows(find_generic_game_window,(LPARAM)&game_window);if(!game_window)return;}
     /* A launcher can probe Vulkan with inherited layer settings. Never load
      * controller hooks into that launcher or any other process. */
     wchar_t path[MAX_PATH];

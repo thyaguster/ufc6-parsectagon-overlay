@@ -4709,8 +4709,8 @@ static DWORD WINAPI worker(void *unused) {
 #ifdef UFC4_OVERLAY
         log_line("UFC 4 host detected: overlay running with SDL3 input hooks.");
 #else
-        if (leaf && !_wcsicmp(leaf, L"kyty_emulator.exe")) {
-            log_line("Clean Kyty host detected: overlay running without host controller hooks.");
+        if (leaf && (!_wcsicmp(leaf, L"kyty_emulator.exe") || !_wcsicmp(leaf, L"southpaw.exe"))) {
+            log_line("Generic Kyty/Southpaw host detected: overlay running without unverified host controller hooks.");
         } else {
             return 0;
         }
