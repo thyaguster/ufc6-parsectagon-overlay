@@ -1,0 +1,21 @@
+#ifndef UFC6_SOUTHPAW_INPUT_H
+#define UFC6_SOUTHPAW_INPUT_H
+#include <stdint.h>
+#ifdef UFC4_OVERLAY
+static inline int southpaw_input_install(void){return 0;}
+static inline void southpaw_input_block(int enabled){(void)enabled;}
+static inline uint32_t southpaw_input_masks(void){return 0;}
+#else
+/* 0: another host, 1: verified hooks installed, -1: unsupported Southpaw build. */
+int southpaw_input_install(void);
+void southpaw_input_block(int enabled);
+uint32_t southpaw_input_masks(void);
+#endif
+#ifdef SOUTHPAW_INPUT_TEST
+typedef int (__attribute__((sysv_abi)) *SouthpawReadState)(int,void*);
+typedef int (__attribute__((sysv_abi)) *SouthpawRead)(int,void*,int);
+void southpaw_input_test_originals(SouthpawReadState state,SouthpawRead read);
+int southpaw_input_test_state(int handle,void *data);
+int southpaw_input_test_read(int handle,void *data,int count);
+#endif
+#endif

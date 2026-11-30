@@ -14,6 +14,8 @@
 #include <objbase.h>
 #include "exact_hooks.h"
 #include "menu_state.h"
+#include "keyboard_navigation.h"
+#include "southpaw_input.h"
 #include "lobby_bridge.h"
 #include "fight_report_export.h"
 #include "overlay_widget.h"
@@ -476,7 +478,7 @@ static void refresh_native_players(void){
     if(test_mode){native_manager=(void*)1;native_primary_id=test_primary_id;native_secondary_id=test_secondary_id;return;}
 #endif
     native_primary_id=-1;native_secondary_id=-1;native_manager=NULL;native_secondary_manager=NULL;
-    if(!engine_base)return;
+    if(!engine_base||engine_profile<1||engine_profile>3)return;
     HANDLE self=GetCurrentProcess();void *manager=NULL;int primary=-1;
     uintptr_t controller_rva=engine_profile==3?NEW_CONTROLLER_RVA:CONTROLLER_RVA;
     if(!ReadProcessMemory(self,(void*)(engine_base+controller_rva),&manager,sizeof(manager),NULL)||!manager)return;
@@ -612,6 +614,7 @@ static void action(int result) {
         menu.visible=0;menu.draining=0;menu.armed=0;reset_menu_owner();
         log_line("Menu opening blocked: Vulkan renderer is inactive; game input remains available.");return;
     }
+    southpaw_input_block(menu.visible||menu.draining||photo_mode_blocks_input());
     /* Log page transitions only; no watermark/player name is recorded. */
     static int diagnostic_page=-1;
     if(result!=MENU_NONE&&diagnostic_page!=menu.page){diagnostic_page=menu.page;
@@ -4370,6 +4373,14 @@ static void tick(void) {
     int controller_active=active&&!input_redirected();
     if(GetTickCount64()>=next_gamebar_read){refresh_gamebar();next_gamebar_read=GetTickCount64()+1000;}
     int f10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
+    uint32_t keyboard_held=0;
+    const int navigation_keys[]={VK_UP,VK_DOWN,VK_LEFT,VK_RIGHT,VK_RETURN,VK_ESCAPE,VK_BACK,VK_PRIOR,VK_NEXT};
+    const uint32_t navigation_buttons[]={PAD_UP,PAD_DOWN,PAD_LEFT,PAD_RIGHT,PAD_A,PAD_B,PAD_B,PAD_LT,PAD_RT};
+    if(!test_mode){
+        for(unsigned i=0;i<sizeof(navigation_keys)/sizeof(navigation_keys[0]);++i)
+            if((GetAsyncKeyState(navigation_keys[i])&0x8000)&&!(navigation_keys[i]==VK_BACK&&menu.page==PAGE_FAVORITE_SEARCH))keyboard_held|=navigation_buttons[i];
+        if(GetAsyncKeyState(VK_TAB)&0x8000)keyboard_held|=(GetAsyncKeyState(VK_SHIFT)&0x8000)?PAD_LB:PAD_RB;
+    }
     int tab_key_down=((GetAsyncKeyState('Q')|GetAsyncKeyState('E'))&0x8000)!=0;
     static int tab_key_was_down;
     static unsigned char fav_key_was[256];
@@ -4446,6 +4457,7 @@ static void tick(void) {
             if(raw_owner>=0&&!raw_connected[raw_owner]){action(menu_close(&menu,MENU_RESUME));was_draining=1;}
         }
         if(wait_guide_release||wait_access_release)source|=PAD_MENU;
+        source|=keyboard_held;
         action(menu_tick(&menu, source, now, controller_active));
         if(raw_navigation){
             if(raw_owner<0&&menu.visible&&!wait_guide_release){
@@ -4478,7 +4490,16 @@ static void tick(void) {
         }
     }
     if((mouse_clicked||mouse_moved)&&!test_mode)lobby_pointer_screen(mouse_cursor,mouse_clicked);
+    static KeyboardNavigation keyboard_navigation;
+    uint32_t keyboard_action=keyboard_navigation_step(&keyboard_navigation,keyboard_held,now,
+        active&&menu.visible&&!menu.draining&&!menu.capturing&&!menu.key_capturing&&!menu.photo_active);
+    if(keyboard_action)action(menu_button(&menu,keyboard_action,1));
+    southpaw_input_block(menu.visible||menu.draining||photo_mode_blocks_input());
     poll_photo(active);
+    static int southpaw_capture_logged;
+    if(!southpaw_capture_logged&&southpaw_input_masks()){
+        southpaw_capture_logged=1;log_line("Southpaw: guest pad packets neutralized while overlay owns input.");
+    }
     int visible = menu.visible;
     LeaveCriticalSection(&lock);
     if (visible) {
@@ -4752,6 +4773,11 @@ static DWORD WINAPI worker(void *unused) {
     int move_xp_setting=GetPrivateProfileIntW(L"Menu",L"MoveXpMultiplier",1,settings_path);
     menu.move_xp_multiplier_index=move_xp_setting==2?1:move_xp_setting==5?2:move_xp_setting==10?3:0;
     while (!game_window) { EnumWindows(find_window, 0); Sleep(100); }
+    if(!test_mode){
+        int input=southpaw_input_install();
+        if(input<0){log_line("Southpaw input profile verification failed: menu disabled to prevent input passing through.");return 0;}
+        if(input>0)log_line("Southpaw d7101de8: verified SysV pad-read input capture installed.");
+    }
     WNDCLASSW wc = {0};
     wc.lpfnWndProc = overlay_proc; wc.hInstance = instance;
     wc.lpszClassName = L"UFC6QuitMenu"; wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
