@@ -16,6 +16,7 @@
 #include "menu_state.h"
 #include "keyboard_navigation.h"
 #include "southpaw_input.h"
+#include "southpaw_avatar.h"
 #include "input_icons.h"
 #include "input_icon_policy.h"
 #include "lobby_bridge.h"
@@ -747,13 +748,18 @@ static void avatar_change_mode(int desired){
     wchar_t error[160];int previous=avatar_readback_mode(performance_bin);
     if(previous<0){status(L"Unknown portrait repair state; no settings changed.");return;}
     if(desired==previous){status(L"Image readback is already in that mode.");return;}
-    LaunchConfig config;
-    if(!launch_config_load(performance_bin,&config)||config.custom){
-        status(L"Portrait repair needs the PORTHEON launch mode.");return;}
 #ifdef QUIT_MENU_TEST
     if(test_mode){EnterCriticalSection(&lock);menu.avatar_mode=desired;LeaveCriticalSection(&lock);
         status(L"Test portrait mode changed; no files or game were touched.");return;}
 #endif
+    if(southpaw_input_is_host()){
+        if(!southpaw_avatar_request(game_window,instance,desired,error,160)){status(error);return;}
+        EnterCriticalSection(&lock);menu_close(&menu,MENU_RESUME);LeaveCriticalSection(&lock);
+        ShowWindow(overlay,SW_HIDE);return;
+    }
+    LaunchConfig config;
+    if(!launch_config_load(performance_bin,&config)||config.custom){
+        status(L"Portrait repair needs the PORTHEON launch mode.");return;}
     if(!avatar_readback_set(performance_bin,desired,error,160)){status(error);return;}
     if(!menu_restart_game(game_window,instance)){
         wchar_t rollback[160];avatar_readback_set(performance_bin,previous,rollback,160);
@@ -1840,7 +1846,7 @@ static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const M
             if (i == 0) sec = L"CONTROLLER & BINDINGS";
         } else if (stab == 2) {
             if (i == 0) sec = L"LAUNCHER & STARTUP";
-            else if (i == 6) sec = L"AUDIO, REPLAYS & ONLINE";
+            else if (menu_setting_id(PAGE_GAME_SETTINGS,i) == SETTING_AUDIO_FOCUS) sec = L"AUDIO, REPLAYS & ONLINE";
         } else {
             if (i == 0) sec = L"SCREENSHOTS & UPDATES";
             else if (i == 4) sec = L"COMMUNITY & RESET";
@@ -1892,6 +1898,7 @@ static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const M
             case SETTING_DECISION_REPLAY: toggle = state->decision_replays; if (focused) foc_desc = L"Offer post-fight replays after decision wins."; break;
             case SETTING_INSTANT_REPLAY: toggle = state->instant_replay; if (focused) foc_desc = L"Enable Instant Replay inside the in-game pause menu for new offline fights."; break;
             case SETTING_REPLACE_ONLINE: toggle = state->replace_online_tab; if (focused) foc_desc = L"Replace the in-game Online tab with the Parsectagon multiplayer lobby."; break;
+            case SETTING_AVATAR_REPAIR: val = state->avatar_mode==AVATAR_READBACK_REPAIR?L"Finish repair":L"Open"; if(focused)foc_desc=L"Rebuild the Saved Careers portrait using temporary image readback."; break;
             case SETTING_GAME_ICONS: val = L"Launch"; if (focused) foc_desc = L"Launch the Controller Icons Mod tool to customize in-game button icons."; break;
             case SETTING_SCREENSHOT_UI: toggle = state->screenshot_include_ui; if (focused) foc_desc = L"Include the overlay itself when saving screenshots."; break;
             default: val = L"Open"; break;
@@ -2829,7 +2836,7 @@ static void draw_menu(HDC dc, RECT r) {
     RECT owner_rect={330,25,r.right-36,48};if(state.page==PAGE_MAIN||state.page==PAGE_CHEATS||state.page==PAGE_SETTINGS_HOME)text(dc,font_small,owner_label,owner_rect,paint_theme.muted,DT_RIGHT|DT_SINGLELINE);
     RECT sub = {38, 57, r.right - 36, 84};
     wchar_t lobby_detail[128]=L"Browse open rooms, then sign in and request to join in your browser.";
-    text(dc,font_small,conflict?L"Game Bar is using your controller.":state.page==PAGE_LOBBY_ACCOUNT?L"Link in your browser. Only fight reports can be uploaded.":state.page==PAGE_LOBBY?lobby_detail:state.page==PAGE_AVATAR_REPAIR?L"Rebuild a striped Saved Careers portrait.":state.page==PAGE_AVATAR_ALWAYS?L"Experimental: may affect performance. Restart required.":state.page==PAGE_WELCOME?L"Welcome. Review your settings and compatibility.":state.page==PAGE_STARTUP?L"Skip title input and known offline network warnings.":state.page==PAGE_STARTUP_CONFIRM?L"Save progress first. The game will close and relaunch.":state.page==PAGE_PERFORMANCE?L"PORTHEON settings. Restart the game to apply.":state.page==PAGE_PERFORMANCE_RESTART?L"Save these settings and relaunch through PORTHEON.":state.page==PAGE_PERFORMANCE_DISCARD?L"Your performance edits have not been saved.":state.page==PAGE_PHOTO_EFFECTS?L"Live preview in Photo Mode. Left/right adjusts.":state.page==PAGE_PHOTO_WATERMARK?L"Uses your PORTHEON player name. Saved in photos.":state.page==PAGE_PHOTO?L"Free camera, zoom and freeze during a fight.":state.page==PAGE_PHOTO_CONTROLS?L"Close the overlay to control the camera. Esc exits.":state.page==PAGE_KEYBINDS?L"Assign keyboard keys and controller combinations.":state.page==PAGE_BINDING?L"Choose an input to record or clear.":state.page==PAGE_THEME?L"From config follows the launcher theme file.":state.page==PAGE_QUIT?L"Close " OVERLAY_GAME_NAME L" normally through your launcher.":state.page==PAGE_BACKUPS?L"Save in " OVERLAY_GAME_NAME L" first; wait for autosave to finish.":state.page==PAGE_GAME_ICONS?L"Choose game prompts; edit keyboard and controller mappings.":state.page==PAGE_GAME_ICONS_CONFIRM?L"Your game will close and restart through your launcher.":state.page==PAGE_CAREER_ADD?L"Career changes are included in normal game saves.":state.page==PAGE_CHEATS?L"Stamina and health apply to Player 1.":state.page==PAGE_SCREENSHOT?(state.screenshot_overlay?L"Game and overlay saved together.":L"Clean game frame saved. The overlay is excluded."):state.page==PAGE_RESET?L"Restore overlay and launcher defaults?":state.page==PAGE_SETTINGS_HOME?L"Choose a category.":state.page==PAGE_APPEARANCE?L"Theme, size and menu style.":state.page==PAGE_CONTROLS?L"Shortcuts and controller access.":state.page==PAGE_GAME_SETTINGS?L"Launcher, startup screens and game controller icons.":state.page==PAGE_EXPERIMENTAL?L"Experimental game controls and portrait repair.":state.page==PAGE_TOOLS?L"Screenshots, updates, support and reset.":state.page==PAGE_SETTINGS?L"Customize your overlay":state.page==PAGE_RESTART?L"Close this session and use the saved launcher settings.":menu_power_page(&state)?(state.shutdown_countdown?L"You can still cancel before the countdown ends.":(state.page==PAGE_REBOOT?(menu_auto_launch(&state)?L"Game auto-launch: On. Change in Settings.":L"Game auto-launch: Off. Change in Settings."):L"Close the game and turn off this PC.")):L"What would you like to do?",sub,conflict?RGB(255,196,94):paint_theme.muted,DT_LEFT);
+    text(dc,font_small,conflict?L"Game Bar is using your controller.":state.page==PAGE_LOBBY_ACCOUNT?L"Link in your browser. Only fight reports can be uploaded.":state.page==PAGE_LOBBY?lobby_detail:state.page==PAGE_AVATAR_REPAIR?L"Rebuild a striped Saved Careers portrait.":state.page==PAGE_AVATAR_ALWAYS?L"Experimental: may affect performance. Restart required.":state.page==PAGE_WELCOME?L"Welcome. Review your settings and compatibility.":state.page==PAGE_STARTUP?L"Skip title input and known offline network warnings.":state.page==PAGE_STARTUP_CONFIRM?L"Save progress first. The game will close and relaunch.":state.page==PAGE_PERFORMANCE?L"PORTHEON settings. Restart the game to apply.":state.page==PAGE_PERFORMANCE_RESTART?L"Save these settings and relaunch through PORTHEON.":state.page==PAGE_PERFORMANCE_DISCARD?L"Your performance edits have not been saved.":state.page==PAGE_PHOTO_EFFECTS?L"Live preview in Photo Mode. Left/right adjusts.":state.page==PAGE_PHOTO_WATERMARK?L"Uses your PORTHEON player name. Saved in photos.":state.page==PAGE_PHOTO?L"Free camera, zoom and freeze during a fight.":state.page==PAGE_PHOTO_CONTROLS?L"Close the overlay to control the camera. Esc exits.":state.page==PAGE_KEYBINDS?L"Assign keyboard keys and controller combinations.":state.page==PAGE_BINDING?L"Choose an input to record or clear.":state.page==PAGE_THEME?L"From config follows the launcher theme file.":state.page==PAGE_QUIT?L"Close " OVERLAY_GAME_NAME L" normally through your launcher.":state.page==PAGE_BACKUPS?L"Save in " OVERLAY_GAME_NAME L" first; wait for autosave to finish.":state.page==PAGE_GAME_ICONS?L"Choose game prompts; edit keyboard and controller mappings.":state.page==PAGE_GAME_ICONS_CONFIRM?L"Your game will close and restart through your launcher.":state.page==PAGE_CAREER_ADD?L"Career changes are included in normal game saves.":state.page==PAGE_CHEATS?L"Stamina and health apply to Player 1.":state.page==PAGE_SCREENSHOT?(state.screenshot_overlay?L"Game and overlay saved together.":L"Clean game frame saved. The overlay is excluded."):state.page==PAGE_RESET?L"Restore overlay and launcher defaults?":state.page==PAGE_SETTINGS_HOME?L"Choose a category.":state.page==PAGE_APPEARANCE?L"Theme, size and menu style.":state.page==PAGE_CONTROLS?L"Shortcuts and controller access.":state.page==PAGE_GAME_SETTINGS?L"Launcher, startup screens and game controller icons.":state.page==PAGE_EXPERIMENTAL?L"Experimental game controls and image readback.":state.page==PAGE_TOOLS?L"Screenshots, updates, support and reset.":state.page==PAGE_SETTINGS?L"Customize your overlay":state.page==PAGE_RESTART?L"Close this session and use the saved launcher settings.":menu_power_page(&state)?(state.shutdown_countdown?L"You can still cancel before the countdown ends.":(state.page==PAGE_REBOOT?(menu_auto_launch(&state)?L"Game auto-launch: On. Change in Settings.":L"Game auto-launch: Off. Change in Settings."):L"Close the game and turn off this PC.")):L"What would you like to do?",sub,conflict?RGB(255,196,94):paint_theme.muted,DT_LEFT);
     const wchar_t *welcome_labels[]={L"Continue to overlay"};
     const wchar_t *avatar_repair_labels[]={state.avatar_mode==1?L"Finish repair and restart":state.avatar_mode==2?L"Already enabled":L"Start repair and restart",L"Back"};
     const wchar_t *avatar_always_labels[]={L"Cancel",state.avatar_mode==2?L"Turn Off and restart":L"Turn On and restart"};
@@ -3130,7 +3137,7 @@ static void draw_menu(HDC dc, RECT r) {
                     if (i == 0) sec = L"CONTROLLER & BINDINGS";
                 } else if (stab == 2) {
                     if (i == 0) sec = L"LAUNCHER & STARTUP";
-                    else if (i == 6) sec = L"AUDIO, REPLAYS & ONLINE";
+                    else if (menu_setting_id(PAGE_GAME_SETTINGS,i) == SETTING_AUDIO_FOCUS) sec = L"AUDIO, REPLAYS & ONLINE";
                 } else {
                     if (i == 0) sec = L"SCREENSHOTS & UPDATES";
                     else if (i == 4) sec = L"COMMUNITY & RESET";
@@ -3182,6 +3189,7 @@ static void draw_menu(HDC dc, RECT r) {
                     case SETTING_INSTANT_REPLAY: toggle = state.instant_replay; if (focused) foc_desc = L"Enable Instant Replay inside the in-game pause menu for new offline fights."; break;
                     case SETTING_REPLACE_ONLINE: toggle = state.replace_online_tab; if (focused) foc_desc = L"Replace the in-game Online tab with the Parsectagon multiplayer lobby."; break;
                     case SETTING_SCREENSHOT_UI: toggle = state.screenshot_include_ui; if (focused) foc_desc = L"Include the overlay itself when saving screenshots."; break;
+                    case SETTING_AVATAR_REPAIR: val = state.avatar_mode==AVATAR_READBACK_REPAIR?L"Finish repair":L"Open"; if(focused)foc_desc=L"Rebuild the Saved Careers portrait using temporary image readback."; break;
                     case SETTING_BACK: val = L"Back"; if (focused) foc_desc = L"Return to the main overlay."; break;
                     default: val = L"Open"; break;
                 }
@@ -3441,10 +3449,10 @@ static void draw_menu(HDC dc, RECT r) {
             wcscpy(detail2,L"Upload-only key. Your password stays in the browser.");
         }else if(state.page==PAGE_AVATAR_REPAIR||state.page==PAGE_AVATAR_ALWAYS){
             const wchar_t *steps[4];
-            if(state.page==PAGE_AVATAR_ALWAYS){steps[0]=L"Read back GPU images on every game launch.";steps[1]=L"Untested in long gameplay; performance may drop.";steps[2]=L"Applies to both PORTHEON UFC 6 engines.";steps[3]=L"Restart to apply; Off restores your prior setting.";}
-            else if(state.avatar_mode==1){steps[0]=L"Image readback is On for this repair session.";steps[1]=L"Open Edit Appearance; save without changes.";steps[2]=L"Check the portrait in Saved Careers.";steps[3]=L"Finish restores settings and restarts UFC 6.";}
+            if(state.page==PAGE_AVATAR_ALWAYS){steps[0]=L"Read back GPU images on every game launch.";steps[1]=L"Untested in long gameplay; performance may drop.";steps[2]=(southpaw_input_is_host()?L"Applies to the UFC 6 entry in Southpaw settings.":L"Applies to both PORTHEON UFC 6 engines.");steps[3]=L"Restart to apply; Off restores your prior setting.";}
+            else if(state.avatar_mode==1){steps[0]=L"Image readback is On for this repair session.";steps[1]=L"Open Edit Appearance; save without changes.";steps[2]=L"Check the portrait in Saved Careers.";steps[3]=(southpaw_input_is_host()?L"Finish restores settings and restarts Southpaw.":L"Finish restores settings and restarts UFC 6.");}
             else if(state.avatar_mode==2){steps[0]=L"Image readback is already always On.";steps[1]=L"Open Edit Appearance; save without changes.";steps[2]=L"Check the portrait in Saved Careers.";steps[3]=L"Use the switch to turn readback Off later.";}
-            else{steps[0]=L"Save your game progress before starting.";steps[1]=L"Restart UFC 6 with image readback On.";steps[2]=L"Open Edit Appearance; save without changes.";steps[3]=L"Return here; Finish restores settings and restarts.";}
+            else{steps[0]=L"Save your game progress before starting.";steps[1]=(southpaw_input_is_host()?L"Southpaw restarts; launch UFC 6 afterward.":L"Restart UFC 6 with image readback On.");steps[2]=L"Open Edit Appearance; save without changes.";steps[3]=L"Return here; Finish restores settings and restarts.";}
             for(int i=0;i<4;++i){RECT step={56,142+i*30,r.right-56,170+i*30};text(dc,font_small,steps[i],step,i==1&&state.page==PAGE_AVATAR_ALWAYS?RGB(245,190,88):paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);}
         }else if(state.page==PAGE_SCREENSHOT){swprintf(detail,256,L"Saved file: %ls",filename);}
         else if(state.page==PAGE_CAREER_ADD){wchar_t amount[32],balance[32];int kind=state.career_kind;format_number((kind==CAREER_GRADES||kind==CAREER_MOVES)?0:kind==CAREER_DAYS?7:kind==CAREER_FITNESS?100:menu_career_amount(&state,kind),amount);format_number((kind==CAREER_GRADES||kind==CAREER_MOVES)?0:kind==CAREER_DAYS?career_state.training_days:kind==CAREER_FITNESS?career_state.fitness/100:career_state.balance[kind],balance);swprintf(detail,256,kind==CAREER_MOVES?L"Upgrade %ls to 5★":kind==CAREER_GRADES?L"Set every sparring challenge pack to Grade A":kind==CAREER_DAYS?L"Restore 7 days in this training week":kind==CAREER_FITNESS?L"Set this career fighter to 100%% fitness":kind==0?L"Add $%ls to this career":L"Add %ls skill points to this career",kind==CAREER_MOVES?move_group_label(state.move_group_index):amount);swprintf(detail2,256,kind==CAREER_MOVES?L"Unlearned slots stay untouched. Save normally.":kind==CAREER_GRADES?L"Includes unattempted packs. Save normally.":kind==CAREER_DAYS?L"Current training days: %ls":kind==CAREER_FITNESS?L"Current fitness: %ls%%":kind==0?L"Current balance: $%ls":L"Current skill points: %ls",balance);}
@@ -3469,13 +3477,13 @@ static void draw_menu(HDC dc, RECT r) {
         if(state.page==PAGE_AVATAR_ALWAYS){
             steps[0]=L"Read back GPU images on every game launch.";
             steps[1]=L"Untested in long gameplay; performance may drop.";
-            steps[2]=L"Applies to both PORTHEON UFC 6 engines.";
+            steps[2]=(southpaw_input_is_host()?L"Applies to the UFC 6 entry in Southpaw settings.":L"Applies to both PORTHEON UFC 6 engines.");
             steps[3]=L"Restart to apply; Off restores your prior setting.";
         }else if(state.avatar_mode==1){
             steps[0]=L"Image readback is On for this repair session.";
             steps[1]=L"Open Edit Appearance; save without changes.";
             steps[2]=L"Check the portrait in Saved Careers.";
-            steps[3]=L"Finish restores settings and restarts UFC 6.";
+            steps[3]=(southpaw_input_is_host()?L"Finish restores settings and restarts Southpaw.":L"Finish restores settings and restarts UFC 6.");
         }else if(state.avatar_mode==2){
             steps[0]=L"Image readback is already always On.";
             steps[1]=L"Open Edit Appearance; save without changes.";
@@ -3483,7 +3491,7 @@ static void draw_menu(HDC dc, RECT r) {
             steps[3]=L"Use the switch to turn readback Off later.";
         }else{
             steps[0]=L"Save your game progress before starting.";
-            steps[1]=L"Restart UFC 6 with image readback On.";
+            steps[1]=(southpaw_input_is_host()?L"Southpaw restarts; launch UFC 6 afterward.":L"Restart UFC 6 with image readback On.");
             steps[2]=L"Open Edit Appearance; save without changes.";
             steps[3]=L"Return here; Finish restores settings and restarts.";
         }

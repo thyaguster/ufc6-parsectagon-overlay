@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include "avatar_readback.h"
+#include "southpaw_avatar.h"
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
@@ -29,6 +30,7 @@ static int stored_mode(const wchar_t *state){
     return mode>=AVATAR_READBACK_REPAIR&&mode<=AVATAR_READBACK_ALWAYS?mode:-1;
 }
 int avatar_readback_mode(const wchar_t *engine){
+    if(southpaw_avatar_is_dir(engine))return southpaw_avatar_mode(engine);
     wchar_t root[MAX_PATH],ini[MAX_PATH],state[MAX_PATH],files[2][MAX_PATH];int available;
     if(!paths(engine,root,ini,state,files,&available))return AVATAR_READBACK_OFF;
     return GetFileAttributesW(state)==INVALID_FILE_ATTRIBUTES?AVATAR_READBACK_OFF:stored_mode(state);

@@ -336,18 +336,26 @@ try:
         print("PASS: first-run panel, old-version notice, acknowledgement and unclipped rendering.")
         raise SystemExit(0)
     if args.avatar:
-        for _ in range(4):press(0x40)
-        press(0x4000);press(0x40);press(0x40);press(0x4000)
-        for _ in range(6):press(0x40)
-        press(0x4000);press(0x40);press(0x40);press(0x4000)
+        dll.MenuTestCapturePage(20,4,6,0);pump(.12)
+        press(0x4000)
+        assert dll.MenuTestPage()==33
         render("avatar-repair-start.png")
         press(0x4000)
         render("avatar-repair-active.png")
-        press(0x2000);press(0x40);press(0x4000)
+        press(0x4000) # Finish the test repair before testing always-on readback.
+        dll.MenuTestCapturePage(31,4,1,0);pump(.12)
+        press(0x4000)
+        assert dll.MenuTestPage()==34
         render("avatar-always-off.png")
         press(0x40);press(0x4000)
         render("avatar-always-on.png")
-        print("PASS: avatar repair steps and permanent-readback warning render without clipped text; test host touched no game settings.")
+        dll.MenuTestLayoutStyle(11)
+        dll.MenuTestCapturePage(20,4,6,0);pump(.12)
+        render("avatar-game-settings-modern.png")
+        press(0x4000)
+        assert dll.MenuTestPage()==33
+        render("avatar-repair-modern.png")
+        print("PASS: Game settings avatar repair, repair/finish steps and separate experimental always-on warning render without clipped text; no real settings changed.")
         raise SystemExit(0)
     if args.decision_replays or args.decision_replays_reload:
         k.GetPrivateProfileIntW.argtypes=[w.LPCWSTR,w.LPCWSTR,c.c_int,w.LPCWSTR]

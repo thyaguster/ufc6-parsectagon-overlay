@@ -13,6 +13,7 @@
 #include <wchar.h>
 #include <reason.h>
 #include "launch_config.h"
+#include "southpaw_avatar.h"
 
 static void log_line(const char *line) {
     wchar_t path[1100];GetModuleFileNameW(NULL,path,1100);wchar_t *s=wcsrchr(path,L'\\');
@@ -108,6 +109,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR arguments,int s
     (void)instance;(void)previous;(void)arguments;(void)show;
     int argc;LPWSTR *argv=CommandLineToArgvW(GetCommandLineW(),&argc);
     if(!argv)return 2;
+    int avatar_result=southpaw_avatar_helper(argc,argv);
+    if(avatar_result>=0){LocalFree(argv);return avatar_result;}
 #ifdef UFC6_POWER_TEST
     if(argc==2&&!wcscmp(argv[1],L"--test-cancel-watcher")){
         if(!resume_registration(L"test resume command",FALSE))return 8;

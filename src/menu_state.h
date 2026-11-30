@@ -111,9 +111,9 @@ static int menu_setting_id(int page,int row){
     static const int tools[]={SETTING_SCREENSHOTS,SETTING_SCREENSHOT_UI,SETTING_LINK_PARSECTAGON,SETTING_LINK_DISCORD,SETTING_LINK_GITHUB,SETTING_RESET,SETTING_BACK};
     static const int experimental[]={SETTING_STARTUP_POPUPS,SETTING_BACK};
 #else
-    static const int game[]={SETTING_LAUNCHER,SETTING_AUTO_LAUNCH,SETTING_GAME_ICONS,SETTING_SKIP_SPLASHES,SETTING_SUPPRESS_ONLINE_NOTICES,SETTING_STARTUP_PATCH,SETTING_EXPERIMENTAL,SETTING_AUDIO_FOCUS,SETTING_DECISION_REPLAY,SETTING_INSTANT_REPLAY,SETTING_REPLACE_ONLINE,SETTING_BACK};
+    static const int game[]={SETTING_LAUNCHER,SETTING_AUTO_LAUNCH,SETTING_GAME_ICONS,SETTING_SKIP_SPLASHES,SETTING_SUPPRESS_ONLINE_NOTICES,SETTING_STARTUP_PATCH,SETTING_AVATAR_REPAIR,SETTING_EXPERIMENTAL,SETTING_AUDIO_FOCUS,SETTING_DECISION_REPLAY,SETTING_INSTANT_REPLAY,SETTING_REPLACE_ONLINE,SETTING_BACK};
     static const int tools[]={SETTING_SCREENSHOTS,SETTING_SCREENSHOT_UI,SETTING_UPDATE,SETTING_DIAGNOSTICS,SETTING_LINK_PARSECTAGON,SETTING_LINK_DISCORD,SETTING_LINK_GITHUB,SETTING_RESET,SETTING_BACK};
-    static const int experimental[]={SETTING_STARTUP_POPUPS,SETTING_AVATAR_REPAIR,SETTING_AVATAR_ALWAYS,SETTING_BACK};
+    static const int experimental[]={SETTING_STARTUP_POPUPS,SETTING_AVATAR_ALWAYS,SETTING_BACK};
 #endif
     return page==PAGE_APPEARANCE?appearance[row]:page==PAGE_CONTROLS?controls[row]:page==PAGE_GAME_SETTINGS?game[row]:page==PAGE_TOOLS?tools[row]:page==PAGE_EXPERIMENTAL?experimental[row]:row;
 }
@@ -153,7 +153,7 @@ static inline int topbar_settings_count(const MenuState *s){
 #ifdef UFC4_OVERLAY
     static const int counts[4]={10,4,7,6};
 #else
-    static const int counts[4]={10,4,11,8};
+    static const int counts[4]={10,4,12,8};
 #endif
     return counts[(s->settings_subtab>=0&&s->settings_subtab<4)?s->settings_subtab:0];
 }
@@ -175,8 +175,8 @@ static void menu_return_setting(MenuState *s,int id){
     if(id==SETTING_STARTUP_POPUPS){s->page=PAGE_EXPERIMENTAL;s->selection=0;return;}
     const int pages[]={PAGE_APPEARANCE,PAGE_CONTROLS,PAGE_GAME_SETTINGS,PAGE_TOOLS},counts[]={10,4,7,6};
 #else
-    if(id==SETTING_STARTUP_POPUPS||id==SETTING_AVATAR_REPAIR||id==SETTING_AVATAR_ALWAYS){s->page=PAGE_EXPERIMENTAL;s->selection=id==SETTING_STARTUP_POPUPS?0:id==SETTING_AVATAR_REPAIR?1:2;return;}
-    const int pages[]={PAGE_APPEARANCE,PAGE_CONTROLS,PAGE_GAME_SETTINGS,PAGE_TOOLS},counts[]={10,4,11,8};
+    if(id==SETTING_STARTUP_POPUPS||id==SETTING_AVATAR_ALWAYS){s->page=PAGE_EXPERIMENTAL;s->selection=id==SETTING_STARTUP_POPUPS?0:1;return;}
+    const int pages[]={PAGE_APPEARANCE,PAGE_CONTROLS,PAGE_GAME_SETTINGS,PAGE_TOOLS},counts[]={10,4,12,8};
 #endif
     for(int p=0;p<4;++p)for(int i=0;i<counts[p];++i)if(menu_setting_id(pages[p],i)==id){
         if(menu_is_top_edge_layout(s)){s->page=PAGE_MAIN;s->topbar_tab=TOPBAR_SETTINGS;s->settings_subtab=p;s->selection=i;return;}
@@ -329,7 +329,7 @@ static int menu_rows(const MenuState *s) {
 #ifdef UFC4_OVERLAY
 8
 #else
-12
+13
 #endif
 ):s->page==PAGE_TOOLS?(
 #ifdef UFC4_OVERLAY
@@ -341,7 +341,7 @@ static int menu_rows(const MenuState *s) {
 #ifdef UFC4_OVERLAY
 2
 #else
-4
+3
 #endif
 ):s->page==PAGE_KEYBINDS?(BIND_COUNT+1):s->page==PAGE_BINDING?5:s->page==PAGE_THEME?7:s->page==PAGE_MAIN?MAIN_COUNT:s->page==PAGE_SETTINGS?SETTING_COUNT:s->page==PAGE_FIGHTER_STATS?(s->stat_category==0?10:(3+menu_stat_cat_count(s->stat_category))):s->page==PAGE_CHEATS?(
 #ifdef UFC4_OVERLAY
@@ -560,10 +560,10 @@ static int menu_button(MenuState *s,uint32_t button,int down) {
     if(button==PAD_B) {
         if(s->page==PAGE_WELCOME){s->page=PAGE_MAIN;s->selection=MAIN_RESUME;s->armed=0;return MENU_WELCOME_DONE;}
         if(s->page==PAGE_STARTUP_CONFIRM){s->page=PAGE_STARTUP;s->selection=s->startup_patch_enable?0:1;s->armed=0;return MENU_CHANGED;}
-        if(s->page==PAGE_AVATAR_REPAIR){s->page=PAGE_EXPERIMENTAL;s->selection=1;s->armed=0;return MENU_CHANGED;}
-        if(s->page==PAGE_AVATAR_ALWAYS){s->page=PAGE_EXPERIMENTAL;s->selection=2;s->armed=0;return MENU_CHANGED;}
+        if(s->page==PAGE_AVATAR_REPAIR){menu_return_setting(s,SETTING_AVATAR_REPAIR);s->armed=0;return MENU_CHANGED;}
+        if(s->page==PAGE_AVATAR_ALWAYS){menu_return_setting(s,SETTING_AVATAR_ALWAYS);s->armed=0;return MENU_CHANGED;}
         if(s->page==PAGE_STARTUP){menu_return_setting(s,SETTING_STARTUP_PATCH);return MENU_CHANGED;}
-        if(s->page==PAGE_EXPERIMENTAL){s->page=PAGE_GAME_SETTINGS;s->selection=6;s->armed=0;return MENU_CHANGED;}
+        if(s->page==PAGE_EXPERIMENTAL){menu_return_setting(s,SETTING_EXPERIMENTAL);s->armed=0;return MENU_CHANGED;}
         if(s->page==PAGE_PERFORMANCE_RESTART||s->page==PAGE_PERFORMANCE_DISCARD){int page=s->page;s->page=PAGE_PERFORMANCE;s->selection=page==PAGE_PERFORMANCE_RESTART?PERF_RESTART:PERF_BACK;s->armed=0;return MENU_CHANGED;}
         if(s->page==PAGE_PERFORMANCE){s->page=s->performance_dirty?PAGE_PERFORMANCE_DISCARD:PAGE_SETTINGS_HOME;s->selection=s->performance_dirty?0:4;s->armed=0;return MENU_CHANGED;}
         if(s->page==PAGE_PHOTO_EFFECTS||s->page==PAGE_PHOTO_WATERMARK){int page=s->page;s->page=PAGE_PHOTO;s->selection=page==PAGE_PHOTO_EFFECTS?9:10;s->armed=0;return MENU_CHANGED;}
@@ -998,7 +998,7 @@ static int menu_button(MenuState *s,uint32_t button,int down) {
     if(menu_setting_page(s->page)&&s->page!=PAGE_SETTINGS){
         int page=s->page,row=s->selection,id=menu_setting_id(page,row);
         if(id==SETTING_EXPERIMENTAL&&button==PAD_A){s->page=PAGE_EXPERIMENTAL;s->selection=0;s->armed=0;return MENU_CHANGED;}
-        if(page==PAGE_EXPERIMENTAL&&id==SETTING_BACK&&button==PAD_A){s->page=PAGE_GAME_SETTINGS;s->selection=6;s->armed=0;return MENU_CHANGED;}
+        if(page==PAGE_EXPERIMENTAL&&id==SETTING_BACK&&button==PAD_A){menu_return_setting(s,SETTING_EXPERIMENTAL);s->armed=0;return MENU_CHANGED;}
         if(id==SETTING_BACK&&button==PAD_A){s->page=PAGE_SETTINGS_HOME;s->selection=page-PAGE_APPEARANCE;s->armed=0;return MENU_CHANGED;}
         s->page=PAGE_SETTINGS;s->selection=id;int result=menu_button(s,button,down);
         if(s->game_icons_from_overlay_change){s->game_icons_return_page=page;s->game_icons_return_selection=row;}
@@ -1044,12 +1044,12 @@ static int menu_button(MenuState *s,uint32_t button,int down) {
     }
     if(s->page==PAGE_AVATAR_REPAIR){
         if(button!=PAD_A)return MENU_NONE;
-        if(s->selection==1){s->page=PAGE_EXPERIMENTAL;s->selection=1;s->armed=0;return MENU_CHANGED;}
+        if(s->selection==1){menu_return_setting(s,SETTING_AVATAR_REPAIR);s->armed=0;return MENU_CHANGED;}
         s->armed=0;return s->avatar_mode==1?MENU_AVATAR_REPAIR_FINISH:s->avatar_mode==0?MENU_AVATAR_REPAIR_START:MENU_CHANGED;
     }
     if(s->page==PAGE_AVATAR_ALWAYS){
         if(button!=PAD_A)return MENU_NONE;
-        if(s->selection==0){s->page=PAGE_EXPERIMENTAL;s->selection=2;s->armed=0;return MENU_CHANGED;}
+        if(s->selection==0){menu_return_setting(s,SETTING_AVATAR_ALWAYS);s->armed=0;return MENU_CHANGED;}
         s->armed=0;return MENU_AVATAR_ALWAYS_CHANGED;
     }
     if(s->page==PAGE_GAME_ICONS){

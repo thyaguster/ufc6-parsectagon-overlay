@@ -19,7 +19,7 @@ python src/generate_lobby_brand.py --check
 if ($LASTEXITCODE) { throw 'Parsectagon brand data verification failed' }
 python src/generate_lobby_poster.py --check
 if ($LASTEXITCODE) { throw 'Parsectagon poster artwork verification failed' }
-$sources = @('src/quit_menu.c','src/lobby_bridge.c','src/fight_report_export.c','src/avatar_readback.c','src/version_proxy.c','src/exact_hooks.c','src/restart_client.c','src/gamebar_shortcut.c','src/gamebar_monitor.c','src/launch_config.c','src/launcher_dialog.c','src/screenshot_folder.c','src/live_cheats.c','src/cheat_bindings.c','src/career_cheats.c','src/game_icons.c','src/game_version.c','src/save_backups.c','src/overlay_preferences.c','src/startup_options.c','src/startup_prompts.c','src/progression_notice.c','src/instant_replay_gate.c','src/photo_mode.c','src/replay_controls.c','src/audio_focus.c','src/audio_session_mute.c','src/performance_settings.c','src/southpaw_input.c','src/input_icons.c')
+$sources = @('src/quit_menu.c','src/lobby_bridge.c','src/fight_report_export.c','src/avatar_readback.c','src/version_proxy.c','src/exact_hooks.c','src/restart_client.c','src/gamebar_shortcut.c','src/gamebar_monitor.c','src/launch_config.c','src/launcher_dialog.c','src/screenshot_folder.c','src/live_cheats.c','src/cheat_bindings.c','src/career_cheats.c','src/game_icons.c','src/game_version.c','src/save_backups.c','src/overlay_preferences.c','src/startup_options.c','src/startup_prompts.c','src/progression_notice.c','src/instant_replay_gate.c','src/photo_mode.c','src/replay_controls.c','src/audio_focus.c','src/audio_session_mute.c','src/performance_settings.c','src/southpaw_input.c','src/input_icons.c','src/southpaw_avatar.c')
 $flags = @('cc','-target','x86_64-windows-gnu','-O2','-Wall','-Wextra','-Werror','-shared','-DUFC6_ENGINE_COMPAT_SHARED','-Isrc','-lhid','-luser32','-lgdi32','-lkernel32','-ladvapi32','-lcomdlg32','-lwinhttp','-lshell32','-lole32','-luuid')
 if ($NoLobby) { $flags += '-DUFC6_ENABLE_LOBBY=0' }
 if ($Test) { $flags += '-DQUIT_MENU_TEST'; $output = 'dist/quit_menu_test.dll' }
@@ -28,7 +28,7 @@ else { $output = 'dist/version.dll' }
 if ($LASTEXITCODE) { throw "Compiler failed: $LASTEXITCODE" }
 & $compiler rc src/restart_helper.rc .build/restart_helper.res
 if ($LASTEXITCODE) { throw 'Restart helper resource compilation failed' }
-& $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -municode '-Wl,--subsystem,windows' src/restart_helper.c src/launch_config.c .build/restart_helper.res -lshell32 -lkernel32 -luser32 -ladvapi32 -o dist/ufc6_menu_restart.exe
+& $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -municode '-Wl,--subsystem,windows' src/restart_helper.c src/launch_config.c src/southpaw_avatar.c .build/restart_helper.res -lshell32 -lkernel32 -luser32 -ladvapi32 -o dist/ufc6_menu_restart.exe
 if ($LASTEXITCODE) { throw 'Restart helper compilation failed' }
 & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -shared -Isrc src/pthread_bridge.c src/pthread_bridge.def -lkernel32 -o dist/libwinpthread-1.dll
 if ($LASTEXITCODE) { throw 'Startup bridge compilation failed' }
@@ -168,10 +168,21 @@ if ($Test) {
     if ($LASTEXITCODE) { throw 'Performance test compilation failed' }
     & .build/performance_settings_test.exe
     if ($LASTEXITCODE) { throw 'Performance tests failed' }
-    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Isrc tests/avatar_readback_test.c src/avatar_readback.c -o .build/avatar_readback_test.exe
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Isrc tests/avatar_readback_test.c src/avatar_readback.c src/southpaw_avatar.c -luser32 -o .build/avatar_readback_test.exe
     if ($LASTEXITCODE) { throw 'Avatar readback test compilation failed' }
     & .build/avatar_readback_test.exe
     if ($LASTEXITCODE) { throw 'Avatar readback tests failed' }
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Wno-unused-function -Isrc tests/southpaw_avatar_test.c src/avatar_readback.c src/southpaw_avatar.c -luser32 -o .build/southpaw_avatar_test.exe
+    if ($LASTEXITCODE) { throw 'Southpaw avatar test compilation failed' }
+    & .build/southpaw_avatar_test.exe
+    if ($LASTEXITCODE) { throw 'Southpaw avatar tests failed' }
+    $avatarHandoff = Join-Path $root ('.build/southpaw-avatar-handoff-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path $avatarHandoff | Out-Null
+    Copy-Item -LiteralPath 'dist/ufc6_menu_restart.exe' -Destination (Join-Path $avatarHandoff 'ufc6_menu_restart.exe')
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -municode '-Wl,--subsystem,windows' tests/southpaw_avatar_host.c -luser32 -lshell32 -o (Join-Path $avatarHandoff 'southpaw.exe')
+    if ($LASTEXITCODE) { throw 'Southpaw avatar handoff fixture compilation failed' }
+    python tests/southpaw_avatar_handoff_test.py $avatarHandoff
+    if ($LASTEXITCODE) { throw 'Southpaw avatar handoff test failed' }
     & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Isrc tests/photo_watermark_test.c -lgdi32 -o .build/photo_watermark_test.exe
     if ($LASTEXITCODE) { throw 'Photo watermark test compilation failed' }
     & .build/photo_watermark_test.exe
@@ -288,7 +299,7 @@ if ($Test) {
     if ($LASTEXITCODE) { throw 'Harness compilation failed' }
     & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -municode tests/restart_fixture.c -lkernel32 -o .build/restart_fixture.exe
     if ($LASTEXITCODE) { throw 'Restart fixture compilation failed' }
-    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -municode '-Wl,--subsystem,windows' -DUFC6_POWER_TEST src/restart_helper.c src/launch_config.c -lshell32 -lkernel32 -luser32 -ladvapi32 -o .build/shutdown_helper_test.exe
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -municode '-Wl,--subsystem,windows' -DUFC6_POWER_TEST src/restart_helper.c src/launch_config.c src/southpaw_avatar.c -lshell32 -lkernel32 -luser32 -ladvapi32 -o .build/shutdown_helper_test.exe
     if ($LASTEXITCODE) { throw 'Shutdown test helper compilation failed' }
     New-Item -ItemType Directory -Force -Path '.build/startup-bridge' | Out-Null
     & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -shared tests/pthread_original_fixture.c -o .build/startup-bridge/ufc6_pthread_original.dll
