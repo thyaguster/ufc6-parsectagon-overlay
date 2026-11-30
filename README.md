@@ -33,9 +33,9 @@
 
 > **Upgrading from `ufc6-actions-overlay`:** `ufc6-parsectagon-overlay` is the direct successor to [ufc6-actions-overlay](https://github.com/thyaguster/ufc6-actions-overlay) and shares the same verified engine hooks, controller-icon patcher, Photo Mode, Replay controls, and Career/Live cheats. Keep `ufc6_pthread_original.dll` intact in `bin\`.
 
-Current Dynamic Octagon UI at 125% scale (fixture data; not an in-game capture):
+Current Dynamic Octagon UI captured in UFC 6 Pro mode on 2026-11-30, including the grid backdrop:
 
-![Current Dynamic Octagon layout](docs/screenshots/checkpoint-20261129/dynamic-octagon.png)
+![Current Dynamic Octagon layout in game](docs/screenshots/ingame-20261130/quick.png)
 
 ---
 
@@ -65,19 +65,27 @@ Switch layouts or 1-click presets live inside the overlay under **Settings → M
 
 Use **LB / RB** (or **L1 / R1** on PlayStation) to switch tabs, **D-Pad / Left Stick** to navigate, **A / Cross** to confirm, and **B / Circle** to go back or close.
 
+Main pages below use real in-game captures where available; layout comparisons and other settings images remain labeled renderer previews.
+
 ### Main Tabs
 | Quick actions & favorites | Live Cheats |
 | :---: | :---: |
-| ![Actions Tab](docs/screenshots/checkpoint-20261129/actions.png) | ![Cheats Tab](docs/screenshots/checkpoint-20261129/cheats.png) |
+| ![Actions Tab](docs/screenshots/ingame-20261130/quick.png) | ![Cheats Tab](docs/screenshots/ingame-20261130/cheats.png) |
 | **Photo Mode** | **Settings** |
-| ![Photo Tab](docs/screenshots/checkpoint-20261129/photo.png) | ![Settings Tab](docs/screenshots/checkpoint-20261129/settings.png) |
+| ![Photo Tab](docs/screenshots/ingame-20261130/photo.png) | ![Settings Tab](docs/screenshots/checkpoint-20261129/settings.png) |
+
+### Career Cheats
+
+![Career Cheats in game](docs/screenshots/ingame-20261130/career-cheats.png)
+
+[Stand-up, grappling and health controls](docs/SCREENSHOTS.md#career-cheats-in-game)
 
 ### Settings & Tool Subpages
 | Appearance & Theme | Controls & Keybinds |
 | :---: | :---: |
 | ![Appearance](docs/screenshots/checkpoint-20261129/appearance.png) | ![Controls](docs/screenshots/checkpoint-20261129/controls.png) |
 | **Game & Launcher** | **Performance Settings** |
-| ![Game & Launcher](docs/screenshots/checkpoint-20261129/game-launcher.png) | ![Performance](docs/screenshots/checkpoint-20261129/performance.png) |
+| ![Game & Launcher](docs/screenshots/ingame-20261130/game-launcher.png) | ![Performance](docs/screenshots/checkpoint-20261129/performance.png) |
 | **Files & Support** | **Photo Effects & Filters** |
 | ![Files & Support](docs/screenshots/checkpoint-20261129/files-support.png) | ![Photo Effects](docs/screenshots/checkpoint-20261129/photo-effects.png) |
 | **FPV / POV Camera (Beta)** | **Controller icon options** |

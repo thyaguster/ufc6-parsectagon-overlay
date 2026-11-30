@@ -1,20 +1,22 @@
 # Current overlay screenshots — v0.9.95 preview
 
-Regenerated on 2026-11-29 using a freshly compiled current UI test renderer and fixture data. Main pages use the installed Dynamic Octagon configuration (layout 11, preset 14, rounded panels, Parsectagon theme, 125% scale). These are UI previews, not new in-game captures. Historical images remain in the repository but are not used in this gallery.
+Real UFC 6 Pro captures from 2026-11-30 include the grid backdrop. These show the running game and its current career values. Remaining images are renderer previews, as described below.
+
+Regenerated on 2026-11-29 using a freshly compiled current UI test renderer and fixture data. Main pages use the installed Dynamic Octagon configuration (layout 11, preset 14, rounded panels, Parsectagon theme, 125% scale). Images in `checkpoint-20261129` are UI previews; images in `ingame-20261130` are real in-game captures. Historical images remain in the repository but are not used in this gallery.
 
 [Back to README](../README.md) · [Known issues and checkpoint](DEVELOPMENT-CHECKPOINT-20261129.md)
 
 ## Quick actions and favorites
 
-![Quick actions and favorites](screenshots/checkpoint-20261129/actions.png)
+![Quick actions and favorites](screenshots/ingame-20261130/quick.png)
 
 ## Cheats
 
-![Cheats](screenshots/checkpoint-20261129/cheats.png)
+![Cheats](screenshots/ingame-20261130/cheats.png)
 
 ## Photo
 
-![Photo](screenshots/checkpoint-20261129/photo.png)
+![Photo](screenshots/ingame-20261130/photo.png)
 
 ## FPV controls — head hiding remains unfinished
 
@@ -34,7 +36,7 @@ Regenerated on 2026-11-29 using a freshly compiled current UI test renderer and 
 
 ## Game and launcher
 
-![Game and launcher](screenshots/checkpoint-20261129/game-launcher.png)
+![Game and launcher](screenshots/ingame-20261130/game-launcher.png)
 
 ## Files and support
 
@@ -44,7 +46,17 @@ Regenerated on 2026-11-29 using a freshly compiled current UI test renderer and 
 
 ![Performance — unavailable fixture values](screenshots/checkpoint-20261129/performance.png)
 
-## Career and fighter controls
+## Career Cheats in game
+
+![Career Cheats](screenshots/ingame-20261130/career-cheats.png)
+
+![Stand-up stats](screenshots/ingame-20261130/career-standup.png)
+
+![Grappling stats](screenshots/ingame-20261130/career-grappling.png)
+
+![Health stats](screenshots/ingame-20261130/career-health.png)
+
+## Career and fighter controls — renderer preview
 
 ![Career and fighter controls](screenshots/checkpoint-20261129/career-stats.png)
 

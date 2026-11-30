@@ -54,3 +54,8 @@ The initial gallery forced legacy Top Bar layout 1. It has been replaced with 26
 The user confirmed the modern Dynamic Octagon interface with in-game screenshots, but the full-screen cage/grid backdrop was missing from the PNGs. The capture path read the frame before GPU overlay rendering and recomposed only the CPU menu raster. Overlay-inclusive screenshots now read the final GPU composition, including the scrim/grid, rather than rebuilding that composition on the CPU. Clean screenshots and startup-recognizer frames remain separate.
 
 `python tests/run_scrim_capture_gpu.py` passed on a real Vulkan device: the clean frame's unobstructed game pixels stayed uniform, both overlay-inclusive captures contained the identical GPU backdrop outside the menu, and concurrent startup probing remained supported. The fixture uses a distinct layer name and disables implicit layers to avoid accidentally testing the installed layer. Its PNG output stays inside the isolated workspace. The production layer also compiles with warnings treated as errors. This follow-up still needs an in-game screenshot check and is not included in the original v0.9.95 installer asset.
+
+
+### In-game gallery follow-up — 2026-11-30
+
+Captured the installed UFC 6 Pro session with native PNG screenshots, including the grid scrim. Saved Quick, Live Cheats, Career Cheats, Stand-up, Grappling, Health, Photo, and Game & Launcher in `screenshots/ingame-20261130`. Seven captures were supplied by the user; Quick was captured by the screenshot helper. These replace the corresponding renderer previews in the main gallery. Remaining comparison images retain fixture labels. The runtime screenshot fix is committed separately; this gallery update does not rebuild the original v0.9.95 installer.
