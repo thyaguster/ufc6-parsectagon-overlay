@@ -1814,22 +1814,6 @@ static void draw_inline_cheats_body(HDC dc, RECT drawer, int body_top, const Men
 #endif
     (void)bindings;
 }
-static void draw_icon_selector_row(HDC dc,RECT row,const MenuState *state,const OverlayTheme *theme,int style,int pill,int focus_id){
-    int selector_focus=focus_id==SETTING_ICONS,auto_focus=focus_id==SETTING_AUTO_ICONS;
-    int focused=selector_focus||auto_focus;
-    row_surface(dc,row,style,pill?12:6,focused?theme->focus:RGB(14,18,25),focused?theme->focus_border:theme->border);
-    if(focused)draw_focus_bar(dc,row,theme->accent);
-    RECT selector={row.right-408,row.top+5,row.right-232,row.bottom-5};
-    RECT label={row.left+14,row.top,selector.left-10,row.bottom};
-    text(dc,font_small,L"Overlay button icons",label,theme->text,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
-    value_chip(dc,selector,menu_overlay_icons_label(state->playstation_icons),selector_focus,1);
-    RECT auto_box={selector.right,row.top+3,row.right-6,row.bottom-3};
-    if(auto_focus)row_surface(dc,auto_box,style,6,theme->focus,theme->focus_border);
-    RECT auto_label={row.right-220,row.top,row.right-120,row.bottom};
-    text(dc,font_small,L"Auto-detect",auto_label,theme->text,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
-    RECT toggle={row.right-120,row.top+5,row.right-8,row.bottom-5};
-    toggle_switch(dc,toggle,state->auto_icons,auto_focus);
-}
 static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, int conflict, int ui_box, int is_pill_ui) {
     static const wchar_t *stabs[4] = { L"Appearance", L"Controls", L"Game & Replay", L"System & Tools" };
     static const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items",L"UI style",L"Background",L"Background opacity",L"Background preset",L"Auto-detect input icons"};
@@ -1869,16 +1853,6 @@ static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const M
             RECT line_r = { drawer.left + 210, cur_y + 9, drawer.right - 18, cur_y + 10 };
             HBRUSH lb = CreateSolidBrush(theme->border); FillRect(dc, &line_r, lb); DeleteObject(lb);
             cur_y += 20;
-        }
-        if(stab==0&&(id==SETTING_ICONS||id==SETTING_AUTO_ICONS)){
-            if(id==SETTING_ICONS){
-                RECT combined={drawer.left+16,cur_y,drawer.right-16,cur_y+row_h};
-                draw_icon_selector_row(dc,combined,state,theme,ui_box,is_pill_ui,menu_setting_id(spage,state->selection));
-                sec_col=1;
-            }else{cur_y+=row_h+row_gap;sec_col=0;}
-            if(state->selection==7)foc_desc=L"Choose a fixed overlay icon style; automatic detection turns Off.";
-            if(state->selection==8)foc_desc=L"Follow the last input device. Turn Off to lock the selected icon style.";
-            continue;
         }
         int col = sec_col;
         int rx = drawer.left + 16 + col * (cw + col_gap);
@@ -3164,16 +3138,6 @@ static void draw_menu(HDC dc, RECT r) {
                     RECT line_r = { drawer.left + 210, cur_y + 9, drawer.right - 18, cur_y + 10 };
                     HBRUSH lb = CreateSolidBrush(paint_theme.border); FillRect(dc, &line_r, lb); DeleteObject(lb);
                     cur_y += 22;
-                }
-                if(stab==0&&(id==SETTING_ICONS||id==SETTING_AUTO_ICONS)){
-                    if(id==SETTING_ICONS){
-                        RECT combined={drawer.left+16,cur_y,drawer.right-16,cur_y+row_h};
-                        draw_icon_selector_row(dc,combined,&state,&paint_theme,ui_box,is_pill_ui,menu_setting_id(state.page,state.selection));
-                        sec_col=1;
-                    }else{cur_y+=row_h+row_gap;sec_col=0;}
-                    if(state.selection==7)foc_desc=L"Choose a fixed overlay icon style; automatic detection turns Off.";
-                    if(state.selection==8)foc_desc=L"Follow the last input device. Turn Off to lock the selected icon style.";
-                    continue;
                 }
                 int col = sec_col;
                 int rx = drawer.left + 16 + col * (cw + col_gap);
