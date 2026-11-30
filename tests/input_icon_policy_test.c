@@ -25,5 +25,7 @@ int main(void){
     assert(!s.auto_icons&&s.playstation_icons==2&&menu_display_icons(&s)==2);
     assert(menu_setting_id(PAGE_APPEARANCE,7)==SETTING_ICONS);
     assert(menu_setting_id(PAGE_APPEARANCE,8)==SETTING_AUTO_ICONS);
+    assert(settings_grid_move(0,10,7,1,0)==8); /* lock directly below selector */
+    assert(settings_grid_move(0,10,8,-1,0)==7);
     puts("PASS: last-device prompt policy, duplicate suppression, stable manual lock and switch action without game-icon confirmation.");
 }

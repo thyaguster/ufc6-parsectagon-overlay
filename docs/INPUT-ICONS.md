@@ -1,6 +1,6 @@
 # Automatic overlay input icons
 
-**Settings → Appearance → Auto-detect input icons** defaults to On and is a separate entry immediately following **Overlay button icons**. Fresh keyboard or controller input changes the overlay prompts, including while the overlay is already open. Keyboard keys select keyboard prompts, XInput/native gamepad input selects Xbox prompts, and detected Sony HID activity selects PlayStation prompts. Controller buttons and deliberate stick/trigger movements count; releases, unchanged held inputs, small stick drift and mouse motion do not.
+**Settings → Appearance → Auto-detect input icons** defaults to On and is a separate entry directly below **Overlay button icons**, in the same column. Fresh keyboard or controller input changes the overlay prompts, including while the overlay is already open. Keyboard keys select keyboard prompts, XInput/native gamepad input selects Xbox prompts, and detected Sony HID activity selects PlayStation prompts. Controller buttons and deliberate stick/trigger movements count; releases, unchanged held inputs, small stick drift and mouse motion do not.
 
 Turn the switch Off to use the saved **Settings → Appearance → Overlay button icons** choice. Choosing that manual style also turns automatic detection Off. The manual style and the switch are saved independently as `ButtonIcons` and `AutoDetectInputIcons`; detected styles are transient. Automatic changes never replace game textures, restart the game or open the game-icon confirmation dialog. Resetting settings enables automatic detection again.
 

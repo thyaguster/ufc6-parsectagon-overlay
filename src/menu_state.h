@@ -124,7 +124,7 @@ static inline int menu_is_top_edge_layout(const MenuState *s){
     return menu_is_top_banner_layout(s)||s->layout_style==LAYOUT_CORNER_FLYOUT;
 }
 static void settings_grid_pos(int stab,int idx,int *row,int *col){
-    if(stab==0&&idx>=7){*row=4+(idx-7)/2;*col=(idx-7)&1;return;}
+    if(stab==0&&idx>=7){*row=4+((idx==8||idx==10)?1:0);*col=idx>=9;return;}
     *row=idx/2;*col=idx&1;
 }
 static int settings_grid_move(int stab,int count,int sel,int drow,int dcol){

@@ -1826,7 +1826,7 @@ static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const M
     int col_gap = 12, row_h = 40, row_gap = 6;
     int cw = (drawer.right - drawer.left - 32 - col_gap) / 2;
     int ctrl_w = 152;
-    int cur_y = subbar.bottom + 8, sec_col = 0;
+    int cur_y = subbar.bottom + 8, sec_col = 0, input_top = 0;
     const wchar_t *foc_desc = L"Stick / D-Pad Up-Down to move · D-Pad ◄► to adjust · LT/RT for sub-tabs.";
 
     for (int i = 0; i < cnt; ++i) {
@@ -1854,9 +1854,14 @@ static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const M
             HBRUSH lb = CreateSolidBrush(theme->border); FillRect(dc, &line_r, lb); DeleteObject(lb);
             cur_y += 20;
         }
-        int col = sec_col;
+        int col = sec_col,row_y=cur_y;
+        if(stab==0&&i>=7){
+            if(i==7)input_top=cur_y;
+            int grid_row;settings_grid_pos(stab,i,&grid_row,&col);
+            row_y=input_top+(grid_row-4)*(row_h+row_gap);
+        }
         int rx = drawer.left + 16 + col * (cw + col_gap);
-        RECT row_r = { rx, cur_y, rx + cw, cur_y + row_h };
+        RECT row_r = { rx, row_y, rx + cw, row_y + row_h };
         int focused = (i == state->selection);
         row_surface(dc, row_r, ui_box, is_pill_ui ? 12 : 6, focused ? RGB(32, 40, 56) : RGB(14, 18, 25), focused ? theme->focus_border : theme->border);
         if (focused) draw_focus_bar(dc, row_r, theme->accent);
@@ -3110,7 +3115,7 @@ static void draw_menu(HDC dc, RECT r) {
             int col_gap = 12, row_h = 40, row_gap = 7;
             int cw = (drawer.right - drawer.left - 32 - col_gap) / 2;
             int ctrl_w = 152;
-            int cur_y = drawer.top + 10, sec_col = 0;
+            int cur_y = drawer.top + 10, sec_col = 0, input_top = 0;
             const wchar_t *foc_desc = L"Use Left Stick to navigate, D-Pad ◄► to adjust values, LB/RB to switch tabs.";
 
             for (int i = 0; i < cnt; ++i) {
@@ -3139,9 +3144,14 @@ static void draw_menu(HDC dc, RECT r) {
                     HBRUSH lb = CreateSolidBrush(paint_theme.border); FillRect(dc, &line_r, lb); DeleteObject(lb);
                     cur_y += 22;
                 }
-                int col = sec_col;
+                int col = sec_col,row_y=cur_y;
+                if(stab==0&&i>=7){
+                    if(i==7)input_top=cur_y;
+                    int grid_row;settings_grid_pos(stab,i,&grid_row,&col);
+                    row_y=input_top+(grid_row-4)*(row_h+row_gap);
+                }
                 int rx = drawer.left + 16 + col * (cw + col_gap);
-                RECT row_r = { rx, cur_y, rx + cw, cur_y + row_h };
+                RECT row_r = { rx, row_y, rx + cw, row_y + row_h };
                 int focused = (i == state.selection);
                 row_surface(dc, row_r, ui_box, is_pill_ui ? 12 : 6, focused ? paint_theme.focus : RGB(14, 18, 25), focused ? paint_theme.focus_border : paint_theme.border);
                 RECT label_r = { row_r.left + 12, row_r.top, row_r.right - ctrl_w - 8, row_r.bottom };
