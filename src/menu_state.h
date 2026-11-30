@@ -417,7 +417,7 @@ static uint32_t menu_canvas_height(const MenuState *s){
     if(menu_modern_welcome_page(s))return 660u;
     if(s->page==PAGE_MAIN&&s->layout_style!=LAYOUT_CLASSIC&&s->topbar_tab==TOPBAR_PHOTO){
         uint32_t count=(uint32_t)topbar_tab_rows_for(s);
-        if(s->layout_style==LAYOUT_DYNAMIC_PILL)return 196u+((count+1)/2)*47u;
+        if(s->layout_style==LAYOUT_DYNAMIC_PILL)return 168u+((count+1)/2)*47u;
         if(s->layout_style==LAYOUT_APEX_DROP)return 192u+((count+1)/2)*50u;
         if(s->layout_style==LAYOUT_CORNER_FLYOUT)return 240u+count*46u;
         if(s->layout_style==LAYOUT_TOP_BENTO)return 200u+count*46u;
