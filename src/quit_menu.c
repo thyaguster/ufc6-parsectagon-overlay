@@ -3450,9 +3450,9 @@ static void draw_menu(HDC dc, RECT r) {
         }else if(state.page==PAGE_AVATAR_REPAIR||state.page==PAGE_AVATAR_ALWAYS){
             const wchar_t *steps[4];
             if(state.page==PAGE_AVATAR_ALWAYS){steps[0]=L"Read back GPU images on every game launch.";steps[1]=L"Untested in long gameplay; performance may drop.";steps[2]=(southpaw_input_is_host()?L"Applies to the UFC 6 entry in Southpaw settings.":L"Applies to both PORTHEON UFC 6 engines.");steps[3]=L"Restart to apply; Off restores your prior setting.";}
-            else if(state.avatar_mode==1){steps[0]=L"Image readback is On for this repair session.";steps[1]=L"Open Edit Appearance; save without changes.";steps[2]=L"Check the portrait in Saved Careers.";steps[3]=(southpaw_input_is_host()?L"Finish restores settings and restarts Southpaw.":L"Finish restores settings and restarts UFC 6.");}
+            else if(state.avatar_mode==1){steps[0]=L"Image readback is On for this repair session.";steps[1]=L"Open Edit Appearance; save without changes.";steps[2]=L"Check the portrait in Saved Careers.";steps[3]=L"Finish restores settings and restarts UFC 6.";}
             else if(state.avatar_mode==2){steps[0]=L"Image readback is already always On.";steps[1]=L"Open Edit Appearance; save without changes.";steps[2]=L"Check the portrait in Saved Careers.";steps[3]=L"Use the switch to turn readback Off later.";}
-            else{steps[0]=L"Save your game progress before starting.";steps[1]=(southpaw_input_is_host()?L"Southpaw restarts; launch UFC 6 afterward.":L"Restart UFC 6 with image readback On.");steps[2]=L"Open Edit Appearance; save without changes.";steps[3]=L"Return here; Finish restores settings and restarts.";}
+            else{steps[0]=L"Save your game progress before starting.";steps[1]=L"Restart UFC 6 with image readback On.";steps[2]=L"Open Edit Appearance; save without changes.";steps[3]=L"Return here; Finish restores settings and restarts.";}
             for(int i=0;i<4;++i){RECT step={56,142+i*30,r.right-56,170+i*30};text(dc,font_small,steps[i],step,i==1&&state.page==PAGE_AVATAR_ALWAYS?RGB(245,190,88):paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);}
         }else if(state.page==PAGE_SCREENSHOT){swprintf(detail,256,L"Saved file: %ls",filename);}
         else if(state.page==PAGE_CAREER_ADD){wchar_t amount[32],balance[32];int kind=state.career_kind;format_number((kind==CAREER_GRADES||kind==CAREER_MOVES)?0:kind==CAREER_DAYS?7:kind==CAREER_FITNESS?100:menu_career_amount(&state,kind),amount);format_number((kind==CAREER_GRADES||kind==CAREER_MOVES)?0:kind==CAREER_DAYS?career_state.training_days:kind==CAREER_FITNESS?career_state.fitness/100:career_state.balance[kind],balance);swprintf(detail,256,kind==CAREER_MOVES?L"Upgrade %ls to 5★":kind==CAREER_GRADES?L"Set every sparring challenge pack to Grade A":kind==CAREER_DAYS?L"Restore 7 days in this training week":kind==CAREER_FITNESS?L"Set this career fighter to 100%% fitness":kind==0?L"Add $%ls to this career":L"Add %ls skill points to this career",kind==CAREER_MOVES?move_group_label(state.move_group_index):amount);swprintf(detail2,256,kind==CAREER_MOVES?L"Unlearned slots stay untouched. Save normally.":kind==CAREER_GRADES?L"Includes unattempted packs. Save normally.":kind==CAREER_DAYS?L"Current training days: %ls":kind==CAREER_FITNESS?L"Current fitness: %ls%%":kind==0?L"Current balance: $%ls":L"Current skill points: %ls",balance);}
@@ -3483,7 +3483,7 @@ static void draw_menu(HDC dc, RECT r) {
             steps[0]=L"Image readback is On for this repair session.";
             steps[1]=L"Open Edit Appearance; save without changes.";
             steps[2]=L"Check the portrait in Saved Careers.";
-            steps[3]=(southpaw_input_is_host()?L"Finish restores settings and restarts Southpaw.":L"Finish restores settings and restarts UFC 6.");
+            steps[3]=L"Finish restores settings and restarts UFC 6.";
         }else if(state.avatar_mode==2){
             steps[0]=L"Image readback is already always On.";
             steps[1]=L"Open Edit Appearance; save without changes.";
@@ -3491,7 +3491,7 @@ static void draw_menu(HDC dc, RECT r) {
             steps[3]=L"Use the switch to turn readback Off later.";
         }else{
             steps[0]=L"Save your game progress before starting.";
-            steps[1]=(southpaw_input_is_host()?L"Southpaw restarts; launch UFC 6 afterward.":L"Restart UFC 6 with image readback On.");
+            steps[1]=L"Restart UFC 6 with image readback On.";
             steps[2]=L"Open Edit Appearance; save without changes.";
             steps[3]=L"Return here; Finish restores settings and restarts.";
         }

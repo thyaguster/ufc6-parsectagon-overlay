@@ -77,6 +77,30 @@ try:
     assert record.read_bytes().decode('utf-16-le').splitlines() == values
     assert ini.read_bytes() == before
     print('PASS: ordinary Southpaw restart preserves spaces, quotes, slashes and Unicode arguments without changing native settings.')
+    # Repair Finish and Start must relaunch the game, replacing the old CLI override.
+    for mode, expected in [('0', 'false'), ('1', 'true'), ('0', 'false')]:
+        record.unlink()
+        game_process = subprocess.Popen([str(root / 'southpaw.exe'), 'game'], env=env, creationflags=subprocess.CREATE_NO_WINDOW)
+        command = subprocess.list2cmdline([str(root / 'southpaw.exe'), 'record', *values, '--readback-linear-images', 'true' if mode == '0' else 'false'])
+        event = 'Local\\UFC6AvatarRepair_' + uuid.uuid4().hex
+        ready = k.CreateEventW(None, True, False, event)
+        helper = subprocess.Popen([str(root / 'ufc6_menu_restart.exe'), '--southpaw-avatar', str(game_process.pid), '0', mode, event, command], env=env, creationflags=subprocess.CREATE_NO_WINDOW)
+        assert k.WaitForSingleObject(ready, 10000) == 0
+        k.CloseHandle(ready)
+        until = time.monotonic() + 5
+        while not (window := u.FindWindowW('SouthpawAvatarFixture', 'Avatar game fixture')):
+            assert time.monotonic() < until
+            time.sleep(.03)
+        assert u.PostMessageW(window, 0x10, 0, 0)
+        assert helper.wait(15) == 0
+        until = time.monotonic() + 5
+        while not record.exists() or not record.stat().st_size:
+            assert time.monotonic() < until
+            time.sleep(.03)
+        assert record.read_bytes().decode('utf-16-le').splitlines() == [*values, '--readback-linear-images', expected]
+        assert ('readback_linear_images=' + expected) in ini.read_text()
+    assert not (root / 'ufc6-avatar-readback.state').exists()
+    print('PASS: repair Finish/Start/Finish relaunches the game with restored/temporary readback flags, preserving other launch arguments.')
 finally:
     for title in ['Avatar game fixture', 'Avatar launcher fixture']:
         window = u.FindWindowW('SouthpawAvatarFixture', title)
