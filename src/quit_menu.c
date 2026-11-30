@@ -4438,9 +4438,18 @@ static void tick(void) {
         int owner = -1;
         for (int i = 0; i < 16; ++i)
             if (devices[i].used && native_allowed(&devices[i]) && (devices[i].buttons & menu_shortcut(&menu)) == menu_shortcut(&menu)) { owner = i; break; }
-        if (owner != menu_device) { menu.chord_since = 0; menu.chord_latched = 0; }
+        int raw_chord_owner=-1;
+        if(owner<0)for(int slot=0;slot<4;++slot)
+            if(raw_connected[slot]&&raw_allowed(slot)&&(xinput_menu_buttons(raw_states[slot].Gamepad.wButtons)&menu_shortcut(&menu))==menu_shortcut(&menu)){raw_chord_owner=slot;break;}
+        /* Track a single source throughout the hold; never combine pads or
+         * reset the XInput timer just because native hooks are unavailable. */
+        static int opening_owner=-1;
+        int opening_source=owner>=0?owner:raw_chord_owner>=0?16+raw_chord_owner:-1;
+        if (opening_source != opening_owner) { menu.chord_since = 0; menu.chord_latched = 0; }
+        opening_owner=opening_source;
         menu_device = owner;
-        int result = menu_tick(&menu, owner >= 0 ? devices[owner].buttons : 0, now, controller_active);
+        uint32_t opening_buttons=owner>=0?devices[owner].buttons:raw_chord_owner>=0?xinput_menu_buttons(raw_states[raw_chord_owner].Gamepad.wButtons):0;
+        int result = menu_tick(&menu, opening_buttons, now, controller_active);
         if (result == MENU_OPEN) {
             if(photo_mode_blocks_input())menu.page=PAGE_PHOTO;
             /* XInput chords use the same navigation path as Guide, so SDL focus
