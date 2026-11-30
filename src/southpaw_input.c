@@ -35,10 +35,13 @@ static int __attribute__((sysv_abi)) captured_read(int handle,void *packets,int 
 }
 void southpaw_input_block(int enabled){InterlockedExchange(&blocked,enabled!=0);}
 uint32_t southpaw_input_masks(void){return (uint32_t)InterlockedCompareExchange(&masks,0,0);}
-int southpaw_input_install(void){
+int southpaw_input_is_host(void){
     wchar_t path[MAX_PATH];if(!GetModuleFileNameW(NULL,path,MAX_PATH))return 0;
     const wchar_t *leaf=wcsrchr(path,L'\\');leaf=leaf?leaf+1:path;
-    if(lstrcmpiW(leaf,L"southpaw.exe"))return 0;
+    return !lstrcmpiW(leaf,L"southpaw.exe");
+}
+int southpaw_input_install(void){
+    if(!southpaw_input_is_host())return 0;
     unsigned char *base=(unsigned char*)GetModuleHandleW(NULL);
     const IMAGE_DOS_HEADER *dos=(const IMAGE_DOS_HEADER*)base;
     if(dos->e_magic!=IMAGE_DOS_SIGNATURE||dos->e_lfanew<=0||dos->e_lfanew>0x1000)return -1;
