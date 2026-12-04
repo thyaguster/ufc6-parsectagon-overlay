@@ -182,6 +182,7 @@ static uint32_t raw_idle_previous[4];
 static volatile LONG vulkan_active;
 static volatile LONG screenshot_with_overlay;
 static volatile LONG screenshot_request,screenshot_busy,screenshot_capable;
+static int screenshot_capturing(void){return InterlockedCompareExchange(&screenshot_busy,0,0)!=0;}
 static wchar_t status_text[120];
 static wchar_t last_screenshot_name[128];
 static PWSTR last_screenshot_path;
@@ -715,7 +716,7 @@ static void button_icon(HDC dc,int x,int y,int back,int playstation){controller_
 static void dpad_icon(HDC dc,int x,int y,int ps){controller_artwork_draw(dc,x,y,30,30,0,ps);}
 static const wchar_t *menu_overlay_icons_label(int style){return style==OVERLAY_ICONS_PLAYSTATION?L"PlayStation":style==OVERLAY_ICONS_KEYBOARD?L"Keyboard":L"Xbox";}
 static void save_settings(void) {
-    EnterCriticalSection(&lock); int training_setting=menu_training_multiplier(&menu),move_xp_setting=menu_move_xp_multiplier(&menu),longevity_setting=career.longevity_requested,ps=menu.playstation_icons,auto_icons=menu.auto_icons,scale=menu_scale(&menu),auto_launch=menu_auto_launch(&menu),guide_enabled=menu_guide_enabled(&menu),startup_popups=menu.startup_popups,skip_splashes=menu.skip_splashes,suppress_online_notices=menu.suppress_online_notices,first_only=menu.first_player_only,include_ui=menu.screenshot_include_ui,mute_background=menu.mute_background,decision_replays=menu.decision_replays,instant_replay=menu.instant_replay,replay_step=menu.replay_step_index,replace_online=menu.replace_online_tab,unlock_dlc=menu.unlock_dlc,open_fav_first=menu.open_favorites_first,fav_count=menu.favorite_count,fav_ids[MENU_MAX_FAVORITES];for(int i=0;i<fav_count&&i<MENU_MAX_FAVORITES;++i)fav_ids[i]=menu.favorites[i];uint32_t chord=menu_shortcut(&menu); LeaveCriticalSection(&lock);
+    EnterCriticalSection(&lock); int training_setting=menu_training_multiplier(&menu),move_xp_setting=menu_move_xp_multiplier(&menu),longevity_setting=career.longevity_requested,ps=menu.playstation_icons,auto_icons=menu.auto_icons,scale=menu_scale(&menu),auto_launch=menu_auto_launch(&menu),guide_enabled=menu_guide_enabled(&menu),startup_popups=menu.startup_popups,skip_splashes=menu.skip_splashes,suppress_online_notices=menu.suppress_online_notices,first_only=menu.first_player_only,include_ui=menu.screenshot_include_ui,mute_background=menu.mute_background,decision_replays=menu.decision_replays,instant_replay=menu.instant_replay,replay_step=menu.replay_step_index,replace_online=menu.replace_online_tab,unlock_dlc=menu.unlock_dlc,open_fav_first=menu.open_favorites_first,photo_hud_style=menu.photo_hud_style,fpv_hud_style=menu.fpv_hud_style,hud_opacity=menu_hud_opacity(&menu),fav_count=menu.favorite_count,fav_ids[MENU_MAX_FAVORITES];for(int i=0;i<fav_count&&i<MENU_MAX_FAVORITES;++i)fav_ids[i]=menu.favorites[i];uint32_t chord=menu_shortcut(&menu); LeaveCriticalSection(&lock);
     wchar_t value[24];swprintf(value,24,L"0x%08lx",(unsigned long)chord);
     BOOL saved=WritePrivateProfileStringW(L"Menu",L"ButtonIcons",menu_overlay_icons_label(ps),settings_path);
     saved=WritePrivateProfileStringW(L"Menu",L"AutoDetectInputIcons",auto_icons?L"1":L"0",settings_path)&&saved;
@@ -741,6 +742,10 @@ static void save_settings(void) {
     swprintf(value,24,L"%d",training_setting);saved=WritePrivateProfileStringW(L"Menu",L"TrainingRewardMultiplier",value,settings_path)&&saved;
     swprintf(value,24,L"%d",move_xp_setting);saved=WritePrivateProfileStringW(L"Menu",L"MoveXpMultiplier",value,settings_path)&&saved;
     swprintf(value,24,L"%d",menu.photo_speed);saved=WritePrivateProfileStringW(L"Menu",L"PhotoSpeed",value,settings_path)&&saved;
+    swprintf(value,24,L"%d",photo_hud_style);saved=WritePrivateProfileStringW(L"Menu",L"PhotoHudStyle",value,settings_path)&&saved;
+    swprintf(value,24,L"%d",fpv_hud_style);saved=WritePrivateProfileStringW(L"Menu",L"FpvHudStyle",value,settings_path)&&saved;
+    swprintf(value,24,L"%d",hud_opacity);saved=WritePrivateProfileStringW(L"Menu",L"HudOpacity",value,settings_path)&&saved;
+    saved=WritePrivateProfileStringW(L"Menu",L"FpvHudPin",menu.fpv_hud_pin?L"1":L"0",settings_path)&&saved;
     EnterCriticalSection(&lock);saved=photo_effects_save(&menu.effects,settings_path)&&saved;saved=preferences_save(&preferences,settings_path)&&saved; settings_save_failed=!saved; LeaveCriticalSection(&lock);
     log_line(saved ? "Overlay settings saved." : "Could not save overlay settings.");
 }
@@ -1999,9 +2004,12 @@ static void draw_modern_tab_rows_ex(HDC dc, RECT panel, int start_y, int item_h,
             else value_chip(dc, control_rect, L"Open", focused, 0);
         } else if (state->topbar_tab == TOPBAR_PHOTO) {
             int photo_item=topbar_photo_item(state,i);
-            const wchar_t *pht_items[] = { L"Freecam Photo Mode", L"Freeze Fight Action", L"Visual Effects & Filters...", L"Custom Watermark & Brand...", L"FPV / POV Camera (Beta)", L"FPV Auto-Trigger", L"FPV Hide Player Head", L"FPV Pitch Angle", L"FPV Eye Height", L"FPV Forward / Back", L"FPV Field of View", L"FPV Grapple Auto-Exit" };
+            const wchar_t *pht_items[] = { L"Freecam Photo Mode", L"Freeze Fight Action", L"Visual Effects & Filters...", L"Custom Watermark & Brand...", L"FPV / POV Camera (Beta)", L"FPV Auto-Trigger", L"FPV Hide Player Head", L"FPV Pitch Angle", L"FPV Eye Height", L"FPV Forward / Back", L"FPV Field of View", L"FPV Grapple Auto-Exit", L"Photo HUD Style", L"FPV HUD Position", L"HUD Glass Opacity", L"FPV Head Feel", L"FPV Show Cage" };
             static const wchar_t *fpv_names[] = { L"Off", L"Fighter 1", L"Fighter 2" };
             static const wchar_t *auto_names[] = { L"Off (Manual)", L"Replays Only", L"Live Fight", L"Fight + Replays" };
+            static const wchar_t *photo_hud_names[] = { L"Glass Right", L"Glass Bottom-R", L"Glass Left", L"Bottom Pill", L"Classic" };
+            static const wchar_t *fpv_hud_names[] = { L"Right", L"Bottom Right", L"Left", L"Bottom Left" };
+            static const wchar_t *feel_names[] = { L"Gimbal", L"Natural", L"Helmet Cam" };
             wchar_t tune_buf[32];
             int fov_v = (state->fpv_fov_deg >= 60 && state->fpv_fov_deg <= 110) ? state->fpv_fov_deg : 90;
             int grp_v = (state->fpv_grapple_cm < 0) ? 0 : (state->fpv_grapple_cm == 0 ? 65 : state->fpv_grapple_cm);
@@ -2014,10 +2022,15 @@ static void draw_modern_tab_rows_ex(HDC dc, RECT panel, int start_y, int item_h,
             else if (photo_item == 5) value_chip(dc, control_rect, auto_names[state->fpv_auto_trigger & 3], focused, 1);
             else if (photo_item == 6) toggle_switch(dc, control_rect, state->fpv_hide_head != 0, focused);
             else if (photo_item == 7) { swprintf(tune_buf, 32, L"%+d\x00B0", state->fpv_pitch_deg); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (photo_item == 8) { swprintf(tune_buf, 32, L"%.2f m", 1.58f + state->fpv_height_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (photo_item == 8) { swprintf(tune_buf, 32, L"%+.2f m", state->fpv_height_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
             else if (photo_item == 9) { swprintf(tune_buf, 32, L"%+.2f m", 0.24f + state->fpv_fwd_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
             else if (photo_item == 10) { swprintf(tune_buf, 32, L"%d\x00B0", fov_v); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else { if (grp_v == 0) value_chip(dc, control_rect, L"Off", focused, 1); else { swprintf(tune_buf, 32, L"%.2f m", grp_v * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); } }
+            else if (photo_item == 11) { if (grp_v == 0) value_chip(dc, control_rect, L"Off", focused, 1); else { swprintf(tune_buf, 32, L"%.2f m", grp_v * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); } }
+            else if (photo_item == 12) value_chip(dc, control_rect, photo_hud_names[(state->photo_hud_style >= 0 && state->photo_hud_style < 5) ? state->photo_hud_style : 0], focused, 1);
+            else if (photo_item == 13) value_chip(dc, control_rect, fpv_hud_names[(state->fpv_hud_style >= 0 && state->fpv_hud_style < 4) ? state->fpv_hud_style : 0], focused, 1);
+            else if (photo_item == 15) value_chip(dc, control_rect, feel_names[(state->fpv_head_feel >= 0 && state->fpv_head_feel < 3) ? state->fpv_head_feel : 0], focused, 1);
+            else if (photo_item == 16) toggle_switch(dc, control_rect, state->fpv_show_cage != 0, focused);
+            else { swprintf(tune_buf, 32, L"%d%%", menu_hud_opacity(state)); value_chip(dc, control_rect, tune_buf, focused, 1); }
         } else if (state->topbar_tab == TOPBAR_SETTINGS) {
             const wchar_t *sett_items[] = { L"Layout", L"Appearance & theme...", L"Controls & keybinds...", L"All settings..." };
             text(dc, font_main, sett_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
@@ -2093,10 +2106,17 @@ static void draw_modern_footer(HDC dc, RECT footer, const MenuState *state, cons
         x += 116;
     }
     if (state->page == PAGE_MAIN && state->layout_style != LAYOUT_CLASSIC && footer.right - x > 140) {
-        controller_artwork_draw(dc, x, icon_y, icon_sz, icon_sz, PAD_Y, ps);
-        RECT sr = { x + 24, footer.top, x + 78, footer.bottom };
-        text(dc, font_small, L"Search", sr, leg, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        x += 80;
+        if (state->topbar_tab == TOPBAR_PHOTO && state->photo_subtab == 1) {
+            controller_artwork_draw(dc, x, icon_y, icon_sz, icon_sz, PAD_X, ps);
+            RECT sr = { x + 24, footer.top, x + 104, footer.bottom };
+            text(dc, font_small, L"Live HUD", sr, theme->accent, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            x += 106;
+        } else {
+            controller_artwork_draw(dc, x, icon_y, icon_sz, icon_sz, PAD_Y, ps);
+            RECT sr = { x + 24, footer.top, x + 78, footer.bottom };
+            text(dc, font_small, L"Search", sr, leg, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            x += 80;
+        }
     }
     if (footer.right - x > 90) {
         RECT hint = { x + 6, footer.top, footer.right - 12, footer.bottom };
@@ -2657,9 +2677,12 @@ static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const Overl
             else if (i == 3 || i == 4) value_chip(dc, control_rect, L"Open", focused, 0);
         } else if (state->topbar_tab == TOPBAR_PHOTO) {
             int photo_item=topbar_photo_item(state,i);
-            const wchar_t *pht_items[] = { L"📷  Enter Freecam Photo Mode", L"❄  Freeze Fight Action", L"🎨  Visual Effects & Filters...", L"🏷  Custom Watermark & Brand...", L"👁  FPV / POV Camera (Beta)", L"⚡  FPV Auto-Trigger", L"👤  FPV Hide Player Head", L"↕  FPV Pitch Angle", L"📏  FPV Eye Height", L"↔  FPV Forward / Back", L"🔭  FPV Field of View", L"🤼  FPV Grapple Auto-Exit" };
+            const wchar_t *pht_items[] = { L"📷  Enter Freecam Photo Mode", L"❄  Freeze Fight Action", L"🎨  Visual Effects & Filters...", L"🏷  Custom Watermark & Brand...", L"👁  FPV / POV Camera (Beta)", L"⚡  FPV Auto-Trigger", L"👤  FPV Hide Player Head", L"↕  FPV Pitch Angle", L"📏  FPV Eye Height", L"↔  FPV Forward / Back", L"🔭  FPV Field of View", L"🤼  FPV Grapple Auto-Exit", L"🖼  Photo HUD Style", L"🖥  FPV HUD Position", L"💎  HUD Glass Opacity", L"🎥  FPV Head Feel", L"🏟  FPV Show Cage" };
             static const wchar_t *fpv_names[] = { L"Off", L"Fighter 1", L"Fighter 2" };
             static const wchar_t *auto_names[] = { L"Off (Manual)", L"Replays Only", L"Live Fight", L"Fight + Replays" };
+            static const wchar_t *photo_hud_names[] = { L"Glass Right", L"Glass Bottom-R", L"Glass Left", L"Bottom Pill", L"Classic" };
+            static const wchar_t *fpv_hud_names[] = { L"Right", L"Bottom Right", L"Left", L"Bottom Left" };
+            static const wchar_t *feel_names[] = { L"Gimbal", L"Natural", L"Helmet Cam" };
             wchar_t tune_buf[32];
             int fov_v = (state->fpv_fov_deg >= 60 && state->fpv_fov_deg <= 110) ? state->fpv_fov_deg : 90;
             int grp_v = (state->fpv_grapple_cm < 0) ? 0 : (state->fpv_grapple_cm == 0 ? 65 : state->fpv_grapple_cm);
@@ -2672,10 +2695,15 @@ static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const Overl
             else if (photo_item == 5) value_chip(dc, control_rect, auto_names[state->fpv_auto_trigger & 3], focused, 1);
             else if (photo_item == 6) toggle_switch(dc, control_rect, state->fpv_hide_head != 0, focused);
             else if (photo_item == 7) { swprintf(tune_buf, 32, L"%+d\x00B0", state->fpv_pitch_deg); value_chip(dc, control_rect, tune_buf, focused, 1); }
-            else if (photo_item == 8) { swprintf(tune_buf, 32, L"%.2f m", 1.58f + state->fpv_height_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
+            else if (photo_item == 8) { swprintf(tune_buf, 32, L"%+.2f m", state->fpv_height_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
             else if (photo_item == 9) { swprintf(tune_buf, 32, L"%+.2f m", 0.24f + state->fpv_fwd_offset_cm * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); }
             else if (photo_item == 10) { swprintf(tune_buf, 32, L"%d\x00B0", fov_v); value_chip(dc, control_rect, tune_buf, focused, 1); }
             else if (photo_item == 11) { if (grp_v == 0) value_chip(dc, control_rect, L"Off", focused, 1); else { swprintf(tune_buf, 32, L"%.2f m", grp_v * 0.01f); value_chip(dc, control_rect, tune_buf, focused, 1); } }
+            else if (photo_item == 12) value_chip(dc, control_rect, photo_hud_names[(state->photo_hud_style >= 0 && state->photo_hud_style < 5) ? state->photo_hud_style : 0], focused, 1);
+            else if (photo_item == 13) value_chip(dc, control_rect, fpv_hud_names[(state->fpv_hud_style >= 0 && state->fpv_hud_style < 4) ? state->fpv_hud_style : 0], focused, 1);
+            else if (photo_item == 15) value_chip(dc, control_rect, feel_names[(state->fpv_head_feel >= 0 && state->fpv_head_feel < 3) ? state->fpv_head_feel : 0], focused, 1);
+            else if (photo_item == 16) toggle_switch(dc, control_rect, state->fpv_show_cage != 0, focused);
+            else if (photo_item == 14) { swprintf(tune_buf, 32, L"%d%%", menu_hud_opacity(state)); value_chip(dc, control_rect, tune_buf, focused, 1); }
         } else if (state->topbar_tab == TOPBAR_SETTINGS) {
             const wchar_t *sett_items[] = { L"Layout", L"Appearance & theme...", L"Controls & keybinds...", L"All settings..." };
             text(dc, font_main, sett_items[i], label_rect, focused ? RGB(255, 255, 255) : theme->text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -2807,7 +2835,7 @@ static void draw_menu(HDC dc, RECT r) {
     lstrcpynW(filename,last_screenshot_name,128);
     if(raw_navigation&&raw_owner>=0){has_owner=1;owner_player=raw_owner+1;}
     else if(menu_device>=0&&devices[menu_device].used){has_owner=1;owner_player=native_player(&devices[menu_device]);}
-    lstrcpynW(message,GetTickCount64()<status_until?status_text:L"",120);
+    lstrcpynW(message,(!screenshot_capturing()&&GetTickCount64()<status_until)?status_text:L"",120);
     if(state.page==PAGE_LOBBY&&!message[0]&&fight_report_last_status[0])
         lstrcpynW(message,fight_report_last_status,120);
     LeaveCriticalSection(&lock);
@@ -3923,6 +3951,10 @@ static void reset_overlay_settings(void){
     menu.mute_background=GetPrivateProfileIntW(L"Menu",L"MuteWhenUnfocused",0,settings_path)!=0;
     menu.replay_step_index=GetPrivateProfileIntW(L"Menu",L"ReplayStepIndex",0,settings_path);if(menu.replay_step_index<0||menu.replay_step_index>6)menu.replay_step_index=0;
     menu.photo_speed=GetPrivateProfileIntW(L"Menu",L"PhotoSpeed",PHOTO_SPEED_DEFAULT,settings_path);if(menu.photo_speed<0||menu.photo_speed>5)menu.photo_speed=PHOTO_SPEED_DEFAULT;
+    menu.photo_hud_style=GetPrivateProfileIntW(L"Menu",L"PhotoHudStyle",0,settings_path);if(menu.photo_hud_style<0||menu.photo_hud_style>4)menu.photo_hud_style=0;
+    menu.fpv_hud_style=GetPrivateProfileIntW(L"Menu",L"FpvHudStyle",0,settings_path);if(menu.fpv_hud_style<0||menu.fpv_hud_style>3)menu.fpv_hud_style=0;
+    menu.hud_opacity=GetPrivateProfileIntW(L"Menu",L"HudOpacity",45,settings_path);if(menu.hud_opacity<20||menu.hud_opacity>90)menu.hud_opacity=45;
+    menu.fpv_hud_pin=GetPrivateProfileIntW(L"Menu",L"FpvHudPin",0,settings_path)!=0;
     photo_effects_load(&menu.effects,settings_path);
     photo_presets_load(menu.photo_presets,settings_path);
     reset_menu_owner();preferences_load(&preferences,settings_path,menu_shortcut(&menu));menu.theme_selection=preferences.theme_choice;menu.font_index=(preferences.font_size-16)/2;menu.box_style=preferences.box_style;menu.window_size=preferences.window_size;menu.layout_style=preferences.layout_style;menu.backdrop_style=preferences.backdrop_style;menu.master_preset=preferences.master_preset;menu.scrim_mode=preferences.scrim_mode;menu.scrim_opacity=preferences.scrim_opacity;menu.scrim_preset=preferences.scrim_preset;theme_load(&current_theme,theme_path,preferences.theme_choice);settings_save_failed=0;
@@ -3934,13 +3966,15 @@ static void request_screenshot_mode(int included) {
     if(InterlockedCompareExchange(&screenshot_busy,1,0))return;
     log_timeline(included?"screenshot_request_ui":"screenshot_request_clean");
     InterlockedExchange(&screenshot_with_overlay,included);
-    if(!included)status(L"Taking screenshot...");
     InterlockedExchange(&screenshot_request,included?2:1);
 }
 static void request_screenshot(void){EnterCriticalSection(&lock);int include_ui=menu.screenshot_include_ui;LeaveCriticalSection(&lock);request_screenshot_mode(include_ui);}
 #include "photo_help_panel.h"
 static uint32_t photo_help_top(uint32_t height){uint32_t top=height*18/100;if(top<24)top=24;if(height>32&&top>height-32)top=height-32;return top;}
 static int photo_help_visible(void){return !menu.visible&&menu.photo_active&&!menu.photo_help_hidden&&(test_mode||photo_mode_blocks_input());}
+static int fpv_hud_visible(void){return !menu.visible&&!photo_help_visible()&&menu.fpv_hud_pin&&photo_mode_fpv_active();}
+static int hud_preview_photo(void){return menu.visible&&menu.hud_preview_mode==1;}
+static int hud_preview_fpv(void){return menu.visible&&menu.hud_preview_mode==2;}
 static int photo_replay_bar_mode(void){
 #ifdef UFC4_OVERLAY
     return menu.photo_panel_page==3;
@@ -3948,7 +3982,7 @@ static int photo_replay_bar_mode(void){
     return 0;
 #endif
 }
-static int notification_visible(void){return !menu.visible&&GetTickCount64()<toast_until&&status_text[0];}
+static int notification_visible(void){return !menu.visible&&!screenshot_capturing()&&GetTickCount64()<toast_until&&status_text[0];}
 #ifdef QUIT_MENU_TEST
 __declspec(dllexport) void MenuTestEffects(const PhotoEffects *p,int active){EnterCriticalSection(&lock);if(p)menu.effects=*p;menu.photo_active=active;menu.photo_help_hidden=active==2?0:1;menu.visible=0;menu.draining=0;toast_until=0;test_photo_help_override=active;LeaveCriticalSection(&lock);}
 #endif
@@ -3960,17 +3994,19 @@ __declspec(dllexport) BOOL Ufc6PhotoEffects(PhotoEffects *out){if(!out)return FA
 __declspec(dllexport) uint32_t Ufc6PhotoWatermark(void *out,uint32_t capacity){EnterCriticalSection(&lock);uint32_t result=photo_watermark_raster(&menu.effects,out,capacity);LeaveCriticalSection(&lock);return result;}
 __declspec(dllexport) BOOL Ufc6OverlayBlend(void){
     EnterCriticalSection(&lock);
-    int help=photo_help_visible(),toast=notification_visible()&&!help;
+    int help=photo_help_visible()||hud_preview_photo(),fpv_hud=fpv_hud_visible()||hud_preview_fpv(),toast=notification_visible()&&!help&&!fpv_hud;
     int blend=0;
-    if(menu.visible&&!help&&!toast&&!menu.online_takeover)blend=2;
-    else if(help||(menu.visible&&(menu.online_takeover||preferences.backdrop_style==BACKDROP_GLASS)))blend=1;
+    if(menu.visible&&!help&&!fpv_hud&&!toast&&!menu.online_takeover)blend=2;
+    else if(help||fpv_hud||(menu.visible&&(menu.online_takeover||preferences.backdrop_style==BACKDROP_GLASS)))blend=1;
     LeaveCriticalSection(&lock);
     return blend;
 }
 __declspec(dllexport) BOOL Ufc6OverlayScrim(int *mode,float *rgba){
     EnterCriticalSection(&lock);
+    int preview=menu.visible&&menu.hud_preview_mode>0;
     int m=preferences.scrim_mode,op=preferences.scrim_opacity,pr=preferences.scrim_preset;
     LeaveCriticalSection(&lock);
+    if(preview)return 0;
     if(m<0||m>2)m=1;
     if(op<0||op>85)op=20;
     if(pr<0||pr>4)pr=0;
@@ -3980,14 +4016,39 @@ __declspec(dllexport) BOOL Ufc6OverlayScrim(int *mode,float *rgba){
 }
 __declspec(dllexport) BOOL Ufc6OverlayTakeover(void){EnterCriticalSection(&lock);int is_lobby=menu.page==PAGE_LOBBY||menu.page==PAGE_LOBBY_HOME||menu.page==PAGE_LOBBY_ACCOUNT||menu.page==PAGE_STREAM_PRESETS||menu.page==PAGE_HOST_FIGHT;int active=menu.visible&&menu.online_takeover&&is_lobby;LeaveCriticalSection(&lock);return active;}
 __declspec(dllexport) void Ufc6OverlayPosition(uint32_t viewport_width,uint32_t viewport_height,uint32_t *x,uint32_t *y){
-    EnterCriticalSection(&lock);int help=photo_help_visible(),replay_bar=help&&photo_replay_bar_mode(),toast=notification_visible()&&!help,takeover=menu.visible&&menu.online_takeover;uint32_t width=render_width,height=render_height;
+    EnterCriticalSection(&lock);int prev_p=hud_preview_photo(),prev_f=hud_preview_fpv(),help=photo_help_visible()||prev_p,fpv_hud=fpv_hud_visible()||prev_f,replay_bar=help&&!prev_p&&photo_replay_bar_mode(),toast=notification_visible()&&!help&&!fpv_hud,takeover=menu.visible&&menu.online_takeover;uint32_t width=render_width,height=render_height;
+    uint32_t header=viewport_height*115/1440;if(header<72)header=72;
+    uint32_t centered_x=viewport_width>width?(viewport_width-width)/2:0;
+    uint32_t left_x=viewport_width>width+24?24:0;
+    uint32_t right_x=viewport_width>width+24?viewport_width-width-24:0;
+    uint32_t centered_y=viewport_height>height?(viewport_height-height)/2:0;
+    uint32_t bottom_y=viewport_height>height+24?viewport_height-height-24:0;
+    uint32_t bottom_guard=viewport_height*14/100;if(bottom_guard<110)bottom_guard=110;
+    uint32_t bottom_safe_y=viewport_height>height+bottom_guard?viewport_height-height-bottom_guard:bottom_y;
+    if(fpv_hud){
+        int fpos=(menu.fpv_hud_style>=0&&menu.fpv_hud_style<4)?menu.fpv_hud_style:0;
+        if(fpos==1){*x=right_x;*y=bottom_y;}
+        else if(fpos==2){*x=left_x;*y=photo_help_top(viewport_height);}
+        else if(fpos==3){*x=left_x;*y=bottom_y;}
+        else{*x=right_x;*y=photo_help_top(viewport_height);}
+        LeaveCriticalSection(&lock);
+        return;
+    }
+    if(help&&!replay_bar){
+        int pstyle=menu.photo_hud_style;
+        if(!prev_p&&menu.photo_panel_page!=0&&pstyle!=3&&pstyle!=4){*x=right_x;*y=photo_help_top(viewport_height);}
+        else if(pstyle==1){*x=right_x;*y=bottom_y;}
+        else if(pstyle==2){*x=left_x;*y=photo_help_top(viewport_height);}
+        else if(pstyle==3){*x=centered_x;*y=bottom_safe_y;}
+        else if(pstyle==4){*x=left_x;*y=photo_help_top(viewport_height);}
+        else{*x=right_x;*y=photo_help_top(viewport_height);}
+        LeaveCriticalSection(&lock);
+        return;
+    }
     int top_sub = menu_modern_settings_page(&menu) && menu_is_top_edge_layout(&menu);
     int left_dock=((help&&!replay_bar)||(!help&&!toast&&menu.page==PAGE_MAIN&&(menu.layout_style==LAYOUT_SIDEBLADE||menu.layout_style==LAYOUT_BROADCAST)));
     int right_dock=(!help&&!toast&&(menu.page==PAGE_MAIN||top_sub)&&menu.layout_style==LAYOUT_CORNER_FLYOUT&&menu.page!=PAGE_FIGHTER_STATS);
-    *x=left_dock?(viewport_width>width+24?24:0):(right_dock||toast)?(viewport_width>width+24?viewport_width-width-24:0):(viewport_width>width?(viewport_width-width)/2:0);
-    uint32_t header=viewport_height*115/1440;if(header<72)header=72;
-    uint32_t centered_y=viewport_height>height?(viewport_height-height)/2:0;
-    uint32_t bottom_y=viewport_height>height+24?viewport_height-height-24:0;
+    *x=left_dock?left_x:(right_dock||toast)?right_x:centered_x;
     uint32_t main_y=(menu.layout_style==LAYOUT_TOPBAR||menu.layout_style==LAYOUT_ISLAND||menu_is_top_edge_layout(&menu))?14:(menu.layout_style==LAYOUT_BOTTOMDOCK||menu.layout_style==LAYOUT_BROADCAST)?bottom_y:centered_y;
     *y=replay_bar?bottom_y:help?photo_help_top(viewport_height):toast?24:((menu.page==PAGE_MAIN&&menu.layout_style!=LAYOUT_CLASSIC)||top_sub?main_y:takeover&&viewport_height>header+height+12?header+12:centered_y);LeaveCriticalSection(&lock);
 }
@@ -4015,12 +4076,20 @@ __declspec(dllexport) void Ufc6MenuExtent(uint32_t viewport_width,uint32_t viewp
         if(target_height>max_height){target_width=(uint32_t)((uint64_t)target_width*max_height/target_height);target_height=max_height;}
         *width=target_width;*height=target_height;
     }
-    if((photo_help_visible()||notification_visible())&&viewport_width>32&&viewport_height>32){
-        int replay_bar=photo_help_visible()&&photo_replay_bar_mode();
-        uint32_t lw=replay_bar?REPLAY_BAR_WIDTH:PHOTO_HELP_WIDTH,lh=replay_bar?REPLAY_BAR_HEIGHT:PHOTO_HELP_HEIGHT;
-        uint32_t w=(photo_help_visible()?lw:460)*(uint32_t)menu_scale(&menu)/100,h=(photo_help_visible()?lh:92)*(uint32_t)menu_scale(&menu)/100;
+    int prev_p=hud_preview_photo(),prev_f=hud_preview_fpv(),help=photo_help_visible()||prev_p,fpv_hud=fpv_hud_visible()||prev_f;
+    if((help||fpv_hud||notification_visible())&&viewport_width>32&&viewport_height>32){
+        int replay_bar=help&&!prev_p&&photo_replay_bar_mode();
+        uint32_t lw=460,lh=92;
+        if(help){
+            if(replay_bar){lw=REPLAY_BAR_WIDTH;lh=REPLAY_BAR_HEIGHT;}
+            else hud_canvas_size_for_style(0,menu.photo_hud_style,0,prev_p?0:menu.photo_panel_page,prev_p,&lw,&lh);
+        }else if(fpv_hud){
+            hud_canvas_size_for_style(1,menu.fpv_hud_style,prev_f?0:menu.fpv_hud_ghost,0,prev_f,&lw,&lh);
+        }
+        uint32_t w=lw*(uint32_t)menu_scale(&menu)/100,h=lh*(uint32_t)menu_scale(&menu)/100;
         if(w>viewport_width-32){h=(uint32_t)((uint64_t)h*(viewport_width-32)/w);w=viewport_width-32;}
-        uint32_t max_height=photo_help_visible()?(replay_bar?viewport_height-32:viewport_height-photo_help_top(viewport_height)-16):viewport_height-32;
+        int side_docked=(help&&!replay_bar&&(menu.photo_hud_style>=3||(!prev_p&&menu.photo_panel_page!=0)))||(fpv_hud&&(prev_f||!menu.fpv_hud_ghost)&&menu.fpv_hud_style==4);
+        uint32_t max_height=side_docked?(viewport_height-photo_help_top(viewport_height)-16):(viewport_height-32);
         if(h>max_height){w=(uint32_t)((uint64_t)w*max_height/h);h=max_height;}
         *width=w;*height=h;
     }
@@ -4036,11 +4105,21 @@ static uint64_t menu_raster_signature(void){
     hash=raster_hash(hash,&menu,sizeof(menu));hash=raster_hash(hash,&preferences,sizeof(preferences));hash=raster_hash(hash,&current_theme,sizeof(current_theme));hash=raster_hash(hash,&career,sizeof(career));
     if(menu.page==PAGE_LOBBY||menu.page==PAGE_LOBBY_HOME||menu.page==PAGE_LOBBY_ACCOUNT||menu.page==PAGE_STREAM_PRESETS||menu.page==PAGE_HOST_FIGHT){hash=raster_hash(hash,&lobby_view,sizeof(lobby_view));unsigned long long age_second=GetTickCount64()/1000;hash=raster_hash(hash,&age_second,sizeof(age_second));}
     hash=raster_hash(hash,live_status,sizeof(live_status));hash=raster_hash(hash,live_enabled,sizeof(live_enabled));
-    int owner[]={raw_navigation,raw_owner,menu_device,gamebar_conflict,settings_save_failed,GetTickCount64()<status_until,GetTickCount64()<toast_until,
-        menu_device>=0&&devices[menu_device].used?native_player(&devices[menu_device]):0};
+    int fpv_live=fpv_hud_visible(),capturing=screenshot_capturing();
+    int owner[]={raw_navigation,raw_owner,menu_device,gamebar_conflict,settings_save_failed,!capturing&&GetTickCount64()<status_until,!capturing&&GetTickCount64()<toast_until,
+        menu_device>=0&&devices[menu_device].used?native_player(&devices[menu_device]):0,fpv_live,capturing};
     hash=raster_hash(hash,owner,sizeof(owner));hash=raster_hash(hash,status_text,(wcslen(status_text)+1)*sizeof(wchar_t));
     hash=raster_hash(hash,last_screenshot_name,(wcslen(last_screenshot_name)+1)*sizeof(wchar_t));
     LeaveCriticalSection(&lock);
+    if(fpv_live){
+        float fp=0.f,fh=0.f,ff=0.f,fg=0.f;int ffov=90,fhh=1,fauto=0;
+        photo_mode_fpv_get_tune(&fp,&fh,&ff,&ffov,&fg);
+        photo_mode_fpv_get_extras(&fhh,&fauto);
+        int fpv_ints[]={photo_mode_fpv_get(),photo_mode_fpv_eye_locked(),photo_mode_fpv_get_feel(),ffov,fhh,fauto};
+        float fpv_flts[]={fp,fh,ff,fg};
+        hash=raster_hash(hash,fpv_ints,sizeof(fpv_ints));
+        hash=raster_hash(hash,fpv_flts,sizeof(fpv_flts));
+    }
     wchar_t message[512];int state;
 #ifdef QUIT_MENU_TEST
     if(test_mode){state=test_game_icons;message[0]=0;}else
@@ -4054,12 +4133,18 @@ static uint64_t menu_raster_signature(void){
 }
 __declspec(dllexport) BOOL Ufc6RenderMenu(void *destination,uint32_t size) {
     EnterCriticalSection(&lock);
-    int help=photo_help_visible(),toast=notification_visible()&&!help;
+    int prev_p=hud_preview_photo(),prev_f=hud_preview_fpv();
+    int help=photo_help_visible()||prev_p,fpv_hud=fpv_hud_visible()||prev_f,toast=notification_visible()&&!help&&!fpv_hud;
     int takeover=menu.visible&&menu.online_takeover&&game_window&&IsWindowVisible(game_window)&&!IsIconic(game_window);
-    int visible=(menu.visible||toast||help)&&(test_mode||foreground()||takeover)&&font_body!=NULL;
+    int visible=(menu.visible||toast||help||fpv_hud)&&(test_mode||foreground()||takeover)&&font_body!=NULL;
     uint32_t width=render_width,height=render_height;
     uint32_t canvas_width=menu_canvas_width(&menu),canvas_height=menu_canvas_height(&menu);
-    int floating_alpha = menu.visible && !help && !toast && !takeover && menu.layout_style != LAYOUT_CLASSIC;
+    int floating_alpha = menu.visible && !help && !fpv_hud && !toast && !takeover && menu.layout_style != LAYOUT_CLASSIC;
+    int hud_style = fpv_hud ? menu.fpv_hud_style : menu.photo_hud_style;
+    int hud_ghost = prev_f ? 0 : menu.fpv_hud_ghost;
+    int hud_photo_page = prev_p ? 0 : menu.photo_panel_page;
+    int hud_op = menu_hud_opacity(&menu);
+    int glass_hud = fpv_hud || (help && (prev_p || !photo_replay_bar_mode()) && menu.photo_hud_style != 4 && (hud_photo_page == 0 || menu.photo_hud_style == 3));
     LeaveCriticalSection(&lock);
     if(!visible||!width||!height)return FALSE;
     if(!destination)return TRUE;
@@ -4095,12 +4180,20 @@ __declspec(dllexport) BOOL Ufc6RenderMenu(void *destination,uint32_t size) {
         bitmap_width=width;bitmap_height=height;
     }
     if(have_frame&&cached_signature==signature){memcpy(destination,output_pixels,bytes);return TRUE;}
-    int help_w=photo_replay_bar_mode()?REPLAY_BAR_WIDTH:PHOTO_HELP_WIDTH,help_h=photo_replay_bar_mode()?REPLAY_BAR_HEIGHT:PHOTO_HELP_HEIGHT;
-    SetMapMode(dc,MM_ANISOTROPIC);SetWindowExtEx(dc,help?help_w:toast?420:(int)canvas_width,help?help_h:toast?80:(int)canvas_height,NULL);
+    uint32_t lw=canvas_width,lh=canvas_height;
+    if(help){
+        if(!prev_p&&photo_replay_bar_mode()){lw=REPLAY_BAR_WIDTH;lh=REPLAY_BAR_HEIGHT;}
+        else hud_canvas_size_for_style(0,hud_style,0,hud_photo_page,prev_p,&lw,&lh);
+    }else if(fpv_hud){
+        hud_canvas_size_for_style(1,hud_style,hud_ghost,0,prev_f,&lw,&lh);
+    }else if(toast){
+        lw=420;lh=80;
+    }
+    SetMapMode(dc,MM_ANISOTROPIC);SetWindowExtEx(dc,(int)lw,(int)lh,NULL);
     SetViewportExtEx(dc,(int)width*2,(int)height*2,NULL);
     SetViewportOrgEx(dc, 0, 0, NULL);
-    RECT r={0,0,help?help_w:toast?420:(LONG)canvas_width,help?help_h:toast?80:(LONG)canvas_height};
-    if(help)draw_photo_help(dc,r);else if(toast)draw_notification(dc,r);else draw_menu(dc,r);
+    RECT r={0,0,(LONG)lw,(LONG)lh};
+    if(help)draw_photo_help(dc,r);else if(fpv_hud)draw_fpv_hud(dc,r);else if(toast)draw_notification(dc,r);else draw_menu(dc,r);
     GdiFlush();
     SetMapMode(dc,MM_TEXT);SetMapMode(target,MM_TEXT);
     SetStretchBltMode(target,HALFTONE);SetBrushOrgEx(target,0,0,NULL);
@@ -4108,9 +4201,15 @@ __declspec(dllexport) BOOL Ufc6RenderMenu(void *destination,uint32_t size) {
     GdiFlush();
     unsigned char *p=output_pixels;
     int bg_b=(int)GetBValue(paint_theme.background),bg_g=(int)GetGValue(paint_theme.background),bg_r=(int)GetRValue(paint_theme.background);
+    int glass_a=hud_op*255/100;if(glass_a<50)glass_a=50;if(glass_a>240)glass_a=240;
     for(size_t i=0;i<bytes;i+=4){
         int delta=abs((int)p[i]-bg_b);int v=abs((int)p[i+1]-bg_g);if(v>delta)delta=v;v=abs((int)p[i+2]-bg_r);if(v>delta)delta=v;if(delta>80)delta=80;
         if(takeover)p[i+3]=255;
+        else if(glass_hud){
+            if(delta<=4)p[i+3]=0;
+            else if(delta<=28)p[i+3]=(unsigned char)glass_a;
+            else p[i+3]=(unsigned char)(glass_a+(255-glass_a)*(delta-28)/52);
+        }
         else if(floating_alpha)p[i+3]=(delta<=4)?0:(unsigned char)(235+20*delta/80);
         else p[i+3]=(unsigned char)(help?184+71*delta/80:255);
     }
@@ -4317,7 +4416,7 @@ static void poll_photo(int active){
     static unsigned decision_events;unsigned events=replay_decision_events();if(events!=decision_events){decision_events=events;log_line("Decision replay fallback applied using validated native clips.");}
     menu.photo_active=photo_mode_blocks_input();replay_poll(active,menu.photo_active);
     ReplaySnapshot replay;replay_snapshot(&replay);menu.replay_ready=replay.available;menu.replay_paused=replay.paused;menu.replay_position_ms=replay.position_ms;menu.replay_duration_ms=replay.duration_ms;menu.replay_extended=replay.extended;menu.replay_range_failed=replay.range_failed;menu.replay_coverage_known=replay.coverage_known;menu.replay_coverage_ms=replay.coverage_ms;menu.replay_coverage_pending=replay.coverage_pending;
-    if(!test_mode&&!menu.photo_active&&menu.fpv_auto_trigger)photo_mode_fpv_tick_auto(live_cheats_fight_ready(),replay.available,fight_report_match_state());
+    if(!test_mode&&!menu.photo_active&&(menu.fpv_auto_trigger||photo_mode_fpv_get()))photo_mode_fpv_tick_auto(live_cheats_fight_ready(),replay.available,fight_report_match_state());
     if(menu.photo_panel_page==3&&replay.available&&!replay.coverage_known)replay_request_coverage();
     menu.photo_frozen=replay.available?replay.paused:snap.frozen;menu.photo_fov=snap.fov;menu.photo_hud=snap.hud_hidden;menu.photo_cage=snap.cage_visible;
     if(snap.state!=photo_last_state){
@@ -4427,6 +4526,36 @@ static void tick(void) {
     int controller_active=active&&!input_redirected();
     if(GetTickCount64()>=next_gamebar_read){refresh_gamebar();next_gamebar_read=GetTickCount64()+1000;}
     int f10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
+    static int f8_was_down, f9_was_down, f4_was_down;
+    int f8_down = !test_mode && active && ((GetAsyncKeyState(VK_F8) & 0x8000) != 0);
+    int f9_down = !test_mode && active && ((GetAsyncKeyState(VK_F9) & 0x8000) != 0);
+    int f4_down = !test_mode && active && ((GetAsyncKeyState(VK_F4) & 0x8000) != 0);
+    if (f8_down && !f8_was_down) {
+        EnterCriticalSection(&lock);
+        if (fpv_hud_visible()) menu.fpv_hud_ghost = !menu.fpv_hud_ghost;
+        LeaveCriticalSection(&lock);
+    }
+    if (f9_down && !f9_was_down) {
+        int changed = 0;
+        EnterCriticalSection(&lock);
+        if (photo_help_visible()) { menu.photo_hud_style = (menu.photo_hud_style + 1) % 5; changed = 1; }
+        else if (!menu.visible && photo_mode_fpv_active()) { menu.fpv_hud_style = (menu.fpv_hud_style + 1) % 4; menu.fpv_hud_ghost = 0; changed = 1; }
+        LeaveCriticalSection(&lock);
+        if (changed) save_settings();
+    }
+    if (f4_down && !f4_was_down) {
+        int changed = 0;
+        EnterCriticalSection(&lock);
+        if (photo_help_visible() || fpv_hud_visible()) {
+            int op = menu_hud_opacity(&menu) + 10;
+            if (op > 85) op = 25;
+            menu.hud_opacity = op;
+            changed = 1;
+        }
+        LeaveCriticalSection(&lock);
+        if (changed) save_settings();
+    }
+    f8_was_down = f8_down; f9_was_down = f9_down; f4_was_down = f4_down;
     uint32_t keyboard_held=0;
     const int navigation_keys[]={VK_UP,VK_DOWN,VK_LEFT,VK_RIGHT,VK_RETURN,VK_ESCAPE,VK_BACK,VK_PRIOR,VK_NEXT};
     const uint32_t navigation_buttons[]={PAD_UP,PAD_DOWN,PAD_LEFT,PAD_RIGHT,PAD_A,PAD_B,PAD_B,PAD_LT,PAD_RT};
@@ -4460,7 +4589,11 @@ static void tick(void) {
     int mouse_moved=mouse_valid&&(mouse_cursor.x!=last_mouse_cursor.x||mouse_cursor.y!=last_mouse_cursor.y);
     if(mouse_valid)last_mouse_cursor=mouse_cursor;
     mouse_was_down=mouse_down;
-    EnterCriticalSection(&lock);refresh_native_players();int guide=guide_down();if(wait_access_guide_release){guide_was_down=guide;if(!guide)wait_access_guide_release=0;}int guide_pressed=menu_guide_enabled(&menu)&&guide&&!guide_was_down;int hotkey=menu_hotkey_pressed(&menu,guide,guide_was_down,f10,f10_was_down);LeaveCriticalSection(&lock);
+    EnterCriticalSection(&lock);refresh_native_players();int guide=guide_down();if(wait_access_guide_release){guide_was_down=guide;if(!guide)wait_access_guide_release=0;}
+    int guide_edge=guide&&!guide_was_down;
+    int guide_pressed=menu_guide_enabled(&menu)&&guide_edge;
+    int hotkey=menu_hotkey_pressed(&menu,guide,guide_was_down,f10,f10_was_down);
+    LeaveCriticalSection(&lock);
     if (active && hotkey) toggle_menu();
     guide_was_down = guide; f10_was_down = f10;
     EnterCriticalSection(&lock);
@@ -4769,6 +4902,10 @@ static DWORD WINAPI worker(void *unused) {
     menu.mute_background=GetPrivateProfileIntW(L"Menu",L"MuteWhenUnfocused",0,settings_path)!=0;
     menu.replay_step_index=GetPrivateProfileIntW(L"Menu",L"ReplayStepIndex",0,settings_path);if(menu.replay_step_index<0||menu.replay_step_index>6)menu.replay_step_index=0;
     menu.photo_speed=GetPrivateProfileIntW(L"Menu",L"PhotoSpeed",PHOTO_SPEED_DEFAULT,settings_path);if(menu.photo_speed<0||menu.photo_speed>5)menu.photo_speed=PHOTO_SPEED_DEFAULT;
+    menu.photo_hud_style=GetPrivateProfileIntW(L"Menu",L"PhotoHudStyle",0,settings_path);if(menu.photo_hud_style<0||menu.photo_hud_style>4)menu.photo_hud_style=0;
+    menu.fpv_hud_style=GetPrivateProfileIntW(L"Menu",L"FpvHudStyle",0,settings_path);if(menu.fpv_hud_style<0||menu.fpv_hud_style>3)menu.fpv_hud_style=0;
+    menu.hud_opacity=GetPrivateProfileIntW(L"Menu",L"HudOpacity",45,settings_path);if(menu.hud_opacity<20||menu.hud_opacity>90)menu.hud_opacity=45;
+    menu.fpv_hud_pin=GetPrivateProfileIntW(L"Menu",L"FpvHudPin",0,settings_path)!=0;
     photo_effects_load(&menu.effects,settings_path);
     photo_presets_load(menu.photo_presets,settings_path);
     wchar_t icons[32];
@@ -4833,6 +4970,8 @@ static DWORD WINAPI worker(void *unused) {
         menu.fpv_grapple_cm = fg < 0.05f ? -1 : (int)lroundf(fg * 100.f);
         menu.fpv_hide_head = fhh;
         menu.fpv_auto_trigger = fauto;
+        menu.fpv_head_feel = photo_mode_fpv_get_feel();
+        menu.fpv_show_cage = photo_mode_fpv_get_cage();
         LeaveCriticalSection(&lock);
     }
     if(!test_mode&&menu.instant_replay&&instant_replay_gate_tick(&instant_replay_gate,0x900000000ULL,1)==1)
@@ -4856,8 +4995,8 @@ static DWORD WINAPI worker(void *unused) {
     while (!game_window) { EnumWindows(find_window, 0); Sleep(100); }
     if(!test_mode){
         int input=southpaw_input_install();
-        if(input<0){log_line("Southpaw input profile verification failed: menu disabled to prevent input passing through.");return 0;}
-        if(input>0)log_line("Southpaw d7101de8: verified SysV pad-read input capture installed.");
+        if(input<0)log_line("Southpaw input hook unavailable for this build; continuing without controller pass-through blocking.");
+        else if(input>0)log_line("Southpaw: verified SysV pad-read input capture installed.");
     }
     WNDCLASSW wc = {0};
     wc.lpfnWndProc = overlay_proc; wc.hInstance = instance;
@@ -5096,13 +5235,17 @@ static DWORD WINAPI worker(void *unused) {
                 status(sbuf);
             }
             else if(msg.wParam==MENU_FPV_TUNE_CHANGED){
-                EnterCriticalSection(&lock);int p=menu.fpv_pitch_deg,h=menu.fpv_height_offset_cm,f=menu.fpv_fwd_offset_cm,fov=menu.fpv_fov_deg,grp=menu.fpv_grapple_cm,hh=menu.fpv_hide_head,at=menu.fpv_auto_trigger;LeaveCriticalSection(&lock);
+                EnterCriticalSection(&lock);int p=menu.fpv_pitch_deg,h=menu.fpv_height_offset_cm,f=menu.fpv_fwd_offset_cm,fov=menu.fpv_fov_deg,grp=menu.fpv_grapple_cm,hh=menu.fpv_hide_head,at=menu.fpv_auto_trigger,feel=menu.fpv_head_feel,cage=menu.fpv_show_cage;LeaveCriticalSection(&lock);
                 int fov_v=(fov>=60&&fov<=110)?fov:90;
                 float grp_m=grp<0?0.f:(grp==0?0.65f:grp*0.01f);
                 photo_mode_fpv_adjust((float)p,(float)h*0.01f,(float)f*0.01f,fov_v,grp_m);
                 photo_mode_fpv_set_extras(hh,at);
+                photo_mode_fpv_set_feel(feel);
+                photo_mode_fpv_set_cage(cage);
+                save_settings();
                 static const wchar_t *an[]={L"Manual",L"Replays",L"Live Fight",L"Fight+Replays"};
-                wchar_t sbuf[180];swprintf(sbuf,180,L"FPV %ls | Head %ls | FOV %d\x00B0 | Pitch %+d\x00B0.",an[at&3],hh?L"Hidden":L"Visible",fov_v,p);
+                static const wchar_t *fn[]={L"Gimbal",L"Natural",L"Helmet"};
+                wchar_t sbuf[180];swprintf(sbuf,180,L"FPV %ls | %ls | Head %ls | FOV %d\x00B0.",an[at&3],fn[(feel>=0&&feel<3)?feel:0],hh?L"Hidden":L"Visible",fov_v);
                 status(sbuf);
             }
             else if(msg.wParam==MENU_AVATAR_REPAIR_START)avatar_change_mode(AVATAR_READBACK_REPAIR);

@@ -1,3 +1,12 @@
+## v0.9.96 — FPV Eye-Lock, Live Tuner HUD, Show Cage & Auto-Reacquire
+
+- **Live Eye-Lock & Head Feel (`src/photo_mode.c`):** Tracks the real animated Head bone (`bone[9]`) world position and orientation every frame before collapsing head bones, so `0.00 m` Eye Height anchors naturally to eye level for every fighter. Added **FPV Head Feel** (`Gimbal` / `Natural` / `Helmet Cam`, `F5` hotkey).
+- **Transparent 3-Tab FPV Live Tuner HUD (`src/photo_help_panel.h`, `src/menu_state.h`):** Streamlined into a single translucent glass card with `LB`/`RB` tabs (`CAMERA`, `FIGHTER`, `HUD`), live slider bars, real Xbox/PlayStation/Keyboard button prompts, 4 dock positions (`Right`, `Bottom Right`, `Left`, `Bottom Left`; defaults to `Right` to clear the pause menu), `Glass Opacity`, `X` 1-button toggle to the master FPV menu, and `B (Fight)` hiding the HUD cleanly (with optional **Keep in Fight** toggle).
+- **FPV Show Cage (`src/photo_cage.h`, `src/photo_mode.c`):** Added **Show Cage** (`Visible` / `Native`, persisted in `ufc6_fpv.ini`) to both the master FPV subtab and the FPV Live Tuner `HUD` tab, and unlocked the octagon cage visibility hook for Southpaw as well as Portheon.
+- **Automatic FPV Recovery on Fight Restart (`src/photo_mode.c`, `src/quit_menu.c`):** Added active render-camera verification, a stale-owner watchdog, frozen fighter-pair detection, and fight-restart rescanning so FPV stays locked automatically across restarts and rematches without re-selecting a fighter.
+- **Clean Screenshots & Remember Last Tab (`src/quit_menu.c`, `src/photo_help_panel.h`):** Automatically hides toast notifications and `"Screenshot saved: ..."` status strings on the captured frame (even with **Include overlay in screenshots** enabled or back-to-back shots), and preserves the last active overlay tab across close/reopen.
+- **Standalone & WebView2 Icon Installer Fix (`build-standalone-icons-installer.ps1`, `build-webview-installer.ps1`):** Fixed PyInstaller module path ordering so `keyboard_bindings` resolves from `vendor/xbox-icons` cleanly.
+
 ## v0.9.95 preview — Layouts, career controls and FPV options
 
 - Adds Top Drop Ribbon, Top Bar + Flyout, Top Bento Deck and Dynamic Octagon layouts, merged Quick actions/favorites, scrim options and expanded photo help.

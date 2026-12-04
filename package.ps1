@@ -39,6 +39,8 @@ if (Test-Path -LiteralPath 'ufc4') {
 New-Item -ItemType Directory -Force -Path "$package\docs", "$package\docs\screenshots" | Out-Null
 foreach ($name in @('PHOTO-MODE.md','SCREENSHOTS.md','PERFORMANCE.md','STARTUP.md','FIGHT-REPORT-EXPORT.md','LIVE-FIGHT-UPLOAD.md','ROADMAP.md','DEVELOPMENT-CHECKPOINT-20261129.md','theme-config.example.cfg')) { Copy-Item -LiteralPath (Join-Path 'docs' $name) -Destination "$package\docs" }
 Copy-Item -LiteralPath 'docs/screenshots/checkpoint-20261129' -Destination "$package\docs\screenshots" -Recurse -Force
+if (Test-Path -LiteralPath 'docs/screenshots/ingame-20261130') { Copy-Item -LiteralPath 'docs/screenshots/ingame-20261130' -Destination "$package\docs\screenshots" -Recurse -Force }
+if (Test-Path -LiteralPath 'docs/screenshots/fpv-20261204') { Copy-Item -LiteralPath 'docs/screenshots/fpv-20261204' -Destination "$package\docs\screenshots" -Recurse -Force }
 Get-ChildItem -LiteralPath 'docs/screenshots' -File | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination "$package\docs\screenshots" }
 if (Test-Path -LiteralPath 'scripts') {
     $scriptPackage = Join-Path $package 'scripts'

@@ -61,6 +61,7 @@ typedef struct {
     int career_amount_index[2],career_kind,move_group_index,stat_category,stat_edit_index,stat_edit_delta,game_icons_style,game_icons_from_overlay_change,game_icons_return_page,game_icons_return_selection,training_multiplier_index,move_xp_multiplier_index,startup_patch_enable;
     int binding_action,key_capturing,capture_target,theme_selection,font_index,box_style,window_size,settings_legacy,layout_style,backdrop_style,master_preset,topbar_tab,cheats_subtab,settings_subtab,photo_subtab,scrim_mode,scrim_opacity,scrim_preset;uint32_t assigned_chord;
     int favorites[MENU_MAX_FAVORITES],favorite_count,open_favorites_first,fav_search_category,fav_search_mode,fav_carousel_index,fpv_mode,fpv_pitch_deg,fpv_height_offset_cm,fpv_fwd_offset_cm,fpv_fov_deg,fpv_grapple_cm,fpv_hide_head,fpv_auto_trigger;
+    int photo_hud_style,fpv_hud_style,hud_opacity,fpv_hud_ghost,fpv_head_feel,hud_preview_mode,fpv_hud_sel,fpv_hud_tab,fpv_hud_pin,fpv_show_cage;
     char fav_search_query[32];
 } MenuState;
 
@@ -204,10 +205,14 @@ static int topbar_tab_rows(int tab){
         default: return 4;
     }
 }
-static inline int topbar_photo_item(const MenuState *s,int row){return row+(s->photo_subtab==1?4:0);}
+static inline int menu_hud_opacity(const MenuState *s){return (s->hud_opacity>=20&&s->hud_opacity<=85)?s->hud_opacity:45;}
+static inline int topbar_photo_item(const MenuState *s,int row){
+    if(s->photo_subtab==1)return row<8?(row+4):(row==8?15:(row==9?16:(row==10?13:14)));
+    return row<4?row:(row==4?12:14);
+}
 static int topbar_tab_rows_for(const MenuState *s){
     if(s->topbar_tab==TOPBAR_QUICK)return 6+s->favorite_count;
-    if(s->topbar_tab==TOPBAR_PHOTO)return s->photo_subtab==1?8:4;
+    if(s->topbar_tab==TOPBAR_PHOTO)return s->photo_subtab==1?12:6;
     if(s->topbar_tab==TOPBAR_CHEATS&&menu_is_top_edge_layout(s))return topbar_cheats_count(s);
     if(s->topbar_tab==TOPBAR_SETTINGS&&menu_is_top_edge_layout(s))return topbar_settings_count(s);
     return topbar_tab_rows(s->topbar_tab);
@@ -453,13 +458,19 @@ static void menu_cancel_shutdown(MenuState *s) {
     s->shutdown_hold_since=0;s->shutdown_countdown_since=0;s->shutdown_seconds=0;
 }
 static void menu_show(MenuState *s) {
-    s->visible=1;s->page=PAGE_MAIN;s->selection=MAIN_RESUME;s->armed=0;s->online_takeover=0;s->lobby_columns=0;s->lobby_from_main=0;
-    if(s->layout_style!=LAYOUT_CLASSIC){s->topbar_tab=TOPBAR_QUICK;s->selection=0;}
+    s->visible=1;s->page=PAGE_MAIN;s->armed=0;s->online_takeover=0;s->lobby_columns=0;s->lobby_from_main=0;s->hud_preview_mode=0;
+    if(s->layout_style!=LAYOUT_CLASSIC){
+        if(s->topbar_tab<0||s->topbar_tab>=TOPBAR_COUNT)s->topbar_tab=TOPBAR_QUICK;
+        int rows=topbar_tab_rows_for(s);
+        if(s->selection<0||s->selection>=rows)s->selection=0;
+    }else{
+        s->selection=MAIN_RESUME;
+    }
     s->capturing=0;s->key_capturing=0;s->capture_error=0;
     menu_cancel_shutdown(s);
 }
 static int menu_close(MenuState *s,int action) {
-    s->visible=0;s->draining=1;s->armed=0;s->capturing=0;s->key_capturing=0;s->online_takeover=0;s->lobby_columns=0;s->lobby_from_main=0;menu_cancel_shutdown(s);return action;
+    s->visible=0;s->draining=1;s->armed=0;s->capturing=0;s->key_capturing=0;s->online_takeover=0;s->lobby_columns=0;s->lobby_from_main=0;s->hud_preview_mode=0;menu_cancel_shutdown(s);return action;
 }
 static void menu_open_lobby(MenuState *s,int from_main,uint32_t viewport_width){
 #if !UFC6_ENABLE_LOBBY
@@ -557,6 +568,74 @@ static int menu_execute_favorite_item(MenuState *s,int id){
 }
 static int menu_button(MenuState *s,uint32_t button,int down) {
     if(!s->visible||!s->armed||!down||s->capturing)return MENU_NONE;
+    if(s->hud_preview_mode==1){
+        if(button==PAD_STICK_LEFT)button=PAD_LEFT;
+        else if(button==PAD_STICK_RIGHT)button=PAD_RIGHT;
+        else if(button==PAD_STICK_UP)button=PAD_UP;
+        else if(button==PAD_STICK_DOWN)button=PAD_DOWN;
+        if(button==PAD_LEFT||button==PAD_RIGHT||button==PAD_LB||button==PAD_RB){
+            int dir=(button==PAD_LEFT||button==PAD_LB)?-1:1;
+            s->photo_hud_style=(s->photo_hud_style+(dir<0?4:1))%5;
+            return MENU_FPV_TUNE_CHANGED;
+        }
+        if(button==PAD_UP||button==PAD_DOWN){
+            int op=menu_hud_opacity(s)+(button==PAD_UP?5:-5);
+            if(op<20)op=20;else if(op>85)op=85;
+            s->hud_opacity=op;
+            return MENU_FPV_TUNE_CHANGED;
+        }
+        if(button==PAD_B||button==PAD_A){
+            s->hud_preview_mode=0;s->armed=0;
+            return MENU_CHANGED;
+        }
+        return MENU_NONE;
+    }
+    if(s->hud_preview_mode==2){
+        if(button==PAD_STICK_LEFT)button=PAD_LEFT;
+        else if(button==PAD_STICK_RIGHT)button=PAD_RIGHT;
+        else if(button==PAD_STICK_UP)button=PAD_UP;
+        else if(button==PAD_STICK_DOWN)button=PAD_DOWN;
+        if(button==PAD_B)return menu_close(s,MENU_RESUME);
+        if(button==PAD_X){s->hud_preview_mode=0;s->armed=0;return MENU_CHANGED;}
+        if(button==PAD_LB||button==PAD_RB){
+            int dir=(button==PAD_LB)?-1:1;
+            s->fpv_hud_tab=(s->fpv_hud_tab+3+dir)%3;
+            s->fpv_hud_sel=0;
+            return MENU_CHANGED;
+        }
+        if(button==PAD_Y){
+            s->fpv_pitch_deg=0;s->fpv_height_offset_cm=0;s->fpv_fwd_offset_cm=0;
+            return MENU_FPV_TUNE_CHANGED;
+        }
+        int tab=(s->fpv_hud_tab>=0&&s->fpv_hud_tab<3)?s->fpv_hud_tab:0;
+        int count=4;
+        if(button==PAD_UP||button==PAD_DOWN){
+            int dir=(button==PAD_UP)?-1:1;
+            s->fpv_hud_sel=(s->fpv_hud_sel+count+dir)%count;
+            return MENU_CHANGED;
+        }
+        if(button==PAD_LEFT||button==PAD_RIGHT||button==PAD_A){
+            int dir=(button==PAD_LEFT)?-1:1;
+            int sel=(s->fpv_hud_sel>=0&&s->fpv_hud_sel<count)?s->fpv_hud_sel:0;
+            if(tab==0){
+                if(sel==0){s->fpv_fwd_offset_cm+=dir*5;if(s->fpv_fwd_offset_cm<-150)s->fpv_fwd_offset_cm=-150;if(s->fpv_fwd_offset_cm>80)s->fpv_fwd_offset_cm=80;return MENU_FPV_TUNE_CHANGED;}
+                if(sel==1){s->fpv_height_offset_cm+=dir*5;if(s->fpv_height_offset_cm<-40)s->fpv_height_offset_cm=-40;if(s->fpv_height_offset_cm>40)s->fpv_height_offset_cm=40;return MENU_FPV_TUNE_CHANGED;}
+                if(sel==2){int v=(s->fpv_fov_deg>=60&&s->fpv_fov_deg<=110)?s->fpv_fov_deg:90;v+=dir*5;if(v<60)v=60;if(v>110)v=110;s->fpv_fov_deg=v;return MENU_FPV_TUNE_CHANGED;}
+                s->fpv_pitch_deg+=dir*5;if(s->fpv_pitch_deg<-45)s->fpv_pitch_deg=-45;if(s->fpv_pitch_deg>45)s->fpv_pitch_deg=45;return MENU_FPV_TUNE_CHANGED;
+            }
+            if(tab==1){
+                if(sel==0){s->fpv_mode=(s->fpv_mode+(dir<0?2:1))%3;return MENU_FPV_CAMERA_CHANGED;}
+                if(sel==1){s->fpv_head_feel=(s->fpv_head_feel+(dir<0?2:1))%3;return MENU_FPV_TUNE_CHANGED;}
+                if(sel==2){s->fpv_hide_head=!s->fpv_hide_head;return MENU_FPV_TUNE_CHANGED;}
+                int g=(s->fpv_grapple_cm<0)?0:(s->fpv_grapple_cm==0?65:s->fpv_grapple_cm);g+=dir*5;if(g<45)g=-1;else if(g>100)g=100;s->fpv_grapple_cm=g;return MENU_FPV_TUNE_CHANGED;
+            }
+            if(sel==0){s->fpv_hud_style=(s->fpv_hud_style+(dir<0?3:1))%4;s->fpv_hud_ghost=0;return MENU_FPV_TUNE_CHANGED;}
+            if(sel==1){int op=menu_hud_opacity(s)+dir*5;if(op<20)op=85;else if(op>85)op=20;s->hud_opacity=op;return MENU_FPV_TUNE_CHANGED;}
+            if(sel==2){s->fpv_show_cage=!s->fpv_show_cage;return MENU_FPV_TUNE_CHANGED;}
+            s->fpv_hud_pin=!s->fpv_hud_pin;return MENU_FPV_TUNE_CHANGED;
+        }
+        return MENU_NONE;
+    }
     if(button==PAD_B) {
         if(s->page==PAGE_WELCOME){s->page=PAGE_MAIN;s->selection=MAIN_RESUME;s->armed=0;return MENU_WELCOME_DONE;}
         if(s->page==PAGE_STARTUP_CONFIRM){s->page=PAGE_STARTUP;s->selection=s->startup_patch_enable?0:1;s->armed=0;return MENU_CHANGED;}
@@ -712,6 +791,11 @@ static int menu_button(MenuState *s,uint32_t button,int down) {
         if(button==PAD_Y){
             s->page=PAGE_FAVORITE_SEARCH;s->selection=0;s->fav_search_mode=1;s->fav_search_category=FAV_CAT_ALL;s->fav_search_query[0]=0;s->armed=0;return MENU_CHANGED;
         }
+        if(button==PAD_X&&s->topbar_tab==TOPBAR_PHOTO&&s->photo_subtab==1){
+            if(s->fpv_hud_style<0||s->fpv_hud_style>3)s->fpv_hud_style=0;
+            s->fpv_hud_ghost=0;s->hud_preview_mode=2;s->fpv_hud_tab=0;s->fpv_hud_sel=0;s->armed=0;
+            return MENU_FPV_TUNE_CHANGED;
+        }
         if(button==PAD_LB||button==PAD_RB){
             s->topbar_tab=topbar_next_tab(s->topbar_tab,button==PAD_LB?-1:1);
             s->selection=(s->topbar_tab==TOPBAR_CHEATS&&menu_is_top_edge_layout(s)&&s->cheats_subtab>=2)?2:0;
@@ -815,6 +899,33 @@ static int menu_button(MenuState *s,uint32_t button,int down) {
                 int g=(s->fpv_grapple_cm<0)?0:(s->fpv_grapple_cm==0?65:s->fpv_grapple_cm);
                 g+=dir*5;if(g<45)g=-1;else if(g>100)g=100;
                 s->fpv_grapple_cm=g;
+                return MENU_FPV_TUNE_CHANGED;
+            }
+            if(s->topbar_tab==TOPBAR_PHOTO&&topbar_photo_item(s,s->selection)==12){
+                s->photo_hud_style=(s->photo_hud_style+(button==PAD_LEFT?4:1))%5;
+                s->hud_preview_mode=1;
+                return MENU_FPV_TUNE_CHANGED;
+            }
+            if(s->topbar_tab==TOPBAR_PHOTO&&topbar_photo_item(s,s->selection)==13){
+                s->fpv_hud_style=(s->fpv_hud_style+(button==PAD_LEFT?3:1))%4;
+                s->fpv_hud_ghost=0;
+                s->hud_preview_mode=2;
+                s->fpv_hud_tab=2;
+                s->fpv_hud_sel=0;
+                return MENU_FPV_TUNE_CHANGED;
+            }
+            if(s->topbar_tab==TOPBAR_PHOTO&&topbar_photo_item(s,s->selection)==14){
+                int op=menu_hud_opacity(s)+dir*5;
+                if(op<20)op=85;else if(op>85)op=20;
+                s->hud_opacity=op;
+                return MENU_FPV_TUNE_CHANGED;
+            }
+            if(s->topbar_tab==TOPBAR_PHOTO&&topbar_photo_item(s,s->selection)==15){
+                s->fpv_head_feel=(s->fpv_head_feel+(button==PAD_LEFT?2:1))%3;
+                return MENU_FPV_TUNE_CHANGED;
+            }
+            if(s->topbar_tab==TOPBAR_PHOTO&&topbar_photo_item(s,s->selection)==16){
+                s->fpv_show_cage=!s->fpv_show_cage;
                 return MENU_FPV_TUNE_CHANGED;
             }
             return MENU_NONE;
@@ -1383,6 +1494,11 @@ static int menu_button(MenuState *s,uint32_t button,int down) {
                 if(photo_item==9){s->fpv_fwd_offset_cm=(s->fpv_fwd_offset_cm>=80)?-150:(s->fpv_fwd_offset_cm+5);s->armed=0;return MENU_FPV_TUNE_CHANGED;}
                 if(photo_item==10){int v=(s->fpv_fov_deg>=60&&s->fpv_fov_deg<=110)?s->fpv_fov_deg:90;s->fpv_fov_deg=(v>=110)?60:(v+5);s->armed=0;return MENU_FPV_TUNE_CHANGED;}
                 if(photo_item==11){int g=(s->fpv_grapple_cm<0)?45:(s->fpv_grapple_cm==0?65:s->fpv_grapple_cm);s->fpv_grapple_cm=(g>=100)?-1:(g+5);s->armed=0;return MENU_FPV_TUNE_CHANGED;}
+                if(photo_item==12){s->photo_hud_style=(s->photo_hud_style+1)%5;s->hud_preview_mode=1;s->armed=0;return MENU_FPV_TUNE_CHANGED;}
+                if(photo_item==13){s->fpv_hud_style=(s->fpv_hud_style+1)%4;s->fpv_hud_ghost=0;s->hud_preview_mode=2;s->fpv_hud_tab=2;s->fpv_hud_sel=0;s->armed=0;return MENU_FPV_TUNE_CHANGED;}
+                if(photo_item==14){int op=menu_hud_opacity(s)+5;if(op>85)op=20;s->hud_opacity=op;s->armed=0;return MENU_FPV_TUNE_CHANGED;}
+                if(photo_item==15){s->fpv_head_feel=(s->fpv_head_feel+1)%3;s->armed=0;return MENU_FPV_TUNE_CHANGED;}
+                if(photo_item==16){s->fpv_show_cage=!s->fpv_show_cage;s->armed=0;return MENU_FPV_TUNE_CHANGED;}
                 break;
             }
             case TOPBAR_SETTINGS:

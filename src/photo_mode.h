@@ -22,4 +22,10 @@ void photo_mode_fpv_set_extras(int hide_head,int auto_trigger);
 void photo_mode_fpv_get_extras(int *hide_head,int *auto_trigger);
 void photo_mode_fpv_tick_auto(int fight_ready,int replay_active,int match_state);
 int photo_mode_fpv_diag(void);
+int photo_mode_fpv_active(void);
+int photo_mode_fpv_eye_locked(void);
+void photo_mode_fpv_set_feel(int feel);
+int photo_mode_fpv_get_feel(void);
+void photo_mode_fpv_set_cage(int show_cage);
+int photo_mode_fpv_get_cage(void);
 #endif

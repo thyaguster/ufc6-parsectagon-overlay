@@ -20,7 +20,7 @@
 
 ## Quick installation
 
-**v0.9.95 preview (2026-11-29):** [download the testing release](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/tag/v0.9.95) · [new UI previews and validation limits](docs/DEVELOPMENT-CHECKPOINT-20261129.md). FPV head hiding remains unfinished. The stable download above remains v0.9.94.
+**v0.9.96 (2026-12-04):** [download the latest release](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/tag/v0.9.96) — introduces live Eye-Lock FPV bone anchoring, bone-collapsed head hiding, the 3-tab transparent FPV Live Tuner HUD, FPV Show Cage toggle, automatic fight-restart FPV re-acquisition, and clean screenshot capture.
 
 1. [Download the latest installer](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/latest): **UFC6-Parsectagon-Overlay-Setup-*.exe**.
 2. Close **UFC 6**, **UFC 4**, and **PORTHEON**, run the installer, and select your **`PORTHEON\games`** folder (to auto-detect both games) or an individual **`PORTHEON\games\UFC6`** / **`PORTHEON\games\UFC4`** folder.
@@ -73,6 +73,16 @@ Main pages below use real in-game captures where available; layout comparisons a
 | ![Actions Tab](docs/screenshots/ingame-20261130/quick.png) | ![Cheats Tab](docs/screenshots/ingame-20261130/cheats.png) |
 | **Photo Mode** | **Settings** |
 | ![Photo Tab](docs/screenshots/ingame-20261130/photo.png) | ![Settings Tab](docs/screenshots/checkpoint-20261129/settings.png) |
+
+### First-Person View (FPV) & Live Tuner HUD
+
+Captured in-game with live **Eye-Lock** bone anchoring, bone-collapsed head hiding, **Show Cage** enabled, and the translucent 3-tab **FPV Live Tuner** (`CAMERA` / `FIGHTER` / `HUD`):
+
+| Live FPV Combat | FPV Live Tuner — Camera |
+| :---: | :---: |
+| ![FPV Live Combat](docs/screenshots/fpv-20261204/fpv-live-action.png) | ![FPV Live Tuner Camera](docs/screenshots/fpv-20261204/fpv-tuner-camera.png) |
+| **FPV Live Tuner — Fighter** | **FPV Live Tuner — HUD** |
+| ![FPV Live Tuner Fighter](docs/screenshots/fpv-20261204/fpv-tuner-fighter.png) | ![FPV Live Tuner HUD](docs/screenshots/fpv-20261204/fpv-tuner-hud.png) |
 
 ### Career Cheats
 

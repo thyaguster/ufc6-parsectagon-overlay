@@ -1,4 +1,4 @@
-# Current overlay screenshots — v0.9.95 preview
+# Current overlay screenshots — v0.9.96
 
 Real UFC 6 Pro captures from 2026-11-30 include the grid backdrop. These show the running game and its current career values. Remaining images are renderer previews, as described below.
 
@@ -18,9 +18,15 @@ Regenerated on 2026-11-29 using a freshly compiled current UI test renderer and 
 
 ![Photo](screenshots/ingame-20261130/photo.png)
 
-## FPV controls — head hiding remains unfinished
+## First-Person View (FPV) & Live Tuner HUD (in game)
 
-![FPV controls — head hiding remains unfinished](screenshots/checkpoint-20261129/fpv-experimental.png)
+![FPV Live Combat](screenshots/fpv-20261204/fpv-live-action.png)
+
+![FPV Live Tuner — Camera tab](screenshots/fpv-20261204/fpv-tuner-camera.png)
+
+![FPV Live Tuner — Fighter tab](screenshots/fpv-20261204/fpv-tuner-fighter.png)
+
+![FPV Live Tuner — HUD tab](screenshots/fpv-20261204/fpv-tuner-hud.png)
 
 ## Settings
 

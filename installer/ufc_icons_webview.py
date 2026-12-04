@@ -18,7 +18,7 @@ import zipfile
 
 import webview
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.1.1"
 GITHUB_RELEASES_API = "https://api.github.com/repos/thyaguster/ufc-controller-icons-mod/releases/latest"
 GITHUB_RELEASES_PAGE = "https://github.com/thyaguster/ufc-controller-icons-mod/releases/latest"
 

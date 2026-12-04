@@ -35,8 +35,10 @@ static void cage_observe(uintptr_t object,int constructed){
  if(empty>=0)cage_panels[empty]=current;
 }
 static int cage_active(void){
- return cage_set_output&&InterlockedCompareExchange(&cage_requested,0,0)&&InterlockedCompareExchange(&state,0,0)==2&&
-  InterlockedCompareExchange(&focused,0,0)&&!(InterlockedCompareExchange(&commands,0,0)&PHOTO_STOP)&&
+ if(!cage_set_output||!InterlockedCompareExchange(&focused,0,0))return 0;
+ if(InterlockedCompareExchange(&fpv_active,0,0)&&fpv_show_cage)return 1;
+ return InterlockedCompareExchange(&cage_requested,0,0)&&InterlockedCompareExchange(&state,0,0)==2&&
+  !(InterlockedCompareExchange(&commands,0,0)&PHOTO_STOP)&&
   PHOTO_NOW()-(ULONGLONG)InterlockedCompareExchange64(&hud_poll_tick,0,0)<1000&&
   PHOTO_NOW()-(ULONGLONG)InterlockedCompareExchange64(&hud_camera_tick,0,0)<1000;
 }
@@ -63,7 +65,7 @@ static void __attribute__((sysv_abi)) cage_update(uintptr_t object,uintptr_t con
 #ifndef QUIT_MENU_TEST
 static DWORD WINAPI cage_prepare_worker(void *unused){
  (void)unused;
- int profile=engine_fingerprint();if(profile!=1&&profile!=2&&profile!=3){InterlockedExchange(&cage_installed,-1);return 0;}
+ int profile=engine_fingerprint();if(profile!=1&&profile!=2&&profile!=3&&!southpaw_input_is_host()){InterlockedExchange(&cage_installed,-1);return 0;}
  const unsigned char ctor[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x83,0xec,0x38};
  const unsigned char tick[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x53,0x48,0x81,0xec,0x98,0,0,0};
  const unsigned char setter[]={0x48,0x8b,0x3f,0xe9,0x18,0xb3,0xff,0xff};

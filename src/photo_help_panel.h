@@ -95,8 +95,315 @@ static void draw_replay_bar(HDC dc,RECT r,const MenuState *s,const wchar_t *mess
  }
 }
 #endif
+static COLORREF hud_glass_fill(void){
+ COLORREF b=paint_theme.background;
+ int r=GetRValue(b)+12,g=GetGValue(b)+14,bl=GetBValue(b)+22;
+ if(r>42)r=16;if(g>46)g=20;if(bl>56)bl=30;
+ return RGB(r,g,bl);
+}
+static COLORREF hud_chip_fill(void){
+ COLORREF f=hud_glass_fill();
+ return RGB(GetRValue(f)+12,GetGValue(f)+14,GetBValue(f)+20);
+}
+static void hud_canvas_size_for_style(int is_fpv,int style,int ghost,int photo_page,int preview,uint32_t *w,uint32_t *h){
+ (void)ghost;
+ if(is_fpv){
+  if(preview){*w=344;*h=316;return;}
+  *w=310;*h=286;return;
+ }
+ if(!preview&&photo_page!=0&&style!=3&&style!=4){*w=PHOTO_HELP_WIDTH;*h=PHOTO_HELP_HEIGHT;return;}
+ if(style==3){*w=940;*h=118;}
+ else if(style==4){*w=PHOTO_HELP_WIDTH;*h=PHOTO_HELP_HEIGHT;}
+ else{*w=320;*h=(!preview&&photo_page)?PHOTO_HELP_HEIGHT:430;}
+ if(preview)*h+=42;
+}
+static int hud_draw_keycap(HDC dc,int x,int y,int h,const wchar_t *lbl){
+ int n=(int)wcslen(lbl),w=n*8+14;if(w<24)w=24;
+ RECT rc={x,y,x+w,y+h};
+ rounded_box(dc,rc,5,RGB(34,42,58),RGB(110,126,156));
+ text(dc,font_small,lbl,rc,RGB(255,255,255),DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+ return w;
+}
+static int hud_draw_prompt(HDC dc,int x,int y,int h,uint32_t pad_bit,const wchar_t *kb_lbl,int ps){
+ if(ps!=OVERLAY_ICONS_KEYBOARD&&pad_bit){
+  int sz=h-2;if(sz<16)sz=16;if(sz>22)sz=22;
+  controller_artwork_draw(dc,x,y+(h-sz)/2,sz,sz,pad_bit,ps);
+  return sz;
+ }
+ return hud_draw_keycap(dc,x,y,h,kb_lbl);
+}
+static void hud_draw_preview_bar(HDC dc,RECT bar,int is_fpv,int style,int opacity,int ps){
+ static const wchar_t *p_names[]={L"Glass Right",L"Glass Bottom-R",L"Glass Left",L"Bottom Pill",L"Classic"};
+ static const wchar_t *f_names[]={L"Right",L"Bottom Right",L"Left",L"Bottom Left"};
+ const wchar_t *name=is_fpv?f_names[(style>=0&&style<4)?style:0]:p_names[(style>=0&&style<5)?style:0];
+ rounded_box(dc,bar,12,RGB(36,16,24),paint_theme.accent);
+ int wide=(bar.right-bar.left)>=500,y=bar.top+(bar.bottom-bar.top-20)/2,x=bar.left+12;
+ if(ps!=OVERLAY_ICONS_KEYBOARD){
+  controller_artwork_draw(dc,x,y,20,20,0,ps);x+=26;
+ }else{
+  x+=hud_draw_keycap(dc,x,y,20,L"\x25C0\x25B6")+6;
+ }
+ wchar_t mid[96];
+ if(wide)swprintf(mid,96,L"%ls: %ls   \x00B7   Glass %d%%",is_fpv?L"FPV HUD":L"Photo HUD",name,opacity);
+ else swprintf(mid,96,L"%ls \x00B7 %d%%",name,opacity);
+ int right_w=wide?128:78;
+ RECT mr={x,bar.top,bar.right-right_w,bar.bottom};
+ text(dc,font_small,mid,mr,RGB(255,255,255),DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+ int bx=bar.right-right_w+4;
+ bx+=hud_draw_prompt(dc,bx,y,20,PAD_B,L"Esc",ps)+6;
+ RECT br={bx,bar.top,bar.right-10,bar.bottom};
+ text(dc,font_small,wide?L"Back to Menu":L"Back",br,RGB(235,235,245),DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+}
+static void hud_draw_chip_ex(HDC dc,RECT rc,const wchar_t *k,const wchar_t *v,uint32_t pad_bit,const wchar_t *kb_lbl,int ps,int accent,int green){
+ rounded_box(dc,rc,9,accent?RGB(48,20,28):hud_chip_fill(),accent?paint_theme.accent:paint_theme.border);
+ int pad_r=10;
+ if(pad_bit||(kb_lbl&&kb_lbl[0])){
+  int bw=(ps!=OVERLAY_ICONS_KEYBOARD&&pad_bit)?18:((int)wcslen(kb_lbl)*8+14);
+  if(bw<22)bw=22;
+  hud_draw_prompt(dc,rc.right-bw-6,rc.top+5,18,pad_bit,kb_lbl,ps);
+  pad_r=bw+10;
+ }
+ RECT kr={rc.left+10,rc.top+4,rc.right-pad_r,rc.top+22};
+ RECT vr={rc.left+10,rc.top+24,rc.right-10,rc.bottom-4};
+ text(dc,font_small,k,kr,paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+ text(dc,font_main,v,vr,green?RGB(120,240,175):RGB(255,255,255),DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+}
+static void hud_draw_slider_row(HDC dc,RECT rc,const wchar_t *lbl,const wchar_t *val,const wchar_t *key,float frac){
+ if(frac<0.f)frac=0.f;if(frac>1.f)frac=1.f;
+ RECT lr={rc.left,rc.top,rc.right-96,rc.top+20};
+ RECT vr={rc.right-96,rc.top,rc.right,rc.top+20};
+ text(dc,font_small,lbl,lr,paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+ text(dc,font_small,val,vr,RGB(255,255,255),DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
+ int tl=rc.left,tr=rc.right-(key?64:0),ty=rc.top+26;
+ RECT track={tl,ty,tr,ty+5};
+ rounded_box(dc,track,3,RGB(34,42,58),RGB(50,60,82));
+ int fw=(int)((tr-tl)*frac);if(fw>3){RECT fl={tl,ty,tl+fw,ty+5};rounded_box(dc,fl,3,paint_theme.accent,paint_theme.accent);}
+ if(key){RECT kr={tr+6,rc.top+18,rc.right,rc.top+36};text(dc,font_small,key,kr,paint_theme.muted,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);}
+}
+static void hud_draw_fpv_tabs(HDC dc,RECT tr,int tab,int ps){
+ static const wchar_t *tn[3]={L"CAMERA",L"FIGHTER",L"HUD"};
+ int y=tr.top+(tr.bottom-tr.top-16)/2,lx=tr.left+4,rx=tr.right-24;
+ if(ps!=OVERLAY_ICONS_KEYBOARD){
+  controller_artwork_draw(dc,lx,y,20,16,PAD_LB,ps);
+  controller_artwork_draw(dc,rx,y,20,16,PAD_RB,ps);
+  lx+=26;rx-=6;
+ }else{
+  lx+=hud_draw_keycap(dc,lx,y-2,20,L"Q")+6;
+  rx-=10;hud_draw_keycap(dc,rx,y-2,20,L"E");rx-=6;
+ }
+ int gap=6,tw=(rx-lx-2*gap)/3;
+ for(int i=0;i<3;++i){
+  RECT p={lx+i*(tw+gap),tr.top+2,lx+i*(tw+gap)+tw,tr.bottom-2};
+  int act=(i==tab);
+  rounded_box(dc,p,8,act?RGB(64,22,34):hud_chip_fill(),act?paint_theme.accent:paint_theme.border);
+  text(dc,font_small,tn[i],p,act?RGB(255,255,255):paint_theme.muted,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+ }
+}
+static void hud_draw_fpv_footer(HDC dc,RECT ftr,int ps,int wide){
+ int y=ftr.top+(ftr.bottom-ftr.top-20)/2,x=ftr.left+8;
+ if(ps!=OVERLAY_ICONS_KEYBOARD){
+  controller_artwork_draw(dc,x,y,20,20,0,ps);x+=24;
+  RECT t1={x,ftr.top,x+(wide?120:84),ftr.bottom};text(dc,font_small,wide?L"\x25B2\x25BC Row  \x25C0\x25B6 Tune":L"\x25B2\x25BC / \x25C0\x25B6",t1,RGB(230,234,242),DT_LEFT|DT_VCENTER|DT_SINGLELINE);x+=(wide?126:86);
+  if(wide){
+   controller_artwork_draw(dc,x,y,20,20,PAD_Y,ps);x+=24;
+   RECT t3={x,ftr.top,x+56,ftr.bottom};text(dc,font_small,L"Reset",t3,RGB(230,234,242),DT_LEFT|DT_VCENTER|DT_SINGLELINE);x+=60;
+  }
+  int bx=ftr.right-(wide?154:128);
+  controller_artwork_draw(dc,bx,y,20,20,PAD_X,ps);
+  RECT tx={bx+23,ftr.top,bx+66,ftr.bottom};text(dc,font_small,L"Menu",tx,RGB(220,225,235),DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+  bx+=wide?74:64;
+  controller_artwork_draw(dc,bx,y,20,20,PAD_B,ps);
+  RECT tb={bx+23,ftr.top,ftr.right-6,ftr.bottom};text(dc,font_small,L"Fight",tb,RGB(255,255,255),DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+ }else{
+  x+=hud_draw_keycap(dc,x,y,20,L"Arrows")+6;
+  RECT t1={x,ftr.top,x+78,ftr.bottom};text(dc,font_small,L"Tune",t1,RGB(230,234,242),DT_LEFT|DT_VCENTER|DT_SINGLELINE);x+=60;
+  int bx=ftr.right-84;
+  bx+=hud_draw_keycap(dc,bx,y,20,L"Esc")+6;
+  RECT tb={bx,ftr.top,ftr.right-6,ftr.bottom};text(dc,font_small,L"Fight",tb,RGB(255,255,255),DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+ }
+}
+static void draw_fpv_hud(HDC dc,RECT r){
+ EnterCriticalSection(&lock);MenuState s=menu;paint_theme=current_theme;frame_font_index=(preferences.font_size-16)/2;LeaveCriticalSection(&lock);
+ float pitch=0.f,height_m=0.f,fwd_m=0.f,grapple_m=0.65f;int fov=90,hide_head=1,auto_tr=0;
+ photo_mode_fpv_get_tune(&pitch,&height_m,&fwd_m,&fov,&grapple_m);
+ photo_mode_fpv_get_extras(&hide_head,&auto_tr);
+ int target=photo_mode_fpv_get(),eye_ok=photo_mode_fpv_eye_locked(),feel=photo_mode_fpv_get_feel();
+ int ps=menu_display_icons(&s),preview=(s.visible&&s.hud_preview_mode==2);
+ int style=(!preview&&s.fpv_hud_ghost)?5:s.fpv_hud_style;
+ if(preview){
+  target=s.fpv_mode;feel=s.fpv_head_feel;hide_head=s.fpv_hide_head;
+  pitch=(float)s.fpv_pitch_deg;height_m=s.fpv_height_offset_cm*0.01f;fwd_m=s.fpv_fwd_offset_cm*0.01f;
+  fov=(s.fpv_fov_deg>=60&&s.fpv_fov_deg<=110)?s.fpv_fov_deg:90;
+  grapple_m=(s.fpv_grapple_cm<0)?0.f:(s.fpv_grapple_cm==0?0.65f:s.fpv_grapple_cm*0.01f);
+ }
+ static const wchar_t *feel_names[]={L"Gimbal",L"Natural",L"Helmet"};
+ static const wchar_t *hud_names[]={L"Right",L"Bottom Right",L"Left",L"Bottom Left"};
+ const wchar_t *feel_lbl=feel_names[(feel>=0&&feel<3)?feel:0];
+ const wchar_t *hud_lbl=hud_names[(style>=0&&style<4)?style:0];
+ HBRUSH bg=CreateSolidBrush(paint_theme.background);FillRect(dc,&r,bg);DeleteObject(bg);SetBkMode(dc,TRANSPARENT);
+ COLORREF glass=hud_glass_fill();
+ wchar_t f_lbl[24],h_lbl[24],fov_lbl[24],fwd_lbl[24],ht_lbl[24],pt_lbl[24],op_lbl[16],grp_lbl[24];
+ swprintf(f_lbl,24,target==2?L"Fighter 2":target==1?L"Fighter 1":L"Off");
+ lstrcpyW(h_lbl,hide_head?L"Hidden":L"Visible");
+ swprintf(fov_lbl,24,L"%d\x00B0",fov);
+ swprintf(fwd_lbl,24,L"%+.2fm",0.24f+fwd_m);
+ swprintf(ht_lbl,24,L"%+.2fm",height_m);
+ swprintf(pt_lbl,24,L"%+.0f\x00B0",pitch);
+ swprintf(op_lbl,16,L"%d%%",menu_hud_opacity(&s));
+ if(grapple_m<0.05f)lstrcpyW(grp_lbl,L"Off");else swprintf(grp_lbl,24,L"%.2fm",grapple_m);
+ const wchar_t *tab_k[4]={0};
+ const wchar_t *tab_v[4]={0};
+ float tab_frac[4]={-1.f,-1.f,-1.f,-1.f};
+ int tab=(s.fpv_hud_tab>=0&&s.fpv_hud_tab<3)?s.fpv_hud_tab:0;
+ int count=4;
+ int sel=(s.fpv_hud_sel>=0&&s.fpv_hud_sel<count)?s.fpv_hud_sel:0;
+ if(tab==0){
+  tab_k[0]=L"Forward / Back";tab_v[0]=fwd_lbl;tab_frac[0]=(fwd_m+1.5f)/2.3f;
+  tab_k[1]=L"Eye Height";tab_v[1]=ht_lbl;tab_frac[1]=(height_m+0.4f)/0.8f;
+  tab_k[2]=L"Field of View";tab_v[2]=fov_lbl;tab_frac[2]=(fov-60.f)/50.f;
+  tab_k[3]=L"Pitch Angle";tab_v[3]=pt_lbl;tab_frac[3]=(pitch+45.f)/90.f;
+ }else if(tab==1){
+  tab_k[0]=L"Active Fighter";tab_v[0]=f_lbl;
+  tab_k[1]=L"Head Feel";tab_v[1]=feel_lbl;
+  tab_k[2]=L"Hide Head";tab_v[2]=h_lbl;
+  tab_k[3]=L"Grapple Exit";tab_v[3]=grp_lbl;
+ }else{
+  tab_k[0]=L"HUD Position";tab_v[0]=hud_lbl;
+  tab_k[1]=L"Glass Opacity";tab_v[1]=op_lbl;tab_frac[1]=(menu_hud_opacity(&s)-20.f)/65.f;
+  tab_k[2]=L"Show Cage";tab_v[2]=s.fpv_show_cage?L"Visible":L"Native";
+  tab_k[3]=L"Keep in Fight";tab_v[3]=s.fpv_hud_pin?L"On":L"Off";
+ }
+
+ if(preview){
+  RECT card={4,4,r.right-4,r.bottom-4};
+  rounded_box(dc,card,16,glass,paint_theme.border);
+  RECT acc={card.left+14,card.top+2,card.right-14,card.top+5};HBRUSH ab=CreateSolidBrush(paint_theme.accent);FillRect(dc,&acc,ab);DeleteObject(ab);
+  RECT hdr={card.left+16,card.top+10,card.right-100,card.top+32};
+  text(dc,font_main,L"FPV TUNER",hdr,RGB(255,255,255),DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+  RECT tag={card.right-104,card.top+10,card.right-14,card.top+32};
+  text(dc,font_small,eye_ok?L"Eye-Lock":f_lbl,tag,eye_ok?RGB(120,240,175):paint_theme.accent,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
+  RECT tabs_rc={card.left+10,card.top+36,card.right-10,card.top+64};
+  hud_draw_fpv_tabs(dc,tabs_rc,tab,ps);
+  int y=card.top+72;
+  for(int i=0;i<count;++i){
+   int foc=(i==sel),has_bar=(tab_frac[i]>=0.f);
+   int rh=has_bar?44:40;
+   RECT rr={card.left+10,y,card.right-10,y+rh};
+   if(foc)rounded_box(dc,rr,8,RGB(48,20,28),paint_theme.accent);
+   RECT lr={rr.left+10,rr.top+(has_bar?3:0),rr.right-134,rr.top+(has_bar?25:rh)};
+   RECT vr={rr.right-134,rr.top+(has_bar?3:0),rr.right-10,rr.top+(has_bar?25:rh)};
+   wchar_t vbuf[40];if(foc)swprintf(vbuf,40,L"\x25C0 %ls \x25B6",tab_v[i]);else lstrcpynW(vbuf,tab_v[i],40);
+   text(dc,font_small,tab_k[i],lr,foc?RGB(255,255,255):paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+   text(dc,font_small,vbuf,vr,(tab==1&&i==2&&hide_head&&!foc)?RGB(120,240,175):RGB(255,255,255),DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
+   if(has_bar){
+    float f=tab_frac[i];if(f<0.f)f=0.f;if(f>1.f)f=1.f;
+    int tl=rr.left+10,tr=rr.right-10,ty=rr.bottom-11;
+    RECT track={tl,ty,tr,ty+5};rounded_box(dc,track,3,RGB(34,42,58),RGB(50,60,82));
+    int fw=(int)((tr-tl)*f);if(fw>3){RECT fl={tl,ty,tl+fw,ty+5};rounded_box(dc,fl,3,paint_theme.accent,paint_theme.accent);}
+   }
+   y+=rh+4;
+  }
+  RECT ftr={card.left+8,card.bottom-34,card.right-8,card.bottom-8};
+  hud_draw_fpv_footer(dc,ftr,ps,0);
+  return;
+ }
+
+ /* Pinned compact passive HUD when Keep in Fight is On */
+ RECT card={4,4,r.right-4,r.bottom-4};
+ rounded_box(dc,card,16,glass,paint_theme.border);
+ RECT acc={card.left+14,card.top+2,card.right-14,card.top+5};
+ HBRUSH ab=CreateSolidBrush(paint_theme.accent);FillRect(dc,&acc,ab);DeleteObject(ab);
+ RECT hdr={card.left+16,card.top+12,card.right-100,card.top+34};
+ text(dc,font_main,L"FPV CAMERA",hdr,RGB(255,255,255),DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+ RECT tag={card.right-104,card.top+12,card.right-14,card.top+34};
+ text(dc,font_small,eye_ok?L"Eye-Lock":f_lbl,tag,eye_ok?RGB(120,240,175):paint_theme.accent,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
+ RECT row_h={card.left+16,card.top+40,card.right-16,card.top+64};
+ text(dc,font_small,L"Head (F6) / Feel (F5)",row_h,paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+ wchar_t hf[40];swprintf(hf,40,L"%ls \x00B7 %ls",hide_head?L"Off":L"On",feel_lbl);
+ text(dc,font_small,hf,row_h,hide_head?RGB(120,240,175):RGB(255,255,255),DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
+ int y=card.top+70;
+ RECT s1={card.left+16,y,card.right-16,y+38};hud_draw_slider_row(dc,s1,L"Forward / Back",fwd_lbl,L"[ / ]",(fwd_m+1.5f)/2.3f);y+=44;
+ RECT s2={card.left+16,y,card.right-16,y+38};hud_draw_slider_row(dc,s2,L"Eye Height",ht_lbl,L"Ins/Del",(height_m+0.4f)/0.8f);y+=44;
+ RECT s3={card.left+16,y,card.right-16,y+38};hud_draw_slider_row(dc,s3,L"Field of View",fov_lbl,L"+ / -",(fov-60.f)/50.f);y+=44;
+ RECT s4={card.left+16,y,card.right-16,y+38};hud_draw_slider_row(dc,s4,L"Pitch Angle",pt_lbl,L"PgU/D",(pitch+45.f)/90.f);
+ RECT ftr={card.left+16,card.bottom-26,card.right-16,card.bottom-8};
+ wchar_t ftr_t[96];swprintf(ftr_t,96,L"F9 Pos \x00B7 F4 Glass %d%%",menu_hud_opacity(&s));
+ text(dc,font_small,ftr_t,ftr,paint_theme.muted,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+}
 static void draw_photo_help(HDC dc,RECT r){
- EnterCriticalSection(&lock);MenuState s=menu;OverlayPreferences prefs=preferences;paint_theme=current_theme;frame_font_index=(prefs.font_size-16)/2;wchar_t message[120];message[0]=0;if(GetTickCount64()<toast_until)lstrcpynW(message,status_text,120);LeaveCriticalSection(&lock);
+ EnterCriticalSection(&lock);MenuState s=menu;OverlayPreferences prefs=preferences;paint_theme=current_theme;frame_font_index=(prefs.font_size-16)/2;wchar_t message[120];message[0]=0;if(!screenshot_capturing()&&GetTickCount64()<toast_until)lstrcpynW(message,status_text,120);LeaveCriticalSection(&lock);
+ int ps_hud=menu_display_icons(&s),preview=(s.visible&&s.hud_preview_mode==1);
+ int pstyle=s.photo_hud_style;
+ RECT preview_bar={4,r.bottom-38,r.right-4,r.bottom-4};
+ if(preview){
+  HBRUSH pbg=CreateSolidBrush(paint_theme.background);FillRect(dc,&r,pbg);DeleteObject(pbg);SetBkMode(dc,TRANSPARENT);
+  r.bottom-=42;
+ }
+ if(pstyle>=0&&pstyle<=3&&(preview||s.photo_panel_page==0)){
+  HBRUSH bg=CreateSolidBrush(paint_theme.background);FillRect(dc,&r,bg);DeleteObject(bg);SetBkMode(dc,TRANSPARENT);
+  COLORREF glass=hud_glass_fill();
+  wchar_t fov_s[20];swprintf(fov_s,20,L"%d\x00B0",s.photo_fov);
+  const wchar_t *act_s=s.photo_frozen?L"Frozen":L"Live";
+  const wchar_t *hud_s=s.photo_hud?L"Hidden":L"Visible";
+  const wchar_t *cag_s=s.photo_cage?L"Visible":L"Native";
+  if(pstyle==3){
+   RECT card={4,4,r.right-4,r.bottom-4};
+   rounded_box(dc,card,16,glass,paint_theme.border);
+   RECT dot={card.left+16,card.top+13,card.left+24,card.top+21};
+   HBRUSH ab=CreateSolidBrush(paint_theme.accent);FillRect(dc,&dot,ab);DeleteObject(ab);
+   RECT hdr={card.left+32,card.top+6,card.left+360,card.top+28};
+   text(dc,font_small,message[0]?message:L"PHOTO MODE  \x00B7  CAMERA",hdr,message[0]?paint_theme.accent:RGB(255,255,255),DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+   wchar_t phint[96];swprintf(phint,96,L"F9 Style  \x00B7  F4 Glass %d%%  \x00B7  Tab Hide",menu_hud_opacity(&s));
+   RECT keys={card.left+360,card.top+6,card.right-16,card.top+28};
+   text(dc,font_small,phint,keys,paint_theme.muted,DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+   int gap=8,cw=(card.right-card.left-28-4*gap)/5,y0=card.top+36,y1=card.bottom-12;
+   const wchar_t *ks[5]={L"ACTION",L"LENS FOV",L"FIGHT HUD",L"CAGE MESH",L"FX / MARK"};
+   const uint32_t pbits[5]={PAD_A,PAD_LT,PAD_UP,PAD_RIGHT,PAD_MENU};
+   const wchar_t *kbs[5]={L"P",L"PgUp",L"H",L"C",L"F8"};
+   const wchar_t *vs[5]={act_s,fov_s,hud_s,cag_s,L"Next Page"};
+   for(int i=0;i<5;++i){
+    int cx=card.left+14+i*(cw+gap);
+    RECT cr={cx,y0,cx+cw,y1};
+    hud_draw_chip_ex(dc,cr,ks[i],vs[i],pbits[i],kbs[i],ps_hud,i==1,i==0&&!s.photo_frozen);
+   }
+   if(preview)hud_draw_preview_bar(dc,preview_bar,0,pstyle,menu_hud_opacity(&s),ps_hud);
+   return;
+  }
+  /* Glass Card (pstyle==0 Right, 1 Bottom-R, 2 Left) */
+  RECT card={4,4,r.right-4,r.bottom-4};
+  rounded_box(dc,card,16,glass,paint_theme.border);
+  RECT acc={card.left+14,card.top+2,card.right-14,card.top+5};
+  HBRUSH ab=CreateSolidBrush(paint_theme.accent);FillRect(dc,&acc,ab);DeleteObject(ab);
+  RECT hdr={card.left+16,card.top+12,card.right-80,card.top+34};
+  text(dc,font_main,L"PHOTO MODE",hdr,RGB(255,255,255),DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+  RECT tag={card.right-84,card.top+12,card.right-14,card.top+34};
+  text(dc,font_small,L"1 / 4",tag,paint_theme.accent,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
+  int y=card.top+44;
+  struct { const wchar_t *l,*v,*kb; uint32_t bit; } rows[]={
+   {L"Action",act_s,L"P",PAD_A},
+   {L"Fight HUD",hud_s,L"H",PAD_UP},
+   {L"Cage Mesh",cag_s,L"C",PAD_RIGHT},
+   {L"Screenshot",L"Snap",L"F12",0x8000},
+   {L"Up / Down",L"Elev",L"U/O",PAD_LB},
+   {L"FX & Mark",L"Page",L"F8",PAD_MENU},
+   {L"Exit Photo",L"Back",L"Esc",PAD_B}
+  };
+  for(int i=0;i<7;++i){
+   int bw=hud_draw_prompt(dc,card.left+14,y+4,20,rows[i].bit,rows[i].kb,ps_hud);
+   RECT lr={card.left+20+bw,y,card.right-96,y+28};
+   RECT vr={card.right-96,y,card.right-16,y+28};
+   text(dc,font_small,rows[i].l,lr,paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+   text(dc,font_small,rows[i].v,vr,i==0&&s.photo_frozen?RGB(255,215,120):RGB(255,255,255),DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
+   y+=34;
+  }
+  RECT fr={card.left+16,y+4,card.right-16,y+42};
+  hud_draw_slider_row(dc,fr,L"Lens FOV",fov_s,ps_hud==OVERLAY_ICONS_KEYBOARD?L"PgUp":(ps_hud==OVERLAY_ICONS_PLAYSTATION?L"L2/R2":L"LT/RT"),(s.photo_fov-20.f)/100.f);
+  RECT ftr={card.left+16,card.bottom-28,card.right-16,card.bottom-8};
+  wchar_t pftr[96];swprintf(pftr,96,L"F9 Style \x00B7 F4 Glass %d%% \x00B7 Tab Hide",menu_hud_opacity(&s));
+  text(dc,font_small,message[0]?message:pftr,ftr,message[0]?paint_theme.accent:paint_theme.muted,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+  if(preview)hud_draw_preview_bar(dc,preview_bar,0,pstyle,menu_hud_opacity(&s),ps_hud);
+  return;
+ }
  HBRUSH bg=CreateSolidBrush(paint_theme.background);FillRect(dc,&r,bg);DeleteObject(bg);SetBkMode(dc,TRANSPARENT);
  RECT bar={0,0,4,r.bottom};bg=CreateSolidBrush(paint_theme.accent);FillRect(dc,&bar,bg);DeleteObject(bg);
  RECT heading={18,12,r.right-70,42};text(dc,font_main,s.photo_panel_page==4?L"PHOTO MODE / PRESETS":s.photo_panel_page==3?L"PHOTO MODE / REPLAY":s.photo_panel_page==1?L"PHOTO MODE / EFFECTS":s.photo_panel_page==2?L"PHOTO MODE / WATERMARK":L"PHOTO MODE",heading,paint_theme.text,DT_LEFT|DT_VCENTER);
@@ -191,5 +498,6 @@ static void draw_photo_help(HDC dc,RECT r){
  photo_help_row(dc,410,L"Exit Photo Mode",PAD_B,0,L"Esc",NULL,ps);
  photo_help_row(dc,440,L"Effects page",PAD_MENU,0,page_key,NULL,ps);
  RECT note={18,511,r.right-16,539};text(dc,font_small,message[0]?message:L"Hold Shift to move faster. F10 opens tools.",note,message[0]?paint_theme.accent:paint_theme.muted,DT_LEFT|DT_VCENTER|DT_END_ELLIPSIS);
+ if(preview)hud_draw_preview_bar(dc,preview_bar,0,pstyle,menu_hud_opacity(&s),ps_hud);
 }
 #endif
