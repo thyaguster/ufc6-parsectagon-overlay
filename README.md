@@ -86,6 +86,14 @@ Captured in-game with live **Eye-Lock** bone anchoring, bone-collapsed head hidi
 | **FPV Live Tuner — Fighter** | **FPV Live Tuner — HUD** |
 | ![FPV Live Tuner Fighter](docs/screenshots/fpv-20261204/fpv-tuner-fighter.png) | ![FPV Live Tuner HUD](docs/screenshots/fpv-20261204/fpv-tuner-hud.png) |
 
+### Blood & Gore Presets (`Brutal` + No Doctor Stoppages)
+
+Captured live in UFC 6 with **Blood & Gore = Brutal** and **Eye-Lock FPV** enabled:
+
+| Brutal Blood & Gore — FPV Impact | Brutal Blood & Gore — Close-Up |
+| :---: | :---: |
+| ![Brutal Blood & Gore FPV 1](docs/screenshots/gore-20261207/brutal-gore-fpv-1.jpg) | ![Brutal Blood & Gore FPV 2](docs/screenshots/gore-20261207/brutal-gore-fpv-2.jpg) |
+
 ### Career Cheats
 
 ![Career Cheats in game](docs/screenshots/ingame-20261130/career-cheats.png)
