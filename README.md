@@ -20,7 +20,9 @@
 
 ## Quick installation
 
-**v0.9.96 (2026-12-04):** [download the latest release](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/tag/v0.9.96) — introduces live Eye-Lock FPV bone anchoring, bone-collapsed head hiding, the 3-tab transparent FPV Live Tuner HUD, FPV Show Cage toggle, automatic fight-restart FPV re-acquisition, and clean screenshot capture.
+**v0.9.97 (2026-12-07):** [download the latest release](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/tag/v0.9.97) — introduces Blood & Gore presets (`Off` to `Brutal`), No Doctor Stoppages, Ref-Cam & Ringside cameras, Live Camera FOV, Fight Ruleset presets (`Bare-Knuckle`, `Glass Cannon`, `Iron Chin`, `Rampage Slams`), AI Fight Style overrides (`Stand & Bang`, `Brawler`, `Dagestani`, `Sub Hunter`), Mario Yamasaki / Ref Stoppage modes, Hide Referee, Fight Speed (`0.50x`–`1.50x` via `F2`), Hide Game HUD (`F8`), Assist Prompt Speed, and FPV stability upgrades.
+
+![UFC 6 Parsectagon Overlay v0.9.97 Release Flyer](docs/flyers/v0.9.97-flyer.jpg)
 
 1. [Download the latest installer](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/latest): **UFC6-Parsectagon-Overlay-Setup-*.exe**.
 2. Close **UFC 6**, **UFC 4**, and **PORTHEON**, run the installer, and select your **`PORTHEON\games`** folder (to auto-detect both games) or an individual **`PORTHEON\games\UFC6`** / **`PORTHEON\games\UFC4`** folder.

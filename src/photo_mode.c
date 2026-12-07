@@ -125,16 +125,19 @@ typedef void (__attribute__((sysv_abi)) *HudDraw)(uintptr_t,uintptr_t,uintptr_t,
 static HudDraw hud_originals[2];
 #include "photo_hud_commands.h"
 static volatile LONG hud_trimmed[2],hud_trim_rejected[2];
-static volatile LONG hud_requested,hud_menu_open;
+static volatile LONG hud_requested,hud_menu_open,live_hud_hide,live_hud_fight_ready;
 static volatile LONG64 hud_poll_tick,hud_camera_tick;
 static void hud_draw(int which,uintptr_t o,uintptr_t a,uintptr_t b,uintptr_t c,uintptr_t d,uintptr_t e){
- int hide=InterlockedCompareExchange(&hud_requested,0,0)&&InterlockedCompareExchange(&state,0,0)==2&&
+ int photo_hide=InterlockedCompareExchange(&hud_requested,0,0)&&InterlockedCompareExchange(&state,0,0)==2&&
+    !(InterlockedCompareExchange(&commands,0,0)&PHOTO_STOP)&&
+    PHOTO_NOW()-(ULONGLONG)InterlockedCompareExchange64(&hud_camera_tick,0,0)<1000;
+ int live_hide=InterlockedCompareExchange(&live_hud_hide,0,0)&&
+    InterlockedCompareExchange(&live_hud_fight_ready,0,0);
+ int hide=(photo_hide||live_hide)&&
     /* Opening our Vulkan tools must not flip the game's HUD visibility.
        Keep the user's choice until an explicit toggle, focus loss or exit. */
     InterlockedCompareExchange(&focused,0,0)&&
-    !(InterlockedCompareExchange(&commands,0,0)&PHOTO_STOP)&&
     PHOTO_NOW()-(ULONGLONG)InterlockedCompareExchange64(&hud_poll_tick,0,0)<1000&&
-    PHOTO_NOW()-(ULONGLONG)InterlockedCompareExchange64(&hud_camera_tick,0,0)<1000&&
     photo_hud_range(o,0x15b0,0)&&*(uintptr_t*)o==0x909ba4518ULL;
  uintptr_t stats=hide?*(uintptr_t*)(o+0x1580):0;
  int tracked=hide&&photo_hud_range(stats,0x80,0);
@@ -244,7 +247,7 @@ static int fpv_owner_valid(uintptr_t o){
 }
 static int valid_fighter_pair(const float *m1,const float *m2){
  if(!valid_pose(m1)||!valid_pose(m2))return 0;
- if(fabsf(m1[13])>0.25f||fabsf(m2[13])>0.25f)return 0;
+ if(fabsf(m1[13])>1.20f||fabsf(m2[13])>1.20f)return 0;
  float r1=m1[12]*m1[12]+m1[14]*m1[14],r2=m2[12]*m2[12]+m2[14]*m2[14];
  if((r1+r2)<0.005f||r1>22.f||r2>22.f)return 0;
  float dx=m2[12]-m1[12],dy=m2[13]-m1[13],dz=m2[14]-m1[14];
@@ -309,8 +312,49 @@ static int find_fight_head(int target,float *self_m,float *opp_m){
  return 1;
 }
 static float fpv_eye_pos[3],fpv_head_up[3]={0.f,1.f,0.f},fpv_head_fwd[3]={0.f,0.f,1.f};
+static float fpv_ref_side[2]={0.f,1.f};
 static volatile LONG64 fpv_eye_tick;
-static void build_fpv_pose(const float *self_m,const float *opp_m,float *pose){
+static void build_fpv_pose(int target,const float *self_m,const float *opp_m,float *pose){
+ if(target==3||target==4){
+  float mx=(self_m[12]+opp_m[12])*0.5f,my=(self_m[13]+opp_m[13])*0.5f+1.18f,mz=(self_m[14]+opp_m[14])*0.5f;
+  float dx=opp_m[12]-self_m[12],dz=opp_m[14]-self_m[14];
+  float dl=sqrtf(dx*dx+dz*dz);
+  float px=fpv_ref_side[0],pz=fpv_ref_side[1];
+  if(dl>0.15f){
+   float nx=-dz/dl,nz=dx/dl;
+   if(nx*px+nz*pz<0.f){nx=-nx;nz=-nz;}
+   px=nx;pz=nz;
+   fpv_ref_side[0]=px;fpv_ref_side[1]=pz;
+  }
+  float base_dist=(target==3)?2.25f:3.45f;
+  float dist=base_dist-fpv_fwd_m;
+  if(dist<0.95f)dist=0.95f;
+  if(dist>6.50f)dist=6.50f;
+  float cx=mx+px*dist,cz=mz+pz*dist;
+  if(target==3){
+   float r=sqrtf(cx*cx+cz*cz);
+   if(r>4.15f){cx*=4.15f/r;cz*=4.15f/r;}
+  }
+  float cy=((target==3)?(my+0.52f):(my-0.10f))+fpv_height_m;
+  if(cy<0.35f)cy=0.35f;
+  float fx=mx-cx,fy=(my+(target==4?0.12f:0.f))-cy,fz=mz-cz;
+  float fl=sqrtf(fx*fx+fy*fy+fz*fz);
+  if(fl<1e-4f){fx=0.f;fy=0.f;fz=1.f;}else{fx/=fl;fy/=fl;fz/=fl;}
+  float rx=fy*0.f-fz*1.f,ry=0.f,rz=fx*1.f-fy*0.f;
+  float rl=sqrtf(rx*rx+ry*ry+rz*rz);
+  if(rl<1e-4f){rx=1.f;ry=0.f;rz=0.f;}else{rx/=rl;ry/=rl;rz/=rl;}
+  float ux=ry*fz-rz*fy,uy=rz*fx-rx*fz,uz=rx*fy-ry*fx;
+  pose[0]=rx;pose[1]=ry;pose[2]=rz;pose[3]=0.f;
+  pose[4]=ux;pose[5]=uy;pose[6]=uz;pose[7]=0.f;
+  pose[8]=-fx;pose[9]=-fy;pose[10]=-fz;pose[11]=0.f;
+  pose[12]=cx;pose[13]=cy;pose[14]=cz;pose[15]=1.f;
+  if(fabsf(fpv_pitch_deg)>0.01f){
+   float local_right[3]={pose[0],pose[1],pose[2]};
+   float rad=fpv_pitch_deg*0.0174532925f;
+   for(int axis=0;axis<3;++axis)photo_rotate(pose+axis*4,local_right,rad);
+  }
+  return;
+ }
  ULONGLONG now=PHOTO_NOW();
  ULONGLONG eye_t=(ULONGLONG)InterlockedCompareExchange64(&fpv_eye_tick,0,0);
  int use_eye=(eye_t&&now-eye_t<250&&isfinite(fpv_eye_pos[0])&&isfinite(fpv_eye_pos[1])&&isfinite(fpv_eye_pos[2]));
@@ -380,26 +424,28 @@ static void fpv_restore(void){
 static int fpv_grapple_paused,fpv_has_last,fpv_last_target,fpv_pose_valid;
 static float fpv_last_pos[3],fpv_smooth_pose[16],fpv_prev_vel[3],fpv_bob_phase,fpv_jolt_pitch,fpv_jolt_roll;
 static ULONGLONG fpv_grapple_tick;
-static void smooth_fpv_pose(const float *target,float dt,float *out_pose){
- if(!fpv_pose_valid){memcpy(fpv_smooth_pose,target,64);fpv_pose_valid=1;fpv_bob_phase=0.f;fpv_jolt_pitch=0.f;fpv_jolt_roll=0.f;memset(fpv_prev_vel,0,sizeof(fpv_prev_vel));memcpy(out_pose,fpv_smooth_pose,64);return;}
+static void smooth_fpv_pose(int target,const float *target_pose,float dt,float *out_pose){
+ if(!fpv_pose_valid){memcpy(fpv_smooth_pose,target_pose,64);fpv_pose_valid=1;fpv_bob_phase=0.f;fpv_jolt_pitch=0.f;fpv_jolt_roll=0.f;memset(fpv_prev_vel,0,sizeof(fpv_prev_vel));memcpy(out_pose,fpv_smooth_pose,64);return;}
  if(!isfinite(dt)||dt<0.001f)dt=0.001f;
  if(dt>0.05f)dt=0.05f;
  static const float rates[]={18.f,14.f,22.f,45.f};
- float rate=rates[(fpv_wobble>=0&&fpv_wobble<=3)?fpv_wobble:0];
- if(fpv_head_feel==1&&rate<24.f)rate=24.f;
- else if(fpv_head_feel==2&&rate<38.f)rate=38.f;
+ float rate=(target==3)?7.5f:(target==4)?5.5f:rates[(fpv_wobble>=0&&fpv_wobble<=3)?fpv_wobble:0];
+ if(target<3){
+  if(fpv_head_feel==1&&rate<24.f)rate=24.f;
+  else if(fpv_head_feel==2&&rate<38.f)rate=38.f;
+ }
  float a=1.f-expf(-rate*dt);
  float prev_x=fpv_smooth_pose[12],prev_y=fpv_smooth_pose[13],prev_z=fpv_smooth_pose[14];
- for(int i=12;i<15;++i)fpv_smooth_pose[i]+=(target[i]-fpv_smooth_pose[i])*a;
- float fx=-fpv_smooth_pose[8]+(-target[8]-(-fpv_smooth_pose[8]))*a;
- float fy=-fpv_smooth_pose[9]+(-target[9]-(-fpv_smooth_pose[9]))*a;
- float fz=-fpv_smooth_pose[10]+(-target[10]-(-fpv_smooth_pose[10]))*a;
+ for(int i=12;i<15;++i)fpv_smooth_pose[i]+=(target_pose[i]-fpv_smooth_pose[i])*a;
+ float fx=-fpv_smooth_pose[8]+(-target_pose[8]-(-fpv_smooth_pose[8]))*a;
+ float fy=-fpv_smooth_pose[9]+(-target_pose[9]-(-fpv_smooth_pose[9]))*a;
+ float fz=-fpv_smooth_pose[10]+(-target_pose[10]-(-fpv_smooth_pose[10]))*a;
  float fl=sqrtf(fx*fx+fy*fy+fz*fz);
- if(fl<1e-4f){memcpy(fpv_smooth_pose,target,64);memcpy(out_pose,fpv_smooth_pose,64);return;}
+ if(fl<1e-4f){memcpy(fpv_smooth_pose,target_pose,64);memcpy(out_pose,fpv_smooth_pose,64);return;}
  fx/=fl;fy/=fl;fz/=fl;
- float tx=fpv_smooth_pose[4]+(target[4]-fpv_smooth_pose[4])*a;
- float ty=fpv_smooth_pose[5]+(target[5]-fpv_smooth_pose[5])*a;
- float tz=fpv_smooth_pose[6]+(target[6]-fpv_smooth_pose[6])*a;
+ float tx=fpv_smooth_pose[4]+(target_pose[4]-fpv_smooth_pose[4])*a;
+ float ty=fpv_smooth_pose[5]+(target_pose[5]-fpv_smooth_pose[5])*a;
+ float tz=fpv_smooth_pose[6]+(target_pose[6]-fpv_smooth_pose[6])*a;
  float tl=sqrtf(tx*tx+ty*ty+tz*tz);
  if(tl<1e-4f){tx=0.f;ty=1.f;tz=0.f;}else{tx/=tl;ty/=tl;tz/=tl;}
  float rx=fy*tz-fz*ty,ry=fz*tx-fx*tz,rz=fx*ty-fy*tx;
@@ -444,6 +490,7 @@ static void *palette_resume __attribute__((used));
 static volatile LONG palette_installed;
 static void __attribute__((used)) fpv_on_palette_ready(float *palette,uint64_t rsi_val,const float *world_pos){
  if(!InterlockedCompareExchange(&fpv_active,0,0)||!fpv_has_last)return;
+ if(InterlockedCompareExchange(&fpv_target,0,0)>=3)return;
  if(rsi_val<960ULL||rsi_val>2200ULL||!palette||!world_pos)return;
  float dx=world_pos[0]-fpv_last_pos[0],dz=world_pos[2]-fpv_last_pos[2];
  if(dx*dx+dz*dz>0.65f*0.65f)return;
@@ -570,14 +617,14 @@ static void fpv_step(uintptr_t o,float dt){
  }
  fpv_last_pos[0]=head_m[12];fpv_last_pos[1]=head_m[13];fpv_last_pos[2]=head_m[14];fpv_has_last=1;
  fpv_cfg_load();
- if(fpv_grapple_dist>0.05f){
+ if(target<3&&fpv_grapple_dist>0.05f){
   float dx=opp_m[12]-head_m[12],dz=opp_m[14]-head_m[14];
   float d2=dx*dx+dz*dz;
-  float exit_d=fpv_grapple_dist,resume_d=fpv_grapple_dist+0.20f;
+  float exit_d=fpv_grapple_dist,resume_d=fpv_grapple_dist+0.25f;
   ULONGLONG now=PHOTO_NOW();
   if(!fpv_grapple_paused){
    if(d2<exit_d*exit_d){
-    if(now-fpv_grapple_tick>150){
+    if(now-fpv_grapple_tick>550){
      fpv_grapple_paused=1;fpv_pose_valid=0;fpv_grapple_tick=now;
      if(o==fpv_owner)fpv_restore();
      return;
@@ -587,7 +634,7 @@ static void fpv_step(uintptr_t o,float dt){
    }
   }else{
    if(d2>resume_d*resume_d){
-    if(now-fpv_grapple_tick>200){fpv_grapple_paused=0;fpv_has_last=0;fpv_pose_valid=0;fpv_grapple_tick=now;}
+    if(now-fpv_grapple_tick>250){fpv_grapple_paused=0;fpv_has_last=0;fpv_pose_valid=0;fpv_grapple_tick=now;}
     else return;
    }else{
     fpv_grapple_tick=now;return;
@@ -613,14 +660,14 @@ static void fpv_step(uintptr_t o,float dt){
  if(fpv_owner!=o||*(uintptr_t*)(o+0xc8)!=fpv_camera||*(unsigned*)(o+8)!=1){fpv_pose_valid=0;fpv_restore();return;}
  InterlockedExchange(&fpv_diag_code,8);
  fpv_poll_keys();
- float pose[16],out_pose[16];build_fpv_pose(head_m,opp_m,pose);
- smooth_fpv_pose(pose,dt,out_pose);
+ float pose[16],out_pose[16];build_fpv_pose(target,head_m,opp_m,pose);
+ smooth_fpv_pose(target,pose,dt,out_pose);
  set_pose(fpv_camera,out_pose);*(float*)(fpv_camera+0xac)=(float)fpv_fov_deg;
  if(fpv_grs&&fpv_saved_near>0.f&&fpv_get_grs()==fpv_grs){
 #if !defined(NATIVE_CAMERA_TEST) && !defined(QUIT_MENU_TEST)
-  int use_near=fpv_hide_head&&!InterlockedCompareExchange(&palette_installed,0,0);
+  int use_near=(target<3)&&fpv_hide_head&&!InterlockedCompareExchange(&palette_installed,0,0);
 #else
-  int use_near=fpv_hide_head;
+  int use_near=(target<3)&&fpv_hide_head;
 #endif
   if(use_near){
    float fwd_dist=0.24f+fpv_fwd_m;
@@ -634,14 +681,44 @@ static void fpv_step(uintptr_t o,float dt){
  }
  cage_apply(fpv_show_cage?1:0);
 }
+static volatile LONG bc_fov_preset,bc_fov_fight_ready;
+static int bc_fov_active;
+static uintptr_t bc_fov_cam;
+static float bc_fov_base,bc_fov_written;
+static void broadcast_fov_step(uintptr_t o){
+ if(!fpv_owner_valid(o))return;
+ uintptr_t c=*(uintptr_t*)(o+0xc8);
+ float cur=*(float*)(c+0xac);
+ if(!isfinite(cur)||cur<20.f||cur>120.f)return;
+ int p=(int)InterlockedCompareExchange(&bc_fov_preset,0,0);
+ int fr=(int)InterlockedCompareExchange(&bc_fov_fight_ready,0,0);
+ if(p>=1&&p<=4&&fr){
+  static const float deltas[5]={0.f,-8.f,10.f,20.f,30.f};
+  if(!bc_fov_active||bc_fov_cam!=c||fabsf(cur-bc_fov_written)>0.05f){
+   bc_fov_base=cur;bc_fov_cam=c;
+  }
+  float target=bc_fov_base+deltas[p];
+  if(target<25.f)target=25.f;
+  if(target>110.f)target=110.f;
+  *(float*)(c+0xac)=target;
+  bc_fov_written=target;
+  bc_fov_active=1;
+ }else if(bc_fov_active){
+  if(bc_fov_cam==c&&fabsf(cur-bc_fov_written)<0.05f)*(float*)(c+0xac)=bc_fov_base;
+  bc_fov_active=0;bc_fov_cam=0;
+ }
+}
 static void __attribute__((sysv_abi)) update(uintptr_t o,float dt){
  original(o,dt);
  if(TryAcquireSRWLockExclusive(&photo_guard)){
   if(InterlockedCompareExchange(&state,0,0)==2||InterlockedCompareExchange(&requested,0,0)!=0){
+   bc_fov_active=0;bc_fov_cam=0;
    fpv_pose_valid=0;fpv_restore();
    camera_update(o,dt);cage_apply(cage_active());
   }else{
    fpv_step(o,dt);
+   if(!InterlockedCompareExchange(&fpv_active,0,0))broadcast_fov_step(o);
+   else {bc_fov_active=0;bc_fov_cam=0;}
   }
   ReleaseSRWLockExclusive(&photo_guard);
  }
@@ -679,7 +756,7 @@ void photo_mode_poll(int focus,int menu_open,const PhotoInput *input){
 }
 static void ensure_fpv_hooks(void);
 void photo_mode_fpv_set(int target){
- if(target<0||target>2)target=0;
+ if(target<0||target>4)target=0;
  fpv_manual_target=target;
  if(target)fpv_preferred_fighter=target;
  ensure_fpv_hooks();
@@ -741,6 +818,36 @@ int photo_mode_fpv_get_feel(void){
  fpv_cfg_load();
  return fpv_head_feel;
 }
+static volatile LONG no_slowmo_assists,td_hook_installed;
+typedef void (__attribute__((sysv_abi)) *TimeDilationBeginFn)(uintptr_t,uintptr_t,uintptr_t,uintptr_t,unsigned,unsigned,float,float);
+static TimeDilationBeginFn orig_td_begin;
+static void __attribute__((sysv_abi)) hooked_td_begin(uintptr_t self,uintptr_t target,uintptr_t opp,uintptr_t asset,unsigned ctx_id,unsigned grp_id,float amount,float max_sec){
+ int mode=(int)InterlockedCompareExchange(&no_slowmo_assists,0,0);
+ if(mode>0&&grp_id!=0){
+  static const float speeds[4]={0.f,0.50f,0.75f,1.0f};
+  amount=speeds[(mode>=1&&mode<=3)?mode:3];
+ }
+ orig_td_begin(self,target,opp,asset,ctx_id,grp_id,amount,max_sec);
+}
+static void ensure_td_hook(void){
+#if !defined(NATIVE_CAMERA_TEST) && !defined(QUIT_MENU_TEST)
+ if(InterlockedCompareExchange(&td_hook_installed,0,0))return;
+ int profile=engine_fingerprint();
+ if(profile!=1&&profile!=2&&profile!=3&&!southpaw_input_is_host())return;
+ const unsigned char expected[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x83,0xec,0x18};
+ if(!readable(0x900663260ULL,sizeof(expected)))return;
+ ExactHook hooks[]={{(unsigned char*)0x900663260ULL,(void*)hooked_td_begin,(void**)&orig_td_begin,expected,sizeof(expected)}};
+ const char *error=NULL;
+ if(install_exact_hooks(hooks,1,&error))InterlockedExchange(&td_hook_installed,1);
+#else
+ (void)hooked_td_begin;(void)orig_td_begin;(void)td_hook_installed;
+#endif
+}
+void photo_mode_set_no_slowmo_assists(int mode){
+ if(mode<0||mode>3)mode=0;
+ InterlockedExchange(&no_slowmo_assists,mode);
+ if(mode>0)ensure_td_hook();
+}
 void photo_mode_fpv_set_cage(int show_cage){
  fpv_show_cage=show_cage?1:0;
  fpv_cfg_loaded=1;
@@ -795,6 +902,59 @@ static void ensure_fpv_hooks(void){
  (void)skel_installed;
 #endif
 }
+static int ensure_hud_hooks(void){
+#if !defined(NATIVE_CAMERA_TEST) && !defined(QUIT_MENU_TEST)
+ if(InterlockedCompareExchange(&installed,0,0))return 1;
+ int profile=engine_fingerprint();if(profile!=1&&profile!=2&&profile!=3&&!southpaw_input_is_host())return PHOTO_START_BUILD;
+ set_mode=(Mode)0x902a84520ULL;set_pose=(Pose)0x902b85580ULL;
+ const unsigned char draw_a[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x83,0xec,0x68};
+ const unsigned char draw_b[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x83,0xec,0x78};
+ if(!readable(0x905223f20ULL,sizeof(draw_a))||!readable(0x905224c70ULL,sizeof(draw_b)))return PHOTO_START_HOOKS;
+ ExactHook hud_hooks[]={
+  {(unsigned char*)0x905223f20ULL,(void*)hud_draw_a,(void**)&hud_originals[0],draw_a,sizeof(draw_a)},
+  {(unsigned char*)0x905224c70ULL,(void*)hud_draw_b,(void**)&hud_originals[1],draw_b,sizeof(draw_b)}};const char *error=NULL;
+ if(!install_exact_hooks(hud_hooks,2,&error))return PHOTO_START_HOOKS;
+ InterlockedExchange(&installed,1);
+ return 1;
+#else
+ (void)hud_draw_a;(void)hud_draw_b;return 0;
+#endif
+}
+static float fight_speed_applied;
+void photo_mode_set_fight_speed(int preset,int fight_ready){
+ static const float scales[5]={0.50f,0.75f,1.0f,1.25f,1.50f};
+ if(preset<0||preset>4)preset=2;
+ if(InterlockedCompareExchange(&frozen,0,0))return;
+ uintptr_t p=resolve_time_object();
+ if(!time_identity(p)){if(!fight_ready)fight_speed_applied=0.f;return;}
+ float cur=*(float*)(p+0x28);
+ if(!isfinite(cur))return;
+ if(!fight_ready||preset==2){
+  if(fight_speed_applied>0.f){
+   if(fabsf(cur-fight_speed_applied)<0.01f)*(float*)(p+0x28)=1.0f;
+   fight_speed_applied=0.f;
+  }
+  return;
+ }
+ float target=scales[preset];
+ if(cur>=0.1f&&cur<=4.0f){
+  if(fabsf(cur-1.0f)<0.01f||(fight_speed_applied>0.f&&fabsf(cur-fight_speed_applied)<0.01f)){
+   if(fabsf(cur-target)>=0.005f)*(float*)(p+0x28)=target;
+   fight_speed_applied=target;
+  }
+ }
+}
+void photo_mode_set_broadcast_fov(int preset,int fight_ready){
+ if(preset<0||preset>4)preset=0;
+ InterlockedExchange(&bc_fov_preset,preset);
+ InterlockedExchange(&bc_fov_fight_ready,fight_ready?1:0);
+ if(preset>0&&fight_ready)ensure_fpv_hooks();
+}
+void photo_mode_set_live_hide_hud(int hide,int fight_ready){
+ InterlockedExchange(&live_hud_hide,hide?1:0);
+ InterlockedExchange(&live_hud_fight_ready,fight_ready?1:0);
+ if(hide&&fight_ready)ensure_hud_hooks();
+}
 int photo_mode_start(int fight_ready){
  if(photo_mode_stop_pending())return 0;
  if(photo_mode_blocks_input()){photo_mode_command(PHOTO_STOP);return 1;}
@@ -805,15 +965,8 @@ int photo_mode_start(int fight_ready){
 #ifdef QUIT_MENU_TEST
   (void)update;(void)hud_draw_a;(void)hud_draw_b;return 0;
 #else
-  int profile=engine_fingerprint();if(profile!=1&&profile!=2&&profile!=3&&!southpaw_input_is_host())return PHOTO_START_BUILD;
-  set_mode=(Mode)0x902a84520ULL;set_pose=(Pose)0x902b85580ULL;
-  const unsigned char draw_a[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x83,0xec,0x68};
-  const unsigned char draw_b[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x83,0xec,0x78};
-  ExactHook hud_hooks[]={
-   {(unsigned char*)0x905223f20ULL,(void*)hud_draw_a,(void**)&hud_originals[0],draw_a,sizeof(draw_a)},
-   {(unsigned char*)0x905224c70ULL,(void*)hud_draw_b,(void**)&hud_originals[1],draw_b,sizeof(draw_b)}};const char *error=NULL;
-  if(!install_exact_hooks(hud_hooks,2,&error))return PHOTO_START_HOOKS;
-  InterlockedExchange(&installed,1);
+  int r=ensure_hud_hooks();
+  if(r!=1)return r;
 #endif
  }
 #endif

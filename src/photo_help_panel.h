@@ -243,7 +243,7 @@ static void draw_fpv_hud(HDC dc,RECT r){
  HBRUSH bg=CreateSolidBrush(paint_theme.background);FillRect(dc,&r,bg);DeleteObject(bg);SetBkMode(dc,TRANSPARENT);
  COLORREF glass=hud_glass_fill();
  wchar_t f_lbl[24],h_lbl[24],fov_lbl[24],fwd_lbl[24],ht_lbl[24],pt_lbl[24],op_lbl[16],grp_lbl[24];
- swprintf(f_lbl,24,target==2?L"Fighter 2":target==1?L"Fighter 1":L"Off");
+ swprintf(f_lbl,24,target==4?L"Ringside":target==3?L"Ref-Cam":target==2?L"Fighter 2":target==1?L"Fighter 1":L"Off");
  lstrcpyW(h_lbl,hide_head?L"Hidden":L"Visible");
  swprintf(fov_lbl,24,L"%d\x00B0",fov);
  swprintf(fwd_lbl,24,L"%+.2fm",0.24f+fwd_m);

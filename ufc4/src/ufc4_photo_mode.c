@@ -531,3 +531,7 @@ void photo_mode_fpv_set_feel(int feel) { (void)feel; }
 int photo_mode_fpv_get_feel(void) { return 0; }
 void photo_mode_fpv_set_cage(int show_cage) { (void)show_cage; }
 int photo_mode_fpv_get_cage(void) { return 1; }
+void photo_mode_set_no_slowmo_assists(int enabled) { (void)enabled; }
+void photo_mode_set_live_hide_hud(int hide, int fight_ready) { (void)hide; (void)fight_ready; }
+void photo_mode_set_fight_speed(int preset, int fight_ready) { (void)preset; (void)fight_ready; }
+void photo_mode_set_broadcast_fov(int preset, int fight_ready) { (void)preset; (void)fight_ready; }

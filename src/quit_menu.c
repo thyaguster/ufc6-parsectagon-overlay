@@ -44,6 +44,7 @@
 #include "startup_options.h"
 #include "progression_notice.h"
 #include "instant_replay_gate.h"
+#include "blood_gore_mod.h"
 #include "startup_prompts.h"
 #include "photo_mode.h"
 #include "replay_controls.h"
@@ -377,7 +378,7 @@ static int ufc4_row_unavailable(int page,int index,int setting_id){
 #ifdef UFC4_OVERLAY
     if(page==PAGE_CHEATS&&index>=3&&index<=11)return 1;
     if(setting_id==SETTING_LAUNCHER||
-       setting_id==SETTING_DECISION_REPLAY||setting_id==SETTING_INSTANT_REPLAY||setting_id==SETTING_STARTUP_PATCH||
+       setting_id==SETTING_DECISION_REPLAY||setting_id==SETTING_INSTANT_REPLAY||setting_id==SETTING_NO_SLOWMO_ASSISTS||setting_id==SETTING_BLOOD_GORE||setting_id==SETTING_NO_DOCTOR_STOPPAGE||setting_id==SETTING_HIDE_GAME_HUD||setting_id==SETTING_FIGHT_SPEED||setting_id==SETTING_REF_STOPPAGE||setting_id==SETTING_FIGHT_RULESET||setting_id==SETTING_AI_STYLE||setting_id==SETTING_BROADCAST_FOV||setting_id==SETTING_HIDE_REFEREE||setting_id==SETTING_STARTUP_PATCH||
        setting_id==SETTING_UPDATE||setting_id==SETTING_DIAGNOSTICS)return 1;
 #else
     (void)page;(void)index;(void)setting_id;
@@ -716,7 +717,7 @@ static void button_icon(HDC dc,int x,int y,int back,int playstation){controller_
 static void dpad_icon(HDC dc,int x,int y,int ps){controller_artwork_draw(dc,x,y,30,30,0,ps);}
 static const wchar_t *menu_overlay_icons_label(int style){return style==OVERLAY_ICONS_PLAYSTATION?L"PlayStation":style==OVERLAY_ICONS_KEYBOARD?L"Keyboard":L"Xbox";}
 static void save_settings(void) {
-    EnterCriticalSection(&lock); int training_setting=menu_training_multiplier(&menu),move_xp_setting=menu_move_xp_multiplier(&menu),longevity_setting=career.longevity_requested,ps=menu.playstation_icons,auto_icons=menu.auto_icons,scale=menu_scale(&menu),auto_launch=menu_auto_launch(&menu),guide_enabled=menu_guide_enabled(&menu),startup_popups=menu.startup_popups,skip_splashes=menu.skip_splashes,suppress_online_notices=menu.suppress_online_notices,first_only=menu.first_player_only,include_ui=menu.screenshot_include_ui,mute_background=menu.mute_background,decision_replays=menu.decision_replays,instant_replay=menu.instant_replay,replay_step=menu.replay_step_index,replace_online=menu.replace_online_tab,unlock_dlc=menu.unlock_dlc,open_fav_first=menu.open_favorites_first,photo_hud_style=menu.photo_hud_style,fpv_hud_style=menu.fpv_hud_style,hud_opacity=menu_hud_opacity(&menu),fav_count=menu.favorite_count,fav_ids[MENU_MAX_FAVORITES];for(int i=0;i<fav_count&&i<MENU_MAX_FAVORITES;++i)fav_ids[i]=menu.favorites[i];uint32_t chord=menu_shortcut(&menu); LeaveCriticalSection(&lock);
+    EnterCriticalSection(&lock); int training_setting=menu_training_multiplier(&menu),move_xp_setting=menu_move_xp_multiplier(&menu),longevity_setting=career.longevity_requested,ps=menu.playstation_icons,auto_icons=menu.auto_icons,scale=menu_scale(&menu),auto_launch=menu_auto_launch(&menu),guide_enabled=menu_guide_enabled(&menu),startup_popups=menu.startup_popups,skip_splashes=menu.skip_splashes,suppress_online_notices=menu.suppress_online_notices,first_only=menu.first_player_only,include_ui=menu.screenshot_include_ui,mute_background=menu.mute_background,decision_replays=menu.decision_replays,instant_replay=menu.instant_replay,no_slowmo=menu.no_slowmo_assists,blood_gore=menu.blood_gore_level,no_doc=menu.no_doctor_stoppage,hide_hud=menu.hide_game_hud,fight_speed=menu.fight_speed,ref_stop=menu.ref_stoppage_mode,fight_ruleset=menu.fight_ruleset,ai_style=menu.ai_fight_style,bc_fov=menu.broadcast_fov,hide_ref=menu.hide_referee,replay_step=menu.replay_step_index,replace_online=menu.replace_online_tab,unlock_dlc=menu.unlock_dlc,open_fav_first=menu.open_favorites_first,photo_hud_style=menu.photo_hud_style,fpv_hud_style=menu.fpv_hud_style,hud_opacity=menu_hud_opacity(&menu),fav_count=menu.favorite_count,fav_ids[MENU_MAX_FAVORITES];for(int i=0;i<fav_count&&i<MENU_MAX_FAVORITES;++i)fav_ids[i]=menu.favorites[i];uint32_t chord=menu_shortcut(&menu); LeaveCriticalSection(&lock);
     wchar_t value[24];swprintf(value,24,L"0x%08lx",(unsigned long)chord);
     BOOL saved=WritePrivateProfileStringW(L"Menu",L"ButtonIcons",menu_overlay_icons_label(ps),settings_path);
     saved=WritePrivateProfileStringW(L"Menu",L"AutoDetectInputIcons",auto_icons?L"1":L"0",settings_path)&&saved;
@@ -729,6 +730,16 @@ static void save_settings(void) {
     saved=WritePrivateProfileStringW(L"Menu",L"StartupSkipPopups",startup_popups?L"1":L"0",settings_path)&&saved;
     saved=WritePrivateProfileStringW(L"Menu",L"OfferDecisionReplays",decision_replays?L"1":L"0",settings_path)&&saved;
     saved=WritePrivateProfileStringW(L"Menu",L"InstantReplayInFight",instant_replay?L"1":L"0",settings_path)&&saved;
+    {wchar_t ns[8];swprintf(ns,8,L"%d",(no_slowmo>=0&&no_slowmo<=3)?no_slowmo:0);saved=WritePrivateProfileStringW(L"Menu",L"NoSlowMoAssists",ns,settings_path)&&saved;}
+    {wchar_t bg[8];swprintf(bg,8,L"%d",(blood_gore>=0&&blood_gore<=4)?blood_gore:2);saved=WritePrivateProfileStringW(L"Menu",L"BloodGoreLevel",bg,settings_path)&&saved;}
+    saved=WritePrivateProfileStringW(L"Menu",L"NoDoctorStoppages",no_doc?L"1":L"0",settings_path)&&saved;
+    saved=WritePrivateProfileStringW(L"Menu",L"HideGameHudInFight",hide_hud?L"1":L"0",settings_path)&&saved;
+    {wchar_t fsp[8];swprintf(fsp,8,L"%d",(fight_speed>=0&&fight_speed<=4)?fight_speed:2);saved=WritePrivateProfileStringW(L"Menu",L"FightSpeed",fsp,settings_path)&&saved;}
+    {wchar_t rsp[8];swprintf(rsp,8,L"%d",(ref_stop>=0&&ref_stop<=2)?ref_stop:0);saved=WritePrivateProfileStringW(L"Menu",L"RefStoppageMode",rsp,settings_path)&&saved;}
+    {wchar_t frs[8];swprintf(frs,8,L"%d",(fight_ruleset>=0&&fight_ruleset<=4)?fight_ruleset:0);saved=WritePrivateProfileStringW(L"Menu",L"FightRuleset",frs,settings_path)&&saved;}
+    {wchar_t ais[8];swprintf(ais,8,L"%d",(ai_style>=0&&ai_style<=4)?ai_style:0);saved=WritePrivateProfileStringW(L"Menu",L"AiFightStyle",ais,settings_path)&&saved;}
+    {wchar_t bcf[8];swprintf(bcf,8,L"%d",(bc_fov>=0&&bc_fov<=4)?bc_fov:0);saved=WritePrivateProfileStringW(L"Menu",L"BroadcastFov",bcf,settings_path)&&saved;}
+    saved=WritePrivateProfileStringW(L"Menu",L"HideReferee",hide_ref?L"1":L"0",settings_path)&&saved;
     saved=WritePrivateProfileStringW(L"Menu",L"ReplaceOnlineTabWithParsectagon",replace_online?L"1":L"0",settings_path)&&saved;
     saved=WritePrivateProfileStringW(L"Menu",L"UnlockDlcVanity",unlock_dlc?L"1":L"0",settings_path)&&saved;
     saved=WritePrivateProfileStringW(L"Menu",L"OpenFavoritesFirst",open_fav_first?L"1":L"0",settings_path)&&saved;
@@ -1625,8 +1636,8 @@ static void draw_favorite_tab_row(HDC dc, RECT label_rect, RECT control_rect, in
     } else if (it->id == FAV_FIGHT_REPORT) {
         value_chip(dc, control_rect, L"View", focused, 0);
     } else if (it->id == FAV_FPV_CAMERA) {
-        static const wchar_t *fpv_names[] = { L"Off", L"Fighter 1", L"Fighter 2" };
-        value_chip(dc, control_rect, fpv_names[state->fpv_mode % 3], focused, 1);
+        static const wchar_t *fpv_names[] = { L"Off", L"Fighter 1", L"Fighter 2", L"Ref-Cam", L"Ringside" };
+        value_chip(dc, control_rect, fpv_names[(state->fpv_mode >= 0 && state->fpv_mode < 5) ? state->fpv_mode : 0], focused, 1);
     } else if (it->id == FAV_RESTART || it->id == FAV_QUIT) {
         value_chip(dc, control_rect, L"Confirm", focused, 0);
     } else {
@@ -1827,14 +1838,14 @@ static void draw_inline_cheats_body(HDC dc, RECT drawer, int body_top, const Men
 }
 static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, int conflict, int ui_box, int is_pill_ui) {
     static const wchar_t *stabs[4] = { L"Appearance", L"Controls", L"Game & Replay", L"System & Tools" };
-    static const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items",L"UI style",L"Background",L"Background opacity",L"Background preset",L"Auto-detect input icons"};
+    static const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items",L"UI style",L"Background",L"Background opacity",L"Background preset",L"Auto-detect input icons",L"Assist prompt speed",L"Blood & Gore level",L"No doctor stoppages",L"Hide game HUD (F8)",L"Fight speed",L"Ref stoppage",L"Fight ruleset",L"AI fight style",L"Camera FOV",L"Hide referee"};
     int stab = (state->settings_subtab >= 0 && state->settings_subtab < 4) ? state->settings_subtab : 0;
     int spage = topbar_settings_page(state);
     int cnt = topbar_settings_count(state);
     RECT subbar = { drawer.left + 14, body_top, drawer.right - 14, body_top + 30 };
     draw_inline_subtabs(dc, subbar, stabs, 4, stab, ui_box, is_pill_ui, theme, menu_display_icons(state));
 
-    int col_gap = 12, row_h = 40, row_gap = 6;
+    int col_gap = 12, row_h = (cnt > 14) ? 34 : 40, row_gap = (cnt > 14) ? 5 : 6;
     int cw = (drawer.right - drawer.left - 32 - col_gap) / 2;
     int ctrl_w = 152;
     int cur_y = subbar.bottom + 8, sec_col = 0, input_top = 0;
@@ -1902,6 +1913,16 @@ static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const M
             case SETTING_AUDIO_FOCUS: toggle = state->mute_background; if (focused) foc_desc = L"Automatically mute game audio when UFC 6 is not the active window."; break;
             case SETTING_DECISION_REPLAY: toggle = state->decision_replays; if (focused) foc_desc = L"Offer post-fight replays after decision wins."; break;
             case SETTING_INSTANT_REPLAY: toggle = state->instant_replay; if (focused) foc_desc = L"Enable Instant Replay inside the in-game pause menu for new offline fights."; break;
+            case SETTING_NO_SLOWMO_ASSISTS: { static const wchar_t *sp[] = { L"Default", L"50%", L"75%", L"100% Real-Time" }; val = sp[(state->no_slowmo_assists >= 0 && state->no_slowmo_assists <= 3) ? state->no_slowmo_assists : 0]; arrows = 1; if (focused) foc_desc = L"Override Contextual Time Dilation speed (Default ~20%, 50%, 75%, or 100% real-time) while keeping RT+R DENY."; break; }
+            case SETTING_BLOOD_GORE: { static const wchar_t *gl[] = { L"Off (Clean)", L"Low", L"Normal", L"Heavy", L"Brutal" }; val = gl[(state->blood_gore_level >= 0 && state->blood_gore_level <= 4) ? state->blood_gore_level : 2]; arrows = 1; if (focused) foc_desc = L"Scale blood spray, cuts, bruising, cloth soak, drip transfer and octagon canvas splatter live in fights."; break; }
+            case SETTING_NO_DOCTOR_STOPPAGE: toggle = state->no_doctor_stoppage; if (focused) foc_desc = L"Prevent doctor checks and cut stoppages even with heavy facial cuts (great with Heavy/Brutal gore)."; break;
+            case SETTING_HIDE_GAME_HUD: toggle = state->hide_game_hud; if (focused) foc_desc = L"Hide UFC 6 health bars & clock during live fights for cinematic/FPV mode. Press F8 anytime to toggle."; break;
+            case SETTING_FIGHT_SPEED: { static const wchar_t *fs[] = { L"0.50x Slow-Mo", L"0.75x Tactical", L"1.0x Normal", L"1.25x Fast", L"1.50x Turbo" }; val = fs[(state->fight_speed >= 0 && state->fight_speed <= 4) ? state->fight_speed : 2]; arrows = 1; if (focused) foc_desc = L"Scale live fight simulation speed from 0.50x slow-mo up to 1.50x turbo (auto-restores on menus/pause)."; break; }
+            case SETTING_REF_STOPPAGE: { static const wchar_t *rs[] = { L"Normal", L"Late (Yamasaki)", L"Disabled (No Stop)" }; val = rs[(state->ref_stoppage_mode >= 0 && state->ref_stoppage_mode <= 2) ? state->ref_stoppage_mode : 0]; arrows = 1; if (focused) foc_desc = L"Mario Yamasaki mode: delay ref stoppages for extra follow-up shots, or disable ref stoppages completely."; break; }
+            case SETTING_FIGHT_RULESET: { static const wchar_t *fr[] = { L"Normal", L"Bare-Knuckle", L"Glass Cannon", L"Iron Chin", L"Rampage Slams" }; val = fr[(state->fight_ruleset >= 0 && state->fight_ruleset <= 4) ? state->fight_ruleset : 0]; arrows = 1; if (focused) foc_desc = L"Live combat modifier presets scaling damage, stamina cost, recovery, subs and slam power."; break; }
+            case SETTING_AI_STYLE: { static const wchar_t *ai[] = { L"Normal", L"Stand & Bang", L"Brawler", L"Dagestani", L"Sub Hunter" }; val = ai[(state->ai_fight_style >= 0 && state->ai_fight_style <= 4) ? state->ai_fight_style : 0]; arrows = 1; if (focused) foc_desc = L"Override CPU fight tendencies live: Stand & Bang (no takedowns), Brawler, Dagestani wrestling or Sub Hunter."; break; }
+            case SETTING_BROADCAST_FOV: { static const wchar_t *bf[] = { L"Default", L"Cinematic (-8\x00B0)", L"Wide (+10\x00B0)", L"Ultra-Wide (+20\x00B0)", L"Max (+30\x00B0)" }; val = bf[(state->broadcast_fov >= 0 && state->broadcast_fov <= 4) ? state->broadcast_fov : 0]; arrows = 1; if (focused) foc_desc = L"Widen or tighten the live fight camera FOV across all broadcast/gameplay angles."; break; }
+            case SETTING_HIDE_REFEREE: toggle = state->hide_referee; if (focused) foc_desc = L"Turn the referee invisible during fights so he never blocks FPV, Ref-Cam or Photo Mode shots."; break;
             case SETTING_REPLACE_ONLINE: toggle = state->replace_online_tab; if (focused) foc_desc = L"Replace the in-game Online tab with the Parsectagon multiplayer lobby."; break;
             case SETTING_AVATAR_REPAIR: val = state->avatar_mode==AVATAR_READBACK_REPAIR?L"Finish repair":L"Open"; if(focused)foc_desc=L"Rebuild the Saved Careers portrait using temporary image readback."; break;
             case SETTING_GAME_ICONS: val = L"Launch"; if (focused) foc_desc = L"Launch the Controller Icons Mod tool to customize in-game button icons."; break;
@@ -2005,7 +2026,7 @@ static void draw_modern_tab_rows_ex(HDC dc, RECT panel, int start_y, int item_h,
         } else if (state->topbar_tab == TOPBAR_PHOTO) {
             int photo_item=topbar_photo_item(state,i);
             const wchar_t *pht_items[] = { L"Freecam Photo Mode", L"Freeze Fight Action", L"Visual Effects & Filters...", L"Custom Watermark & Brand...", L"FPV / POV Camera (Beta)", L"FPV Auto-Trigger", L"FPV Hide Player Head", L"FPV Pitch Angle", L"FPV Eye Height", L"FPV Forward / Back", L"FPV Field of View", L"FPV Grapple Auto-Exit", L"Photo HUD Style", L"FPV HUD Position", L"HUD Glass Opacity", L"FPV Head Feel", L"FPV Show Cage" };
-            static const wchar_t *fpv_names[] = { L"Off", L"Fighter 1", L"Fighter 2" };
+            static const wchar_t *fpv_names[] = { L"Off", L"Fighter 1", L"Fighter 2", L"Ref-Cam", L"Ringside" };
             static const wchar_t *auto_names[] = { L"Off (Manual)", L"Replays Only", L"Live Fight", L"Fight + Replays" };
             static const wchar_t *photo_hud_names[] = { L"Glass Right", L"Glass Bottom-R", L"Glass Left", L"Bottom Pill", L"Classic" };
             static const wchar_t *fpv_hud_names[] = { L"Right", L"Bottom Right", L"Left", L"Bottom Left" };
@@ -2018,7 +2039,7 @@ static void draw_modern_tab_rows_ex(HDC dc, RECT panel, int start_y, int item_h,
             else if (photo_item == 1) toggle_switch(dc, control_rect, state->photo_frozen, focused);
             else if (photo_item == 2) value_chip(dc, control_rect, L"10 FX Sliders", focused, 0);
             else if (photo_item == 3) value_chip(dc, control_rect, L"PORTHEON ID", focused, 0);
-            else if (photo_item == 4) value_chip(dc, control_rect, fpv_names[state->fpv_mode % 3], focused, 1);
+            else if (photo_item == 4) value_chip(dc, control_rect, fpv_names[(state->fpv_mode >= 0 && state->fpv_mode < 5) ? state->fpv_mode : 0], focused, 1);
             else if (photo_item == 5) value_chip(dc, control_rect, auto_names[state->fpv_auto_trigger & 3], focused, 1);
             else if (photo_item == 6) toggle_switch(dc, control_rect, state->fpv_hide_head != 0, focused);
             else if (photo_item == 7) { swprintf(tune_buf, 32, L"%+d\x00B0", state->fpv_pitch_deg); value_chip(dc, control_rect, tune_buf, focused, 1); }
@@ -2678,7 +2699,7 @@ static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const Overl
         } else if (state->topbar_tab == TOPBAR_PHOTO) {
             int photo_item=topbar_photo_item(state,i);
             const wchar_t *pht_items[] = { L"📷  Enter Freecam Photo Mode", L"❄  Freeze Fight Action", L"🎨  Visual Effects & Filters...", L"🏷  Custom Watermark & Brand...", L"👁  FPV / POV Camera (Beta)", L"⚡  FPV Auto-Trigger", L"👤  FPV Hide Player Head", L"↕  FPV Pitch Angle", L"📏  FPV Eye Height", L"↔  FPV Forward / Back", L"🔭  FPV Field of View", L"🤼  FPV Grapple Auto-Exit", L"🖼  Photo HUD Style", L"🖥  FPV HUD Position", L"💎  HUD Glass Opacity", L"🎥  FPV Head Feel", L"🏟  FPV Show Cage" };
-            static const wchar_t *fpv_names[] = { L"Off", L"Fighter 1", L"Fighter 2" };
+            static const wchar_t *fpv_names[] = { L"Off", L"Fighter 1", L"Fighter 2", L"Ref-Cam", L"Ringside" };
             static const wchar_t *auto_names[] = { L"Off (Manual)", L"Replays Only", L"Live Fight", L"Fight + Replays" };
             static const wchar_t *photo_hud_names[] = { L"Glass Right", L"Glass Bottom-R", L"Glass Left", L"Bottom Pill", L"Classic" };
             static const wchar_t *fpv_hud_names[] = { L"Right", L"Bottom Right", L"Left", L"Bottom Left" };
@@ -2691,7 +2712,7 @@ static void draw_topbar_menu(HDC dc, RECT r, const MenuState *state, const Overl
             else if (photo_item == 1) toggle_switch(dc, control_rect, state->photo_frozen, focused);
             else if (photo_item == 2) value_chip(dc, control_rect, L"10 FX Sliders", focused, 0);
             else if (photo_item == 3) value_chip(dc, control_rect, L"PORTHEON ID", focused, 0);
-            else if (photo_item == 4) value_chip(dc, control_rect, fpv_names[state->fpv_mode % 3], focused, 1);
+            else if (photo_item == 4) value_chip(dc, control_rect, fpv_names[(state->fpv_mode >= 0 && state->fpv_mode < 5) ? state->fpv_mode : 0], focused, 1);
             else if (photo_item == 5) value_chip(dc, control_rect, auto_names[state->fpv_auto_trigger & 3], focused, 1);
             else if (photo_item == 6) toggle_switch(dc, control_rect, state->fpv_hide_head != 0, focused);
             else if (photo_item == 7) { swprintf(tune_buf, 32, L"%+d\x00B0", state->fpv_pitch_deg); value_chip(dc, control_rect, tune_buf, focused, 1); }
@@ -2870,7 +2891,7 @@ static void draw_menu(HDC dc, RECT r) {
     const wchar_t *avatar_always_labels[]={L"Cancel",state.avatar_mode==2?L"Turn Off and restart":L"Turn On and restart"};
     const wchar_t *lobby_account_labels[]={L"Link or change account",L"Unlink this PC",L"Back"};
     const wchar_t *main_labels[]={L"Resume",L"Take screenshot",L"Restart game",L"Cheats",L"Photo Mode",L"Parsectagon",L"Settings",L"Quit game",L"Restart PC",L"Shut down PC"};
-    const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items",L"UI style",L"Background",L"Background opacity",L"Background preset",L"Auto-detect input icons"};
+    const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items",L"UI style",L"Background",L"Background opacity",L"Background preset",L"Auto-detect input icons",L"Assist prompt speed",L"Blood & Gore level",L"No doctor stoppages",L"Hide game HUD (F8)",L"Fight speed",L"Ref stoppage",L"Fight ruleset",L"AI fight style",L"Camera FOV",L"Hide referee"};
     const wchar_t *photo_labels[]={state.photo_active?L"Continue camera":L"Enter Photo Mode",L"Freeze action",L"Hide HUD",L"Keep cage visible",L"Show controls panel",L"Reset camera",L"Take screenshot",L"Exit Photo Mode",L"Controls...",L"Filters & effects...",L"Watermark...",L"Camera speed",L"Back"};
     const wchar_t *effect_labels[]={L"Filter",L"Filter strength",L"Exposure",L"Contrast",L"Saturation",L"Warmth",L"Vignette",L"Film grain",L"Cinematic bars",L"Reset effects",L"Back"};
     const wchar_t *mark_labels[]={L"Show watermark",L"Player name",L"Corner",L"Opacity",L"Size",L"Style",L"Font",L"Text color",L"Back"};
@@ -3147,7 +3168,7 @@ static void draw_menu(HDC dc, RECT r) {
             row_surface(dc, drawer, ui_box, is_pill_ui ? 18 : 10, paint_theme.surface, paint_theme.border);
 
             int cnt = menu_rows(&state);
-            int col_gap = 12, row_h = 40, row_gap = 7;
+            int col_gap = 12, row_h = (cnt > 14) ? 34 : 40, row_gap = (cnt > 14) ? 5 : 7;
             int cw = (drawer.right - drawer.left - 32 - col_gap) / 2;
             int ctrl_w = 152;
             int cur_y = drawer.top + 10, sec_col = 0, input_top = 0;
@@ -3215,6 +3236,16 @@ static void draw_menu(HDC dc, RECT r) {
                     case SETTING_AUDIO_FOCUS: toggle = state.mute_background; if (focused) foc_desc = L"Automatically mute game audio when UFC 6 is not the active window."; break;
                     case SETTING_DECISION_REPLAY: toggle = state.decision_replays; if (focused) foc_desc = L"Offer post-fight replays after decision wins."; break;
                     case SETTING_INSTANT_REPLAY: toggle = state.instant_replay; if (focused) foc_desc = L"Enable Instant Replay inside the in-game pause menu for new offline fights."; break;
+                    case SETTING_NO_SLOWMO_ASSISTS: { static const wchar_t *sp[] = { L"Default", L"50%", L"75%", L"100% Real-Time" }; val = sp[(state.no_slowmo_assists >= 0 && state.no_slowmo_assists <= 3) ? state.no_slowmo_assists : 0]; arrows = 1; if (focused) foc_desc = L"Override Contextual Time Dilation speed (Default ~20%, 50%, 75%, or 100% real-time) while keeping RT+R DENY."; break; }
+                    case SETTING_BLOOD_GORE: { static const wchar_t *gl[] = { L"Off (Clean)", L"Low", L"Normal", L"Heavy", L"Brutal" }; val = gl[(state.blood_gore_level >= 0 && state.blood_gore_level <= 4) ? state.blood_gore_level : 2]; arrows = 1; if (focused) foc_desc = L"Scale blood spray, cuts, bruising, cloth soak, drip transfer and octagon canvas splatter live in fights."; break; }
+                    case SETTING_NO_DOCTOR_STOPPAGE: toggle = state.no_doctor_stoppage; if (focused) foc_desc = L"Prevent doctor checks and cut stoppages even with heavy facial cuts (great with Heavy/Brutal gore)."; break;
+                    case SETTING_HIDE_GAME_HUD: toggle = state.hide_game_hud; if (focused) foc_desc = L"Hide UFC 6 health bars & clock during live fights for cinematic/FPV mode. Press F8 anytime to toggle."; break;
+                    case SETTING_FIGHT_SPEED: { static const wchar_t *fs[] = { L"0.50x Slow-Mo", L"0.75x Tactical", L"1.0x Normal", L"1.25x Fast", L"1.50x Turbo" }; val = fs[(state.fight_speed >= 0 && state.fight_speed <= 4) ? state.fight_speed : 2]; arrows = 1; if (focused) foc_desc = L"Scale live fight simulation speed from 0.50x slow-mo up to 1.50x turbo (auto-restores on menus/pause)."; break; }
+                    case SETTING_REF_STOPPAGE: { static const wchar_t *rs[] = { L"Normal", L"Late (Yamasaki)", L"Disabled (No Stop)" }; val = rs[(state.ref_stoppage_mode >= 0 && state.ref_stoppage_mode <= 2) ? state.ref_stoppage_mode : 0]; arrows = 1; if (focused) foc_desc = L"Mario Yamasaki mode: delay ref stoppages for extra follow-up shots, or disable ref stoppages completely."; break; }
+                    case SETTING_FIGHT_RULESET: { static const wchar_t *fr[] = { L"Normal", L"Bare-Knuckle", L"Glass Cannon", L"Iron Chin", L"Rampage Slams" }; val = fr[(state.fight_ruleset >= 0 && state.fight_ruleset <= 4) ? state.fight_ruleset : 0]; arrows = 1; if (focused) foc_desc = L"Live combat modifier presets scaling damage, stamina cost, recovery, subs and slam power."; break; }
+                    case SETTING_AI_STYLE: { static const wchar_t *ai[] = { L"Normal", L"Stand & Bang", L"Brawler", L"Dagestani", L"Sub Hunter" }; val = ai[(state.ai_fight_style >= 0 && state.ai_fight_style <= 4) ? state.ai_fight_style : 0]; arrows = 1; if (focused) foc_desc = L"Override CPU fight tendencies live: Stand & Bang (no takedowns), Brawler, Dagestani wrestling or Sub Hunter."; break; }
+                    case SETTING_BROADCAST_FOV: { static const wchar_t *bf[] = { L"Default", L"Cinematic (-8\x00B0)", L"Wide (+10\x00B0)", L"Ultra-Wide (+20\x00B0)", L"Max (+30\x00B0)" }; val = bf[(state.broadcast_fov >= 0 && state.broadcast_fov <= 4) ? state.broadcast_fov : 0]; arrows = 1; if (focused) foc_desc = L"Widen or tighten the live fight camera FOV across all broadcast/gameplay angles."; break; }
+                    case SETTING_HIDE_REFEREE: toggle = state.hide_referee; if (focused) foc_desc = L"Turn the referee invisible during fights so he never blocks FPV, Ref-Cam or Photo Mode shots."; break;
                     case SETTING_REPLACE_ONLINE: toggle = state.replace_online_tab; if (focused) foc_desc = L"Replace the in-game Online tab with the Parsectagon multiplayer lobby."; break;
                     case SETTING_SCREENSHOT_UI: toggle = state.screenshot_include_ui; if (focused) foc_desc = L"Include the overlay itself when saving screenshots."; break;
                     case SETTING_AVATAR_REPAIR: val = state.avatar_mode==AVATAR_READBACK_REPAIR?L"Finish repair":L"Open"; if(focused)foc_desc=L"Rebuild the Saved Careers portrait using temporary image readback."; break;
@@ -3397,6 +3428,16 @@ static void draw_menu(HDC dc, RECT r) {
                 case SETTING_LINK_DISCORD:value=L"discord.gg";break;
                 case SETTING_LINK_GITHUB:value=L"GitHub";break;
                 case SETTING_INSTANT_REPLAY:toggle=state.instant_replay;break;
+                case SETTING_NO_SLOWMO_ASSISTS:{static const wchar_t *sp[]={L"Default",L"50%",L"75%",L"100% Real-Time"};value=sp[(state.no_slowmo_assists>=0&&state.no_slowmo_assists<=3)?state.no_slowmo_assists:0];arrows=1;break;}
+                case SETTING_BLOOD_GORE:{static const wchar_t *gl[]={L"Off (Clean)",L"Low",L"Normal",L"Heavy",L"Brutal"};value=gl[(state.blood_gore_level>=0&&state.blood_gore_level<=4)?state.blood_gore_level:2];arrows=1;break;}
+                case SETTING_NO_DOCTOR_STOPPAGE:toggle=state.no_doctor_stoppage;break;
+                case SETTING_HIDE_GAME_HUD:toggle=state.hide_game_hud;break;
+                case SETTING_FIGHT_SPEED:{static const wchar_t *fs[]={L"0.50x Slow-Mo",L"0.75x Tactical",L"1.0x Normal",L"1.25x Fast",L"1.50x Turbo"};value=fs[(state.fight_speed>=0&&state.fight_speed<=4)?state.fight_speed:2];arrows=1;break;}
+                case SETTING_REF_STOPPAGE:{static const wchar_t *rs[]={L"Normal",L"Late (Yamasaki)",L"Disabled (No Stop)"};value=rs[(state.ref_stoppage_mode>=0&&state.ref_stoppage_mode<=2)?state.ref_stoppage_mode:0];arrows=1;break;}
+                case SETTING_FIGHT_RULESET:{static const wchar_t *fr[]={L"Normal",L"Bare-Knuckle",L"Glass Cannon",L"Iron Chin",L"Rampage Slams"};value=fr[(state.fight_ruleset>=0&&state.fight_ruleset<=4)?state.fight_ruleset:0];arrows=1;break;}
+                case SETTING_AI_STYLE:{static const wchar_t *ai[]={L"Normal",L"Stand & Bang",L"Brawler",L"Dagestani",L"Sub Hunter"};value=ai[(state.ai_fight_style>=0&&state.ai_fight_style<=4)?state.ai_fight_style:0];arrows=1;break;}
+                case SETTING_BROADCAST_FOV:{static const wchar_t *bf[]={L"Default",L"Cinematic (-8\x00B0)",L"Wide (+10\x00B0)",L"Ultra-Wide (+20\x00B0)",L"Max (+30\x00B0)"};value=bf[(state.broadcast_fov>=0&&state.broadcast_fov<=4)?state.broadcast_fov:0];arrows=1;break;}
+                case SETTING_HIDE_REFEREE:toggle=state.hide_referee;break;
                 case SETTING_AVATAR_ALWAYS:toggle=state.avatar_mode==2;break;
                 case SETTING_UI_STYLE:value=menu_is_modern_ui(state.layout_style)?L"Modern":L"Classic";arrows=1;break;
                 case SETTING_MASTER_PRESET:value=master_preset_names[state.master_preset];arrows=1;break;
@@ -3411,7 +3452,7 @@ static void draw_menu(HDC dc, RECT r) {
                 default:value=L"Open";break;
             }
 #ifdef UFC4_OVERLAY
-            if(id==SETTING_LAUNCHER||id==SETTING_AVATAR_REPAIR||id==SETTING_AVATAR_ALWAYS||id==SETTING_DECISION_REPLAY||id==SETTING_INSTANT_REPLAY||id==SETTING_STARTUP_PATCH||id==SETTING_UPDATE||id==SETTING_DIAGNOSTICS){value=L"Unavailable";toggle=-1;arrows=0;}
+            if(id==SETTING_LAUNCHER||id==SETTING_AVATAR_REPAIR||id==SETTING_AVATAR_ALWAYS||id==SETTING_DECISION_REPLAY||id==SETTING_INSTANT_REPLAY||id==SETTING_NO_SLOWMO_ASSISTS||id==SETTING_BLOOD_GORE||id==SETTING_NO_DOCTOR_STOPPAGE||id==SETTING_HIDE_GAME_HUD||id==SETTING_FIGHT_SPEED||id==SETTING_REF_STOPPAGE||id==SETTING_FIGHT_RULESET||id==SETTING_AI_STYLE||id==SETTING_BROADCAST_FOV||id==SETTING_HIDE_REFEREE||id==SETTING_STARTUP_PATCH||id==SETTING_UPDATE||id==SETTING_DIAGNOSTICS){value=L"Unavailable";toggle=-1;arrows=0;}
 #endif
             if(toggle>=0)toggle_switch(dc,control,toggle,focused);
             else if(menu_setting_page(state.page)&&id==SETTING_SCRIM_OPACITY){
@@ -3545,7 +3586,7 @@ static void draw_menu(HDC dc, RECT r) {
         if(state.page==PAGE_MAIN&&i==MAIN_REBOOT)label_row.right=330;
         if(menu_setting_page(state.page)&&gi==SETTING_SHORTCUT)label_row.right=280;
         else if(menu_setting_page(state.page)&&(gi==SETTING_ICONS||gi==SETTING_SCALE||gi==SETTING_ACCESS||gi==SETTING_FONT||gi==SETTING_BOX_STYLE||gi==SETTING_WINDOW_SIZE||gi==SETTING_UI_STYLE||gi==SETTING_MASTER_PRESET||gi==SETTING_LAYOUT_STYLE||gi==SETTING_BACKDROP_STYLE||gi==SETTING_SCRIM_MODE||gi==SETTING_SCRIM_OPACITY||gi==SETTING_SCRIM_PRESET))label_row.right=345;
-        else if((menu_setting_page(state.page)&&(gi==SETTING_UNLOCK_DLC||gi==SETTING_REPLACE_ONLINE||gi==SETTING_SCREENSHOT_UI||gi==SETTING_INSTANT_REPLAY||gi==SETTING_AVATAR_ALWAYS||gi==SETTING_STARTUP_POPUPS||gi==SETTING_SKIP_SPLASHES||gi==SETTING_SUPPRESS_ONLINE_NOTICES||gi==SETTING_AUTO_LAUNCH||gi==SETTING_AUTO_ICONS||gi==SETTING_GUIDE||gi==SETTING_GAMEBAR))||(state.page==PAGE_CHEATS&&(i<2||i==7)))label_row.right=410;
+        else if((menu_setting_page(state.page)&&(gi==SETTING_UNLOCK_DLC||gi==SETTING_REPLACE_ONLINE||gi==SETTING_SCREENSHOT_UI||gi==SETTING_INSTANT_REPLAY||gi==SETTING_NO_SLOWMO_ASSISTS||gi==SETTING_BLOOD_GORE||gi==SETTING_NO_DOCTOR_STOPPAGE||gi==SETTING_HIDE_GAME_HUD||gi==SETTING_FIGHT_SPEED||gi==SETTING_REF_STOPPAGE||gi==SETTING_FIGHT_RULESET||gi==SETTING_AI_STYLE||gi==SETTING_BROADCAST_FOV||gi==SETTING_HIDE_REFEREE||gi==SETTING_AVATAR_ALWAYS||gi==SETTING_STARTUP_POPUPS||gi==SETTING_SKIP_SPLASHES||gi==SETTING_SUPPRESS_ONLINE_NOTICES||gi==SETTING_AUTO_LAUNCH||gi==SETTING_AUTO_ICONS||gi==SETTING_GUIDE||gi==SETTING_GAMEBAR))||(state.page==PAGE_CHEATS&&(i<2||i==7)))label_row.right=410;
         else if(state.page==PAGE_CHEATS&&(i==2||i==3||i==4||i==8))label_row.right=300;
         if(state.page==PAGE_KEYBINDS&&i<BIND_COUNT)label_row.right=285;
         if(state.page==PAGE_BINDING&&i<2)label_row.right=280;
@@ -3636,6 +3677,16 @@ static void draw_menu(HDC dc, RECT r) {
             text(dc,font_small,on?L"Auto-launch: On":L"Auto-launch: Off",value,focused?RGB(229,234,242):RGB(168,184,202),DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
         }
         if(menu_setting_page(state.page)&&gi==SETTING_INSTANT_REPLAY)toggle_switch(dc,control,state.instant_replay,focused);
+        if(menu_setting_page(state.page)&&gi==SETTING_NO_SLOWMO_ASSISTS){static const wchar_t *sp[]={L"Default",L"50%",L"75%",L"100%"};text(dc,font_small,sp[(state.no_slowmo_assists>=0&&state.no_slowmo_assists<=3)?state.no_slowmo_assists:0],control,focused?paint_theme.accent:paint_theme.text,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);}
+        if(menu_setting_page(state.page)&&gi==SETTING_BLOOD_GORE){static const wchar_t *gl[]={L"Off",L"Low",L"Normal",L"Heavy",L"Brutal"};text(dc,font_small,gl[(state.blood_gore_level>=0&&state.blood_gore_level<=4)?state.blood_gore_level:2],control,focused?paint_theme.accent:paint_theme.text,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);}
+        if(menu_setting_page(state.page)&&gi==SETTING_NO_DOCTOR_STOPPAGE)toggle_switch(dc,control,state.no_doctor_stoppage,focused);
+        if(menu_setting_page(state.page)&&gi==SETTING_HIDE_GAME_HUD)toggle_switch(dc,control,state.hide_game_hud,focused);
+        if(menu_setting_page(state.page)&&gi==SETTING_FIGHT_SPEED){static const wchar_t *fs[]={L"0.50x",L"0.75x",L"1.0x",L"1.25x",L"1.50x"};text(dc,font_small,fs[(state.fight_speed>=0&&state.fight_speed<=4)?state.fight_speed:2],control,focused?paint_theme.accent:paint_theme.text,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);}
+        if(menu_setting_page(state.page)&&gi==SETTING_REF_STOPPAGE){static const wchar_t *rs[]={L"Normal",L"Yamasaki",L"Disabled"};text(dc,font_small,rs[(state.ref_stoppage_mode>=0&&state.ref_stoppage_mode<=2)?state.ref_stoppage_mode:0],control,focused?paint_theme.accent:paint_theme.text,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);}
+        if(menu_setting_page(state.page)&&gi==SETTING_FIGHT_RULESET){static const wchar_t *fr[]={L"Normal",L"Bare-Knuckle",L"Glass Cannon",L"Iron Chin",L"Rampage"};text(dc,font_small,fr[(state.fight_ruleset>=0&&state.fight_ruleset<=4)?state.fight_ruleset:0],control,focused?paint_theme.accent:paint_theme.text,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);}
+        if(menu_setting_page(state.page)&&gi==SETTING_AI_STYLE){static const wchar_t *ai[]={L"Normal",L"Stand & Bang",L"Brawler",L"Dagestani",L"Sub Hunter"};text(dc,font_small,ai[(state.ai_fight_style>=0&&state.ai_fight_style<=4)?state.ai_fight_style:0],control,focused?paint_theme.accent:paint_theme.text,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);}
+        if(menu_setting_page(state.page)&&gi==SETTING_BROADCAST_FOV){static const wchar_t *bf[]={L"Default",L"-8\x00B0",L"+10\x00B0",L"+20\x00B0",L"+30\x00B0"};text(dc,font_small,bf[(state.broadcast_fov>=0&&state.broadcast_fov<=4)?state.broadcast_fov:0],control,focused?paint_theme.accent:paint_theme.text,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);}
+        if(menu_setting_page(state.page)&&gi==SETTING_HIDE_REFEREE)toggle_switch(dc,control,state.hide_referee,focused);
         if(menu_setting_page(state.page)&&gi==SETTING_AVATAR_ALWAYS)toggle_switch(dc,control,state.avatar_mode==2,focused);
         if(menu_setting_page(state.page)&&gi==SETTING_DECISION_REPLAY)toggle_switch(dc,control,state.decision_replays,focused);
         if(menu_setting_page(state.page)&&gi==SETTING_REPLACE_ONLINE)toggle_switch(dc,control,state.replace_online_tab,focused);
@@ -3778,7 +3829,7 @@ static void draw_menu(HDC dc, RECT r) {
         RECT select={84,y+5,190,y+28};text(dc,font_small,L"Select",select,RGB(187,196,209),DT_LEFT);
         button_icon(dc,210,y,0,ps);
         int setting=menu_setting_id(state.page,selection);
-        const wchar_t *confirm=state.page==PAGE_CHEATS?(selection==2?(ko_state==1?L"Cancel":L"Arm"):(selection<2||selection==7||selection==8||selection==11)?L"Change":selection>=3&&selection<5?L"Add...":L"Confirm"):menu_setting_page(state.page)?(setting==SETTING_SHORTCUT?L"Record":(setting==SETTING_REPLACE_ONLINE||setting==SETTING_INSTANT_REPLAY||setting==SETTING_DECISION_REPLAY||setting==SETTING_AUDIO_FOCUS||setting==SETTING_SCREENSHOT_UI||setting==SETTING_ICONS||setting==SETTING_AUTO_LAUNCH||setting==SETTING_AUTO_ICONS||setting==SETTING_GUIDE||setting==SETTING_GAMEBAR||setting==SETTING_ACCESS||setting==SETTING_FONT||setting==SETTING_BOX_STYLE||setting==SETTING_WINDOW_SIZE||setting==SETTING_UI_STYLE||setting==SETTING_MASTER_PRESET||setting==SETTING_LAYOUT_STYLE||setting==SETTING_BACKDROP_STYLE||setting==SETTING_SCRIM_MODE||setting==SETTING_SCRIM_OPACITY||setting==SETTING_SCRIM_PRESET)?L"Change":setting==SETTING_SCALE?L"Reset":L"Confirm"):menu_power_page(&state)?(state.shutdown_countdown?L"Cancel":selection==1?L"Hold 3s":L"Confirm"):L"Confirm";
+        const wchar_t *confirm=state.page==PAGE_CHEATS?(selection==2?(ko_state==1?L"Cancel":L"Arm"):(selection<2||selection==7||selection==8||selection==11)?L"Change":selection>=3&&selection<5?L"Add...":L"Confirm"):menu_setting_page(state.page)?(setting==SETTING_SHORTCUT?L"Record":(setting==SETTING_REPLACE_ONLINE||setting==SETTING_INSTANT_REPLAY||setting==SETTING_NO_SLOWMO_ASSISTS||setting==SETTING_BLOOD_GORE||setting==SETTING_NO_DOCTOR_STOPPAGE||setting==SETTING_HIDE_GAME_HUD||setting==SETTING_FIGHT_SPEED||setting==SETTING_REF_STOPPAGE||setting==SETTING_FIGHT_RULESET||setting==SETTING_AI_STYLE||setting==SETTING_BROADCAST_FOV||setting==SETTING_HIDE_REFEREE||setting==SETTING_DECISION_REPLAY||setting==SETTING_AUDIO_FOCUS||setting==SETTING_SCREENSHOT_UI||setting==SETTING_ICONS||setting==SETTING_AUTO_LAUNCH||setting==SETTING_AUTO_ICONS||setting==SETTING_GUIDE||setting==SETTING_GAMEBAR||setting==SETTING_ACCESS||setting==SETTING_FONT||setting==SETTING_BOX_STYLE||setting==SETTING_WINDOW_SIZE||setting==SETTING_UI_STYLE||setting==SETTING_MASTER_PRESET||setting==SETTING_LAYOUT_STYLE||setting==SETTING_BACKDROP_STYLE||setting==SETTING_SCRIM_MODE||setting==SETTING_SCRIM_OPACITY||setting==SETTING_SCRIM_PRESET)?L"Change":setting==SETTING_SCALE?L"Reset":L"Confirm"):menu_power_page(&state)?(state.shutdown_countdown?L"Cancel":selection==1?L"Hold 3s":L"Confirm"):L"Confirm";
         RECT yes={250,y+5,367,y+28};text(dc,font_small,confirm,yes,RGB(187,196,209),DT_LEFT);
         button_icon(dc,386,y,1,ps);
         RECT back={426,y+5,530,y+28};text(dc,font_small,state.page==PAGE_MAIN?L"Resume":L"Back",back,RGB(187,196,209),DT_LEFT);
@@ -3792,6 +3843,16 @@ static void draw_menu(HDC dc, RECT r) {
             if(selection==SETTING_REPLACE_ONLINE)wcscpy(line,L"Off keeps " OVERLAY_GAME_NAME L"'s Online tab. F10 > Parsectagon still works.");
             if(selection==SETTING_UNLOCK_DLC)wcscpy(line,L"Unlocks DLC fighters, vanity clothing, hats & accessories offline.");
             if(selection==SETTING_INSTANT_REPLAY)wcscpy(line,L"Appears in the game pause menu for new offline fights.");
+            if(selection==SETTING_NO_SLOWMO_ASSISTS)wcscpy(line,L"Strip slow-mo from Contextual Time Dilation prompts while keeping RT+R DENY.");
+            if(selection==SETTING_BLOOD_GORE)wcscpy(line,L"Adjust blood spray, cuts, bruising, cloth soak and canvas splatter live.");
+            if(selection==SETTING_NO_DOCTOR_STOPPAGE)wcscpy(line,L"Disable doctor checks and cut stoppages during fights.");
+            if(selection==SETTING_HIDE_GAME_HUD)wcscpy(line,L"Hide in-game health bars & clock during live fights (F8 toggles live).");
+            if(selection==SETTING_FIGHT_SPEED)wcscpy(line,L"Scale live fight simulation speed (0.50x Slow-Mo to 1.50x Turbo).");
+            if(selection==SETTING_REF_STOPPAGE)wcscpy(line,L"Mario Yamasaki mode: late ref stoppages or disable stoppages completely.");
+            if(selection==SETTING_FIGHT_RULESET)wcscpy(line,L"Live combat presets: Bare-Knuckle, Glass Cannon, Iron Chin or Rampage Slams.");
+            if(selection==SETTING_AI_STYLE)wcscpy(line,L"CPU tendencies: Stand & Bang, Brawler, Dagestani wrestling or Sub Hunter.");
+            if(selection==SETTING_BROADCAST_FOV)wcscpy(line,L"Adjust live fight camera FOV across all broadcast/gameplay angles.");
+            if(selection==SETTING_HIDE_REFEREE)wcscpy(line,L"Turn the referee invisible during fights (great for FPV/Ref-Cam/Photo).");
             if(selection==SETTING_AVATAR_REPAIR)wcscpy(line,L"Restart, save Edit Appearance, then restore settings.");
             if(selection==SETTING_AVATAR_ALWAYS)wcscpy(line,L"Untested long-term. Extra GPU readback may lower FPS.");
             if(selection==SETTING_AUDIO_FOCUS)wcscpy(line,engine_profile==3?L"Mute only " OVERLAY_GAME_NAME L" through its Windows audio session.":L"Silence only " OVERLAY_GAME_NAME L" while minimized or in the background.");
@@ -3942,6 +4003,18 @@ static void reset_overlay_settings(void){
     menu.auto_icons=1;menu.detected_icons=menu.playstation_icons;
     menu.decision_replays=GetPrivateProfileIntW(L"Menu",L"OfferDecisionReplays",0,settings_path)!=0;
     menu.instant_replay=GetPrivateProfileIntW(L"Menu",L"InstantReplayInFight",0,settings_path)!=0;
+    menu.no_slowmo_assists=GetPrivateProfileIntW(L"Menu",L"NoSlowMoAssists",0,settings_path);if(menu.no_slowmo_assists<0||menu.no_slowmo_assists>3)menu.no_slowmo_assists=0;
+    photo_mode_set_no_slowmo_assists(menu.no_slowmo_assists);
+    menu.blood_gore_level=GetPrivateProfileIntW(L"Menu",L"BloodGoreLevel",2,settings_path);if(menu.blood_gore_level<0||menu.blood_gore_level>4)menu.blood_gore_level=2;
+    menu.no_doctor_stoppage=GetPrivateProfileIntW(L"Menu",L"NoDoctorStoppages",0,settings_path)!=0;
+    menu.hide_game_hud=GetPrivateProfileIntW(L"Menu",L"HideGameHudInFight",0,settings_path)!=0;
+    menu.fight_speed=GetPrivateProfileIntW(L"Menu",L"FightSpeed",2,settings_path);if(menu.fight_speed<0||menu.fight_speed>4)menu.fight_speed=2;
+    menu.ref_stoppage_mode=GetPrivateProfileIntW(L"Menu",L"RefStoppageMode",0,settings_path);if(menu.ref_stoppage_mode<0||menu.ref_stoppage_mode>2)menu.ref_stoppage_mode=0;
+    menu.fight_ruleset=GetPrivateProfileIntW(L"Menu",L"FightRuleset",0,settings_path);if(menu.fight_ruleset<0||menu.fight_ruleset>4)menu.fight_ruleset=0;
+    menu.ai_fight_style=GetPrivateProfileIntW(L"Menu",L"AiFightStyle",0,settings_path);if(menu.ai_fight_style<0||menu.ai_fight_style>4)menu.ai_fight_style=0;
+    menu.broadcast_fov=GetPrivateProfileIntW(L"Menu",L"BroadcastFov",0,settings_path);if(menu.broadcast_fov<0||menu.broadcast_fov>4)menu.broadcast_fov=0;
+    menu.hide_referee=GetPrivateProfileIntW(L"Menu",L"HideReferee",0,settings_path)!=0;
+    blood_gore_set(menu.blood_gore_level,menu.no_doctor_stoppage,menu.ref_stoppage_mode,menu.fight_ruleset,menu.ai_fight_style,menu.hide_referee);
     menu.replace_online_tab=GetPrivateProfileIntW(L"Menu",L"ReplaceOnlineTabWithParsectagon",1,settings_path)!=0;
     menu.unlock_dlc=GetPrivateProfileIntW(L"Menu",L"UnlockDlcVanity",1,settings_path)!=0;
     menu.open_favorites_first=GetPrivateProfileIntW(L"Menu",L"OpenFavoritesFirst",0,settings_path)!=0;
@@ -4526,14 +4599,45 @@ static void tick(void) {
     int controller_active=active&&!input_redirected();
     if(GetTickCount64()>=next_gamebar_read){refresh_gamebar();next_gamebar_read=GetTickCount64()+1000;}
     int f10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
-    static int f8_was_down, f9_was_down, f4_was_down;
+    static int f2_was_down, f3_was_down, f8_was_down, f9_was_down, f4_was_down;
+    int f2_down = !test_mode && active && ((GetAsyncKeyState(VK_F2) & 0x8000) != 0);
+    int f3_down = !test_mode && active && ((GetAsyncKeyState(VK_F3) & 0x8000) != 0);
     int f8_down = !test_mode && active && ((GetAsyncKeyState(VK_F8) & 0x8000) != 0);
     int f9_down = !test_mode && active && ((GetAsyncKeyState(VK_F9) & 0x8000) != 0);
     int f4_down = !test_mode && active && ((GetAsyncKeyState(VK_F4) & 0x8000) != 0);
-    if (f8_down && !f8_was_down) {
+    if (f2_down && !f2_was_down && live_cheats_fight_ready()) {
+        int changed = 0, spd = 2;
         EnterCriticalSection(&lock);
-        if (fpv_hud_visible()) menu.fpv_hud_ghost = !menu.fpv_hud_ghost;
+        if (!menu.visible && !menu.photo_active) { menu.fight_speed = (menu.fight_speed + 1) % 5; spd = menu.fight_speed; changed = 1; }
         LeaveCriticalSection(&lock);
+        if (changed) {
+            static const wchar_t *fs[] = { L"Fight speed: 0.50x Slow-Mo (F2).", L"Fight speed: 0.75x Tactical (F2).", L"Fight speed: 1.0x Normal (F2).", L"Fight speed: 1.25x Fast (F2).", L"Fight speed: 1.50x Turbo (F2)." };
+            photo_mode_set_fight_speed(spd, 1);
+            save_settings();
+            status(fs[(spd >= 0 && spd <= 4) ? spd : 2]);
+        }
+    }
+    if (f3_down && !f3_was_down && live_cheats_fight_ready()) {
+        int changed = 0, cm = 0;
+        EnterCriticalSection(&lock);
+        if (!menu.visible && !menu.photo_active) { menu.fpv_mode = (menu.fpv_mode + 1) % 5; cm = menu.fpv_mode; changed = 1; }
+        LeaveCriticalSection(&lock);
+        if (changed) {
+            static const wchar_t *cn[] = { L"Camera: Off (F3).", L"Camera: Fighter 1 FPV (F3).", L"Camera: Fighter 2 FPV (F3).", L"Camera: Ref-Cam (F3).", L"Camera: Ringside (F3)." };
+            photo_mode_fpv_set(cm);
+            status(cn[(cm >= 0 && cm < 5) ? cm : 0]);
+        }
+    }
+    if (f8_down && !f8_was_down) {
+        int toggled = 0, hidden_now = 0;
+        EnterCriticalSection(&lock);
+        if (!menu.photo_active) { menu.hide_game_hud = !menu.hide_game_hud; hidden_now = menu.hide_game_hud; toggled = 1; }
+        LeaveCriticalSection(&lock);
+        if (toggled) {
+            photo_mode_set_live_hide_hud(hidden_now, live_cheats_fight_ready());
+            save_settings();
+            if (!hidden_now) status(L"Game HUD restored (F8 to hide).");
+        }
     }
     if (f9_down && !f9_was_down) {
         int changed = 0;
@@ -4555,7 +4659,7 @@ static void tick(void) {
         LeaveCriticalSection(&lock);
         if (changed) save_settings();
     }
-    f8_was_down = f8_down; f9_was_down = f9_down; f4_was_down = f4_down;
+    f2_was_down = f2_down; f3_was_down = f3_down; f8_was_down = f8_down; f9_was_down = f9_down; f4_was_down = f4_down;
     uint32_t keyboard_held=0;
     const int navigation_keys[]={VK_UP,VK_DOWN,VK_LEFT,VK_RIGHT,VK_RETURN,VK_ESCAPE,VK_BACK,VK_PRIOR,VK_NEXT};
     const uint32_t navigation_buttons[]={PAD_UP,PAD_DOWN,PAD_LEFT,PAD_RIGHT,PAD_A,PAD_B,PAD_B,PAD_LT,PAD_RT};
@@ -4895,6 +4999,18 @@ static DWORD WINAPI worker(void *unused) {
     if(menu.avatar_mode<0)menu.avatar_mode=AVATAR_READBACK_OFF;
     menu.decision_replays=GetPrivateProfileIntW(L"Menu",L"OfferDecisionReplays",0,settings_path)!=0;
     menu.instant_replay=GetPrivateProfileIntW(L"Menu",L"InstantReplayInFight",0,settings_path)!=0;
+    menu.no_slowmo_assists=GetPrivateProfileIntW(L"Menu",L"NoSlowMoAssists",0,settings_path);if(menu.no_slowmo_assists<0||menu.no_slowmo_assists>3)menu.no_slowmo_assists=0;
+    photo_mode_set_no_slowmo_assists(menu.no_slowmo_assists);
+    menu.blood_gore_level=GetPrivateProfileIntW(L"Menu",L"BloodGoreLevel",2,settings_path);if(menu.blood_gore_level<0||menu.blood_gore_level>4)menu.blood_gore_level=2;
+    menu.no_doctor_stoppage=GetPrivateProfileIntW(L"Menu",L"NoDoctorStoppages",0,settings_path)!=0;
+    menu.hide_game_hud=GetPrivateProfileIntW(L"Menu",L"HideGameHudInFight",0,settings_path)!=0;
+    menu.fight_speed=GetPrivateProfileIntW(L"Menu",L"FightSpeed",2,settings_path);if(menu.fight_speed<0||menu.fight_speed>4)menu.fight_speed=2;
+    menu.ref_stoppage_mode=GetPrivateProfileIntW(L"Menu",L"RefStoppageMode",0,settings_path);if(menu.ref_stoppage_mode<0||menu.ref_stoppage_mode>2)menu.ref_stoppage_mode=0;
+    menu.fight_ruleset=GetPrivateProfileIntW(L"Menu",L"FightRuleset",0,settings_path);if(menu.fight_ruleset<0||menu.fight_ruleset>4)menu.fight_ruleset=0;
+    menu.ai_fight_style=GetPrivateProfileIntW(L"Menu",L"AiFightStyle",0,settings_path);if(menu.ai_fight_style<0||menu.ai_fight_style>4)menu.ai_fight_style=0;
+    menu.broadcast_fov=GetPrivateProfileIntW(L"Menu",L"BroadcastFov",0,settings_path);if(menu.broadcast_fov<0||menu.broadcast_fov>4)menu.broadcast_fov=0;
+    menu.hide_referee=GetPrivateProfileIntW(L"Menu",L"HideReferee",0,settings_path)!=0;
+    blood_gore_set(menu.blood_gore_level,menu.no_doctor_stoppage,menu.ref_stoppage_mode,menu.fight_ruleset,menu.ai_fight_style,menu.hide_referee);
     menu.replace_online_tab=GetPrivateProfileIntW(L"Menu",L"ReplaceOnlineTabWithParsectagon",1,settings_path)!=0;
     menu.unlock_dlc=GetPrivateProfileIntW(L"Menu",L"UnlockDlcVanity",1,settings_path)!=0;
     menu.open_favorites_first=GetPrivateProfileIntW(L"Menu",L"OpenFavoritesFirst",0,settings_path)!=0;
@@ -5117,7 +5233,7 @@ static DWORD WINAPI worker(void *unused) {
                     }
                 }
             }
-            if(!test_mode){EnterCriticalSection(&lock);int skip=menu.skip_splashes,suppress_online=menu.suppress_online_notices,instant_replay=menu.instant_replay;LeaveCriticalSection(&lock);int before=startup_options.state;int result=startup_options_tick(&startup_options,0x900000000ULL,skip,skip);if(progression_notice_state()==0&&GetTickCount64()>=progression_notice_retry_tick){progression_notice_retry_tick=GetTickCount64()+1000;progression_notice_prepare();}progression_notice_set(suppress_online);const char *notice_error=progression_notice_error();if(notice_error&&notice_error!=progression_notice_last_error){log_line(notice_error);progression_notice_last_error=notice_error;}if(GetTickCount64()>=progression_notice_trace_tick){unsigned long calls=0,suppressed=0,unmatched=0;int notice_state=progression_notice_state();progression_notice_trace_tick=GetTickCount64()+5000;progression_notice_counts(&calls,&suppressed,&unmatched);if(calls!=progression_notice_last_calls||notice_state!=progression_notice_last_state){char trace[160];snprintf(trace,sizeof(trace),"Post-fight notice: hook=%d enabled=%d calls=%lu suppressed=%lu unmatched=%lu.",notice_state,suppress_online,calls,suppressed,unmatched);log_line(trace);progression_notice_last_calls=calls;progression_notice_last_state=notice_state;}}int replay_before=instant_replay_gate.state,replay_after=instant_replay_gate_tick(&instant_replay_gate,0x900000000ULL,instant_replay);if(replay_after!=replay_before)log_line(replay_after<0?"Instant Replay gate waiting for verified callback (or conflict).":replay_after?"Instant Replay enabled for newly loaded fights.":"Instant Replay restored to game default.");if(result!=before)log_line(result<0?"Startup options waiting for verified game callbacks (or conflict).":result?"Experimental startup options applied in memory.":"Startup options restored to game defaults.");}
+            if(!test_mode){EnterCriticalSection(&lock);int skip=menu.skip_splashes,suppress_online=menu.suppress_online_notices,instant_replay=menu.instant_replay,no_slowmo=menu.no_slowmo_assists,blood_gore=menu.blood_gore_level,no_doc=menu.no_doctor_stoppage,hide_hud=menu.hide_game_hud,fight_speed=menu.fight_speed,ref_stop=menu.ref_stoppage_mode,fight_ruleset=menu.fight_ruleset,ai_style=menu.ai_fight_style,bc_fov=menu.broadcast_fov,hide_ref=menu.hide_referee;LeaveCriticalSection(&lock);if(no_slowmo>0)photo_mode_set_no_slowmo_assists(no_slowmo);{int fr=live_cheats_fight_ready();blood_gore_tick(blood_gore,no_doc,ref_stop,fight_ruleset,ai_style,hide_ref,fr);photo_mode_set_live_hide_hud(hide_hud,fr);photo_mode_set_fight_speed(fight_speed,fr);photo_mode_set_broadcast_fov(bc_fov,fr);}int before=startup_options.state;int result=startup_options_tick(&startup_options,0x900000000ULL,skip,skip);if(progression_notice_state()==0&&GetTickCount64()>=progression_notice_retry_tick){progression_notice_retry_tick=GetTickCount64()+1000;progression_notice_prepare();}progression_notice_set(suppress_online);const char *notice_error=progression_notice_error();if(notice_error&&notice_error!=progression_notice_last_error){log_line(notice_error);progression_notice_last_error=notice_error;}if(GetTickCount64()>=progression_notice_trace_tick){unsigned long calls=0,suppressed=0,unmatched=0;int notice_state=progression_notice_state();progression_notice_trace_tick=GetTickCount64()+5000;progression_notice_counts(&calls,&suppressed,&unmatched);if(calls!=progression_notice_last_calls||notice_state!=progression_notice_last_state){char trace[160];snprintf(trace,sizeof(trace),"Post-fight notice: hook=%d enabled=%d calls=%lu suppressed=%lu unmatched=%lu.",notice_state,suppress_online,calls,suppressed,unmatched);log_line(trace);progression_notice_last_calls=calls;progression_notice_last_state=notice_state;}}int replay_before=instant_replay_gate.state,replay_after=instant_replay_gate_tick(&instant_replay_gate,0x900000000ULL,instant_replay);if(replay_after!=replay_before)log_line(replay_after<0?"Instant Replay gate waiting for verified callback (or conflict).":replay_after?"Instant Replay enabled for newly loaded fights.":"Instant Replay restored to game default.");if(result!=before)log_line(result<0?"Startup options waiting for verified game callbacks (or conflict).":result?"Experimental startup options applied in memory.":"Startup options restored to game defaults.");}
             EnterCriticalSection(&lock);if(startup_probe_press_until&&GetTickCount64()>=startup_probe_press_until)startup_release_confirm();LeaveCriticalSection(&lock);
             if(welcome_pending&&GetTickCount64()>=welcome_earliest&&(test_mode||InterlockedCompareExchange(&vulkan_active,0,0))&&(test_mode||foreground())&&!IsIconic(game_window)&&!input_redirected()){
                 EnterCriticalSection(&lock);
@@ -5213,6 +5329,16 @@ static DWORD WINAPI worker(void *unused) {
 #endif
             }
             else if(msg.wParam==MENU_INSTANT_REPLAY_CHANGED){save_settings();status(menu.instant_replay?L"Instant Replay On for new offline fights.":L"Instant Replay Off for new fights.");}
+            else if(msg.wParam==MENU_NO_SLOWMO_CHANGED){static const wchar_t *sp[]={L"Assist prompt speed: Default (game slow-mo).",L"Assist prompt speed: 50%.",L"Assist prompt speed: 75%.",L"Assist prompt speed: 100% (real-time, no slow-mo)."};photo_mode_set_no_slowmo_assists(menu.no_slowmo_assists);save_settings();status(sp[(menu.no_slowmo_assists>=0&&menu.no_slowmo_assists<=3)?menu.no_slowmo_assists:0]);}
+            else if(msg.wParam==MENU_BLOOD_GORE_CHANGED){static const wchar_t *gl[]={L"Blood & Gore: Off (Clean).",L"Blood & Gore: Low.",L"Blood & Gore: Normal (stock).",L"Blood & Gore: Heavy.",L"Blood & Gore: Brutal."};blood_gore_set(menu.blood_gore_level,menu.no_doctor_stoppage,menu.ref_stoppage_mode,menu.fight_ruleset,menu.ai_fight_style,menu.hide_referee);save_settings();status(gl[(menu.blood_gore_level>=0&&menu.blood_gore_level<=4)?menu.blood_gore_level:2]);}
+            else if(msg.wParam==MENU_NO_DOCTOR_STOPPAGE_CHANGED){blood_gore_set(menu.blood_gore_level,menu.no_doctor_stoppage,menu.ref_stoppage_mode,menu.fight_ruleset,menu.ai_fight_style,menu.hide_referee);save_settings();status(menu.no_doctor_stoppage?L"No doctor stoppages: On (cut stoppages disabled).":L"No doctor stoppages: Off (game default).");}
+            else if(msg.wParam==MENU_HIDE_GAME_HUD_CHANGED){photo_mode_set_live_hide_hud(menu.hide_game_hud,live_cheats_fight_ready());save_settings();status(menu.hide_game_hud?L"Hide game HUD: On (press F8 anytime to restore).":L"Hide game HUD: Off.");}
+            else if(msg.wParam==MENU_FIGHT_SPEED_CHANGED){static const wchar_t *fs[]={L"Fight speed: 0.50x Slow-Mo.",L"Fight speed: 0.75x Tactical.",L"Fight speed: 1.0x Normal.",L"Fight speed: 1.25x Fast.",L"Fight speed: 1.50x Turbo."};photo_mode_set_fight_speed(menu.fight_speed,live_cheats_fight_ready());save_settings();status(fs[(menu.fight_speed>=0&&menu.fight_speed<=4)?menu.fight_speed:2]);}
+            else if(msg.wParam==MENU_REF_STOPPAGE_CHANGED){static const wchar_t *rs[]={L"Ref stoppage: Normal (game default).",L"Ref stoppage: Late (Mario Yamasaki mode).",L"Ref stoppage: Disabled (no ref stoppages)."};blood_gore_set(menu.blood_gore_level,menu.no_doctor_stoppage,menu.ref_stoppage_mode,menu.fight_ruleset,menu.ai_fight_style,menu.hide_referee);save_settings();status(rs[(menu.ref_stoppage_mode>=0&&menu.ref_stoppage_mode<=2)?menu.ref_stoppage_mode:0]);}
+            else if(msg.wParam==MENU_FIGHT_RULESET_CHANGED){static const wchar_t *fr[]={L"Fight ruleset: Normal (game default).",L"Fight ruleset: Bare-Knuckle (1.85x dmg, fast brawl).",L"Fight ruleset: Glass Cannon (3.25x dmg, 1-shot KOs).",L"Fight ruleset: Iron Chin (0.40x dmg, 5-round war).",L"Fight ruleset: Rampage Slams (4x slam dmg)."};blood_gore_set(menu.blood_gore_level,menu.no_doctor_stoppage,menu.ref_stoppage_mode,menu.fight_ruleset,menu.ai_fight_style,menu.hide_referee);save_settings();status(fr[(menu.fight_ruleset>=0&&menu.fight_ruleset<=4)?menu.fight_ruleset:0]);}
+            else if(msg.wParam==MENU_AI_STYLE_CHANGED){static const wchar_t *ai[]={L"AI fight style: Normal (stock CPU).",L"AI fight style: Stand & Bang (no takedowns/clinch).",L"AI fight style: Brawler (high strike output).",L"AI fight style: Dagestani (heavy wrestling & clinch).",L"AI fight style: Sub Hunter (aggressive submissions)."};blood_gore_set(menu.blood_gore_level,menu.no_doctor_stoppage,menu.ref_stoppage_mode,menu.fight_ruleset,menu.ai_fight_style,menu.hide_referee);save_settings();status(ai[(menu.ai_fight_style>=0&&menu.ai_fight_style<=4)?menu.ai_fight_style:0]);}
+            else if(msg.wParam==MENU_BROADCAST_FOV_CHANGED){static const wchar_t *bf[]={L"Camera FOV: Default.",L"Camera FOV: Cinematic (-8\x00B0).",L"Camera FOV: Wide (+10\x00B0).",L"Camera FOV: Ultra-Wide (+20\x00B0).",L"Camera FOV: Max (+30\x00B0)."};photo_mode_set_broadcast_fov(menu.broadcast_fov,live_cheats_fight_ready());save_settings();status(bf[(menu.broadcast_fov>=0&&menu.broadcast_fov<=4)?menu.broadcast_fov:0]);}
+            else if(msg.wParam==MENU_HIDE_REFEREE_CHANGED){blood_gore_set(menu.blood_gore_level,menu.no_doctor_stoppage,menu.ref_stoppage_mode,menu.fight_ruleset,menu.ai_fight_style,menu.hide_referee);save_settings();status(menu.hide_referee?L"Hide referee: On (ghost ref enabled).":L"Hide referee: Off (visible).");}
             else if(msg.wParam==MENU_REPLACE_ONLINE_CHANGED){save_settings();status(menu.replace_online_tab?L"Parsectagon opens on the Online tab.":OVERLAY_GAME_NAME L" Online tab restored. F10 > Parsectagon remains available.");}
             else if(msg.wParam==MENU_UNLOCK_DLC_CHANGED){save_settings();
 #ifdef UFC4_OVERLAY
@@ -5231,7 +5357,8 @@ static DWORD WINAPI worker(void *unused) {
                 photo_mode_fpv_set(m);
                 int d=photo_mode_fpv_diag();
                 wchar_t sbuf[128];
-                swprintf(sbuf,128,L"FPV %ls (diag=%d).",m==1?L"Fighter 1":m==2?L"Fighter 2":L"Off",d);
+                static const wchar_t *cam_n[]={L"Off",L"Fighter 1",L"Fighter 2",L"Ref-Cam",L"Ringside"};
+                swprintf(sbuf,128,L"Camera %ls (diag=%d).",cam_n[(m>=0&&m<5)?m:0],d);
                 status(sbuf);
             }
             else if(msg.wParam==MENU_FPV_TUNE_CHANGED){
@@ -5397,7 +5524,7 @@ static DWORD WINAPI worker(void *unused) {
             else if(msg.wParam==MENU_PHOTO_EFFECTS_CHANGED){save_settings();EnterCriticalSection(&lock);PhotoEffects settings=menu.effects;LeaveCriticalSection(&lock);char line[200];snprintf(line,sizeof(line),"Photo effects changed: filter=%d strength=%d exposure=%d contrast=%d saturation=%d vignette=%d grain=%d bars=%d watermark=%d",settings.preset,settings.strength,settings.exposure,settings.contrast,settings.saturation,settings.vignette,settings.grain,settings.bars,settings.watermark);log_line(line);}
             else if(msg.wParam==MENU_PHOTO_SPEED_CHANGED){save_settings();}
 #ifdef UFC4_OVERLAY
-            else if(msg.wParam==MENU_PERFORMANCE_OPEN||msg.wParam==MENU_TRAINING_MULTIPLIER||msg.wParam==MENU_MOVE_XP_MULTIPLIER||msg.wParam==MENU_CAREER_LONGEVITY||msg.wParam==MENU_DECISION_REPLAY_CHANGED||msg.wParam==MENU_INSTANT_REPLAY_CHANGED||msg.wParam==MENU_STARTUP_PATCH_OPEN||msg.wParam==MENU_CHECK_UPDATES||msg.wParam==MENU_EXPORT_DIAGNOSTICS){status(L"Not yet available in UFC 4.");}
+            else if(msg.wParam==MENU_PERFORMANCE_OPEN||msg.wParam==MENU_TRAINING_MULTIPLIER||msg.wParam==MENU_MOVE_XP_MULTIPLIER||msg.wParam==MENU_CAREER_LONGEVITY||msg.wParam==MENU_DECISION_REPLAY_CHANGED||msg.wParam==MENU_INSTANT_REPLAY_CHANGED||msg.wParam==MENU_NO_SLOWMO_CHANGED||msg.wParam==MENU_BLOOD_GORE_CHANGED||msg.wParam==MENU_NO_DOCTOR_STOPPAGE_CHANGED||msg.wParam==MENU_HIDE_GAME_HUD_CHANGED||msg.wParam==MENU_FIGHT_SPEED_CHANGED||msg.wParam==MENU_REF_STOPPAGE_CHANGED||msg.wParam==MENU_FIGHT_RULESET_CHANGED||msg.wParam==MENU_AI_STYLE_CHANGED||msg.wParam==MENU_BROADCAST_FOV_CHANGED||msg.wParam==MENU_HIDE_REFEREE_CHANGED||msg.wParam==MENU_STARTUP_PATCH_OPEN||msg.wParam==MENU_CHECK_UPDATES||msg.wParam==MENU_EXPORT_DIAGNOSTICS){status(L"Not yet available in UFC 4.");}
 #endif
             else if(msg.wParam==MENU_PHOTO_ENTER){if(!photo_mode_blocks_input())start_photo();}
             else if(msg.wParam==MENU_PHOTO_FREEZE){if(photo_mode_blocks_input())photo_freeze_action();else status(L"Enter Photo Mode first.");}
