@@ -423,6 +423,7 @@ static void blood_gore_tick(int level, int no_doc, int ref_stop, int ruleset, in
     }
 #else
     (void)fight_ready;
+    (void)blood_gore_scan_worker; /* Worker is intentionally disabled in fixture/UFC4 builds. */
 #endif
 }
 

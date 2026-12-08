@@ -8,6 +8,7 @@
 #include <math.h>
 #include "photo_math.h"
 #include "photo_mode.h"
+#include "assist_timing.h"
 #ifndef NATIVE_CAMERA_TEST
 #ifndef QUIT_MENU_TEST
 #include "engine_fingerprint.h"
@@ -818,15 +819,12 @@ int photo_mode_fpv_get_feel(void){
  fpv_cfg_load();
  return fpv_head_feel;
 }
-static volatile LONG no_slowmo_assists,td_hook_installed;
+static volatile LONG assist_timing_packed,td_hook_installed;
 typedef void (__attribute__((sysv_abi)) *TimeDilationBeginFn)(uintptr_t,uintptr_t,uintptr_t,uintptr_t,unsigned,unsigned,float,float);
 static TimeDilationBeginFn orig_td_begin;
 static void __attribute__((sysv_abi)) hooked_td_begin(uintptr_t self,uintptr_t target,uintptr_t opp,uintptr_t asset,unsigned ctx_id,unsigned grp_id,float amount,float max_sec){
- int mode=(int)InterlockedCompareExchange(&no_slowmo_assists,0,0);
- if(mode>0&&grp_id!=0){
-  static const float speeds[4]={0.f,0.50f,0.75f,1.0f};
-  amount=speeds[(mode>=1&&mode<=3)?mode:3];
- }
+ AssistTiming config=assist_timing_unpack((unsigned)InterlockedCompareExchange(&assist_timing_packed,0,0));
+ assist_timing_override(config,grp_id,&amount,&max_sec);
  orig_td_begin(self,target,opp,asset,ctx_id,grp_id,amount,max_sec);
 }
 static void ensure_td_hook(void){
@@ -843,10 +841,13 @@ static void ensure_td_hook(void){
  (void)hooked_td_begin;(void)orig_td_begin;(void)td_hook_installed;
 #endif
 }
+void photo_mode_set_assist_timing(int mode,int speed_percent,int duration_percent){
+ AssistTiming config=assist_timing_normalize(mode,speed_percent,duration_percent);
+ InterlockedExchange(&assist_timing_packed,(LONG)assist_timing_pack(config));
+ if(config.mode>0||config.duration_percent!=100)ensure_td_hook();
+}
 void photo_mode_set_no_slowmo_assists(int mode){
- if(mode<0||mode>3)mode=0;
- InterlockedExchange(&no_slowmo_assists,mode);
- if(mode>0)ensure_td_hook();
+ photo_mode_set_assist_timing(mode,100,100);
 }
 void photo_mode_fpv_set_cage(int show_cage){
  fpv_show_cage=show_cage?1:0;

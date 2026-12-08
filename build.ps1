@@ -219,6 +219,14 @@ if ($Test) {
     if ($LASTEXITCODE) { throw 'Replay cinematic fixture compilation failed' }
     & .build/replay_cinematic_test.exe
     if ($LASTEXITCODE) { throw 'Replay cinematic fixture failed' }
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Isrc tests/assist_timing_test.c -o .build/assist_timing_test.exe
+    if ($LASTEXITCODE) { throw 'Assist timing fixture compilation failed' }
+    & .build/assist_timing_test.exe
+    if ($LASTEXITCODE) { throw 'Assist timing fixture failed' }
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Wno-unused-function -Isrc tests/assist_timing_menu_test.c -o .build/assist_timing_menu_test.exe
+    if ($LASTEXITCODE) { throw 'Assist timing menu fixture compilation failed' }
+    & .build/assist_timing_menu_test.exe
+    if ($LASTEXITCODE) { throw 'Assist timing menu fixture failed' }
     & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Isrc tests/photo_mode_test.c -o .build/photo_mode_test.exe
     if ($LASTEXITCODE) { throw 'Photo Mode fixture compilation failed' }
     & ./.build/photo_mode_test.exe
