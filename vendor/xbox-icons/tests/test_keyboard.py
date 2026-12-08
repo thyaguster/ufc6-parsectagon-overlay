@@ -103,6 +103,13 @@ class BindingTests(unittest.TestCase):
 
 
 class ArtworkTests(unittest.TestCase):
+    def test_keyboard_themes_render_distinct_keycaps(self):
+        desc={'controls':['Cross'],'layout':'row'}
+        renders={theme:art.render(64,64,desc,bindings.defaults(),theme=theme) for theme in art.KEYBOARD_THEMES}
+        self.assertEqual({len(raw) for raw in renders.values()},{64*64*4})
+        self.assertNotEqual(renders['mint'],renders['pink'])
+        self.assertNotEqual(renders['letters'],renders['kenney'])
+
     def test_current_and_legacy_engine_process_names(self):
         for name in ['UFC 6.exe','UFC 6 Parsec.exe','UFC 6 novo.exe','kyty_emulator.exe','Kyty.exe','UFC6.exe']:
             self.assertTrue(core.is_game_process(name),name)

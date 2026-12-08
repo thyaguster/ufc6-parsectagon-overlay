@@ -82,7 +82,7 @@ def library_map(before,with_shapes=False):
 
 
 
-def patch(original,bindings,expected):
+def patch(original,bindings,expected,theme='kenney'):
     payload,frames=unframe(original);before=decode_swf(payload)
     mapping=library_map(before)
     check(len(mapping)==expected,'The keyboard Flash bitmap inventory changed.')
@@ -94,7 +94,7 @@ def patch(original,bindings,expected):
         check(before[pos+2]==5,'Unexpected controller bitmap storage format.')
         width,height=struct.unpack_from('<HH',before,pos+3)
         desc,state=mapping[cid]
-        rgba=render(width,height,desc,bindings,state)
+        rgba=render(width,height,desc,bindings,state,theme)
         compressed=None
         # Preserve the original format 5 ARGB bitmap, tag length, tag offset,
         # definition ID, dimensions, every shape and all ActionScript. Prefer
@@ -102,10 +102,13 @@ def patch(original,bindings,expected):
         for alpha_levels,shades in [(8,(36,107,179,250)),(4,(36,107,179,250)),(2,(36,107,179,250)),(2,(36,250))]:
             pixels=bytearray(len(rgba))
             for i in range(0,len(rgba),4):
-                gray= min(shades,key=lambda c:abs(c-rgba[i]))
                 alpha=round(round(rgba[i+3]*(alpha_levels-1)/255)*255/(alpha_levels-1))
-                value=(gray*alpha+127)//255
-                pixels[i:i+4]=bytes((alpha,value,value,value))
+                if theme in ('mint','pink'):
+                    pixels[i:i+4]=bytes((alpha, (rgba[i]*alpha+127)//255, (rgba[i+1]*alpha+127)//255, (rgba[i+2]*alpha+127)//255))
+                else:
+                    gray= min(shades,key=lambda c:abs(c-rgba[i]))
+                    value=(gray*alpha+127)//255
+                    pixels[i:i+4]=bytes((alpha,value,value,value))
             candidate=zlib.compress(pixels,9)
             if len(candidate)<=size-7:
                 compressed=candidate;break

@@ -421,7 +421,7 @@ def _key_to_kenney_png(key_name: str, available: set[str]) -> str | None:
 
 
 def apply_game_icons(game: str, target: Path, style: str, controls: dict[str, str], log,
-                     menus_preset: str = "white", moves_preset: str = "ring") -> str:
+                     menus_preset: str = "white", moves_preset: str = "ring", keyboard_theme: str = "kenney") -> str:
     """Apply 'xbox', 'ps', 'switch', or 'keyboard' to UFC 2, UFC 3, UFC 4, or UFC 6."""
     is_ps_stock = (style == "ps" and menus_preset == "stock" and moves_preset == "stock")
     if game == "UFC2":
@@ -513,7 +513,7 @@ def apply_game_icons(game: str, target: Path, style: str, controls: dict[str, st
                 log(f"Note: could not save Kyty keymap ({exc}); applying icons with custom keys.")
         return ii.run("install" if u6_style != "playstation" else "restore", target, profile,
                       log=log, style=u6_style, bindings=bindings,
-                      xbox_menus=menus_preset, xbox_moves=moves_preset)
+                      xbox_menus=menus_preset, xbox_moves=moves_preset, keyboard_theme=keyboard_theme)
 
     raise ValueError(f"Unsupported game: {game}")
 
@@ -577,6 +577,7 @@ class InstallerApp(tk.Tk if tk else object):
             "xbox": {"menus": "white", "moves": "ring"},
             "ps": {"menus": "stock", "moves": "stock"},
             "switch": {"menus": "solid", "moves": "solid"},
+            "keyboard": {"menus": "kenney", "moves": "kenney"},
         }
         self.prefs: dict = load_prefs()
         self.apply_all_var = tk.BooleanVar(value=False)
@@ -711,9 +712,9 @@ class InstallerApp(tk.Tk if tk else object):
             zp, pref = (z23_p, p23) if g in ("UFC2", "UFC3") else (z4_p, p4)
             xm = self.presets["xbox"]["menus"]
             xv = self.presets["xbox"]["moves"]
-            if xm == "kenney":
+            if xm in ("kenney", "kenney_color"):
                 menus_icons = [im for s in ("digital_one", "digital_two", "digital_four", "digital_three", "left_bumper", "right_bumper")
-                               if (im := gamepad_icon("xbox", s, "kenney_white")) is not None]
+                               if (im := gamepad_icon("xbox", s, "kenney_color" if xm == "kenney_color" else "kenney_white")) is not None]
             else:
                 if xm == "outline":
                     m_face = ("ue_digital_one", "ue_digital_two", "ue_digital_four", "ue_digital_three")
@@ -723,7 +724,7 @@ class InstallerApp(tk.Tk if tk else object):
                     m_face = ("white/digital_one", "white/digital_two", "white/digital_four", "white/digital_three")
                 menus_icons = grab(zp, pref, m_face + ("left_bumper", "right_bumper"))
 
-            if xv == "kenney":
+            if xv in ("kenney", "kenney_color"):
                 moves_icons = [im for s in ("digital_one", "digital_two", "digital_four", "digital_three", "left_trigger", "right_trigger")
                                if (im := gamepad_icon("xbox", s, "kenney_color")) is not None]
             else:
@@ -805,7 +806,7 @@ class InstallerApp(tk.Tk if tk else object):
             else:
                 menus_icons = stock_ps_glyphs(colored=False)
 
-            if pv == "kenney":
+            if pv in ("kenney", "kenney_color"):
                 moves_icons = [im for s in ("digital_one", "digital_two", "digital_four", "digital_three", "left_trigger", "right_trigger")
                                if (im := gamepad_icon("ps", s, "kenney_color")) is not None]
             elif pv == "ps4_color":
@@ -854,14 +855,16 @@ class InstallerApp(tk.Tk if tk else object):
         tk.Label(card, text=title, bg=self.CARD, fg=self.FG, font=("Segoe UI", 10, "bold")).pack(pady=(10, 6))
 
         menu_opts = {
-            "xbox": (("white", "White"), ("outline", "Outl"), ("colored", "Color"), ("kenney", "Ken")),
+            "xbox": (("white", "White"), ("outline", "Outl"), ("colored", "Color"), ("kenney", "Ken"), ("kenney_color", "KenC")),
             "ps": (("stock", "Stock"), ("ps4_color", "PS4"), ("kenney", "Ken"), ("kenney_color", "KenC")),
             "switch": (("solid", "Solid"), ("outline", "Outline")),
+            "keyboard": (("kenney", "Kenney"), ("letters", "Letters"), ("mint", "Mint"), ("pink", "Pink")),
         }.get(style)
         move_opts = {
-            "xbox": (("ring", "Ring"), ("disc", "Disc"), ("white", "White"), ("kenney", "Ken")),
-            "ps": (("stock", "Stock"), ("ps4_color", "PS4"), ("kenney", "Kenney")),
+            "xbox": (("ring", "Ring"), ("disc", "Disc"), ("white", "White"), ("kenney", "Ken"), ("kenney_color", "KenC")),
+            "ps": (("stock", "Stock"), ("ps4_color", "PS4"), ("kenney", "Kenney"), ("kenney_color", "KenC")),
             "switch": (("solid", "Solid"), ("outline", "Outline")),
+            "keyboard": (("kenney", "Kenney"), ("letters", "Letters"), ("mint", "Mint"), ("pink", "Pink")),
         }.get(style)
 
         track_bg = "#111319"
@@ -1018,7 +1021,7 @@ class InstallerApp(tk.Tk if tk else object):
         self.capturing_ctrl = None
         saved_p = self.prefs.get("presets", {}).get(game)
         if saved_p:
-            for s in ("xbox", "ps", "switch"):
+            for s in ("xbox", "ps", "switch", "keyboard"):
                 if s in saved_p:
                     self.presets[s].update(saved_p[s])
         else:
@@ -1028,6 +1031,8 @@ class InstallerApp(tk.Tk if tk else object):
             self.presets["ps"]["moves"] = "stock"
             self.presets["switch"]["menus"] = "solid"
             self.presets["switch"]["moves"] = "solid"
+            self.presets["keyboard"]["menus"] = "kenney"
+            self.presets["keyboard"]["moves"] = "kenney"
         self._refresh_preset_pills()
         self._refresh_tiles()
         self._refresh_previews()
@@ -1116,7 +1121,7 @@ class InstallerApp(tk.Tk if tk else object):
 
         def _label_for() -> str:
             if style == "keyboard":
-                return "Keyboard (Kenney)"
+                return f"Keyboard ({pm.title()})"
             if style == "ps" and pm == "stock" and pv == "stock":
                 return "PlayStation (Stock)"
             name_map = {"xbox": "Xbox", "ps": "PlayStation", "switch": "Switch"}
@@ -1143,7 +1148,7 @@ class InstallerApp(tk.Tk if tk else object):
                 for g, r in targets:
                     self._log(f"Applying {lbl} to {g}...")
                     c_for_g = controls if g == game else (load_bbport_dict(bbport_path(g)) if g in ("UFC2", "UFC3", "UFC4") else load_kyty_dict(r))
-                    res = apply_game_icons(g, r, style, c_for_g, self._log, menus_preset=pm, moves_preset=pv)
+                    res = apply_game_icons(g, r, style, c_for_g, self._log, menus_preset=pm, moves_preset=pv, keyboard_theme=pm)
                     results.append(f"{g}: {res}")
                     self.prefs.setdefault("installed", {})[g] = lbl
                 save_prefs(self.prefs)

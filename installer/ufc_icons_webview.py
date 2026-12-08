@@ -307,6 +307,7 @@ class BridgeAPI:
             "xbox": {"menus": "white", "moves": "ring"},
             "ps": {"menus": "stock", "moves": "stock"},
             "switch": {"menus": "solid", "moves": "solid"},
+            "keyboard": {"menus": "kenney", "moves": "kenney"},
         }
         self._busy = False
         self._pending_update: dict | None = None
@@ -355,7 +356,7 @@ class BridgeAPI:
         self._controls = core_ui.load_bbport_dict(core_ui.bbport_path(game)) if game in ("UFC2", "UFC3", "UFC4") else core_ui.load_kyty_dict(resolved)
         saved_p = self._prefs.get("presets", {}).get(game)
         if saved_p:
-            for s in ("xbox", "ps", "switch"):
+            for s in ("xbox", "ps", "switch", "keyboard"):
                 if s in saved_p:
                     self._presets[s].update(saved_p[s])
         else:
@@ -363,6 +364,7 @@ class BridgeAPI:
             self._presets["xbox"]["moves"] = "disc" if game in ("UFC5", "UFC6") else "ring"
             self._presets["ps"] = {"menus": "stock", "moves": "stock"}
             self._presets["switch"] = {"menus": "solid", "moves": "solid"}
+            self._presets["keyboard"] = {"menus": "kenney", "moves": "kenney"}
         return True
 
     def _build_previews(self) -> dict:
@@ -374,12 +376,12 @@ class BridgeAPI:
 
         # Xbox
         xm, xv = self._presets["xbox"]["menus"], self._presets["xbox"]["moves"]
-        if xm == "kenney":
-            xb_m = [im for s in ("digital_one", "digital_two", "digital_four", "digital_three", "left_bumper", "right_bumper") if (im := gamepad_icon("xbox", s, "kenney_white")) is not None]
+        if xm in ("kenney", "kenney_color"):
+            xb_m = [im for s in ("digital_one", "digital_two", "digital_four", "digital_three", "left_bumper", "right_bumper") if (im := gamepad_icon("xbox", s, "kenney_color" if xm == "kenney_color" else "kenney_white")) is not None]
         else:
             mf = ("ue_digital_one", "ue_digital_two", "ue_digital_four", "ue_digital_three") if xm == "outline" else (("digital_one", "digital_two", "digital_four", "digital_three") if xm == "colored" else ("white/digital_one", "white/digital_two", "white/digital_four", "white/digital_three"))
             xb_m = _grab_gnf(zp, pref, mf + ("left_bumper", "right_bumper"))
-        if xv == "kenney":
+        if xv in ("kenney", "kenney_color"):
             xb_v = [im for s in ("digital_one", "digital_two", "digital_four", "digital_three", "left_trigger", "right_trigger") if (im := gamepad_icon("xbox", s, "kenney_color")) is not None]
         else:
             vf = _grab_gnf(self._z23_p, p23, ("black_large/digital_one", "black_large/digital_two", "black_large/digital_four", "black_large/digital_three")) if xv == "disc" else _grab_gnf(zp, pref, ("white/digital_one", "white/digital_two", "white/digital_four", "white/digital_three") if xv == "white" else ("digital_one", "digital_two", "digital_four", "digital_three"))
@@ -396,7 +398,7 @@ class BridgeAPI:
         else:
             ps_m = _stock_ps_glyphs(False)
 
-        if pv == "kenney":
+        if pv in ("kenney", "kenney_color"):
             ps_v = [im for s in ("digital_one", "digital_two", "digital_four", "digital_three", "left_trigger", "right_trigger") if (im := gamepad_icon("ps", s, "kenney_color")) is not None]
         elif pv == "ps4_color":
             ps_v = [im for s in ("digital_one", "digital_two", "digital_four", "digital_three") if (im := gamepad_icon("ps", s, "ps4_ea")) is not None] or _stock_ps_glyphs(True)
@@ -771,7 +773,7 @@ class BridgeAPI:
                     targets.append((game, target))
 
                 if style == "keyboard":
-                    lbl = "Keyboard (Kenney)"
+                    lbl = f"Keyboard ({pm.title()})"
                 elif style == "ps" and pm == "stock" and pv == "stock":
                     lbl = "PlayStation (Stock)"
                 else:
@@ -781,7 +783,7 @@ class BridgeAPI:
                 for g, r in targets:
                     _push_log(f"Applying {lbl} to {g}...")
                     c_for_g = controls if g == game else (core_ui.load_bbport_dict(core_ui.bbport_path(g)) if g in ("UFC2", "UFC3", "UFC4") else core_ui.load_kyty_dict(r))
-                    res = core_ui.apply_game_icons(g, r, style, c_for_g, _push_log, menus_preset=pm, moves_preset=pv)
+                    res = core_ui.apply_game_icons(g, r, style, c_for_g, _push_log, menus_preset=pm, moves_preset=pv, keyboard_theme=pm)
                     results.append(f"{g}: {res}")
                     self._prefs.setdefault("installed", {})[g] = lbl
                 core_ui.save_prefs(self._prefs)
@@ -1024,14 +1026,16 @@ let capturing = null;
 let drawerOpen = false;
 
 const MENU_OPTS = {
-  xbox: [["white","White"],["outline","Outl"],["colored","Color"],["kenney","Ken"]],
+  xbox: [["white","White"],["outline","Outl"],["colored","Color"],["kenney","Ken"],["kenney_color","KenC"]],
   ps: [["stock","Stock"],["ps4_color","PS4"],["kenney","Ken"],["kenney_color","KenC"]],
   switch: [["solid","Solid"],["outline","Outline"]],
+  keyboard: [["kenney","Kenney"],["letters","Letters"],["mint","Mint"],["pink","Pink"]],
 };
 const MOVE_OPTS = {
-  xbox: [["ring","Ring"],["disc","Disc"],["white","White"],["kenney","Ken"]],
-  ps: [["stock","Stock"],["ps4_color","PS4"],["kenney","Kenney"]],
+  xbox: [["ring","Ring"],["disc","Disc"],["white","White"],["kenney","Ken"],["kenney_color","KenC"]],
+  ps: [["stock","Stock"],["ps4_color","PS4"],["kenney","Kenney"],["kenney_color","KenC"]],
   switch: [["solid","Solid"],["outline","Outline"]],
+  keyboard: [["kenney","Kenney"],["letters","Letters"],["mint","Mint"],["pink","Pink"]],
 };
 
 function render(st) {
@@ -1067,7 +1071,7 @@ function render(st) {
     { id:"xbox", title:"Xbox", btn:"Install Xbox Icons", bcls:"xbox" },
     { id:"ps", title:"PlayStation", btn: psStock ? "Restore PlayStation" : "Install PS Icons", bcls: psStock ? "ps-stock" : "ps-custom" },
     { id:"switch", title:"Switch (Kenney)", btn:"Install Switch Icons", bcls:"switch" },
-    { id:"keyboard", title:"Keyboard (Kenney)", btn:"Save Keys & Install", bcls:"kb" },
+    { id:"keyboard", title:"Keyboard", btn:"Save Keys & Install", bcls:"kb" },
   ];
   document.getElementById("cards").innerHTML = cardDefs.map(c => {
     const mOpts = MENU_OPTS[c.id], vOpts = MOVE_OPTS[c.id];

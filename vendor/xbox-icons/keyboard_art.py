@@ -127,11 +127,18 @@ def _kenney_image(filename, state='normal'):
     return im
 
 
-def _cap(size,value,state,unit=None):
+KEYBOARD_THEMES = ('kenney', 'letters', 'mint', 'pink')
+
+def _theme_colors(theme):
+    if theme == 'mint': return (184,242,230,255), (20,70,70,255)
+    if theme == 'pink': return (247,186,211,255), (90,28,58,255)
+    return (250,250,250,255), (36,36,36,255)
+
+def _cap(size,value,state,unit=None,theme='kenney'):
     Image,ImageDraw,ImageFont=pillow()
     w,h=size;im=Image.new('RGBA',(w,h));draw=ImageDraw.Draw(im)
     kf=_kenney_filename(value)
-    spr=_kenney_image(kf,state) if kf else None
+    spr=_kenney_image(kf,state) if kf and theme == 'kenney' else None
     if spr is not None:
         from PIL import ImageFilter
         max_h=min(h,unit) if unit is not None else min(h,max(w,round(w*1.05)))
@@ -149,8 +156,8 @@ def _cap(size,value,state,unit=None):
     else:
         cw=w;ch=min(h,max(w,round(w*1.05)))
     cx=(w-cw)//2;cy=(h-ch)//2
-    ink=(36,36,36,255) if state=='normal' else (250,250,250,255)
-    face=(250,250,250,255) if state=='normal' else (36,36,36,255)
+    face,ink=_theme_colors(theme)
+    if state!='normal': face,ink=ink,face
     edge=max(1,ch//24);pad=max(1,ch//20)
     draw.rounded_rectangle((cx+pad,cy+pad,cx+cw-pad-1,cy+ch-pad-1),radius=max(2,ch//8),fill=face,
                            outline=ink if state!='normal' else None,width=edge)
@@ -183,14 +190,14 @@ def _cap(size,value,state,unit=None):
 
 
 @functools.lru_cache(maxsize=768)
-def _render(width,height,controls,layout,values,state):
+def _render(width,height,controls,layout,values,state,theme):
     Image,_,_=pillow();factor=4
     w,h=width*factor,height*factor
     image=Image.new('RGBA',(w,h))
     if len(controls)==1:
         unit=round(min(width,height)*.56*factor) if min(width,height)>=96 else round(26*factor)
-        image.alpha_composite(_cap((w,h),values[0],state,unit=unit))
-    elif set(values)<={'Up','Down','Left','Right'} and _kenney_pack():
+        image.alpha_composite(_cap((w,h),values[0],state,unit=unit,theme=theme))
+    elif theme == 'kenney' and set(values)<={'Up','Down','Left','Right'} and _kenney_pack():
         vset=set(values)
         cname=('keyboard_arrows_all.png' if len(vset)>=3 else
                'keyboard_arrows_horizontal.png' if vset=={'Left','Right'} else
@@ -210,17 +217,18 @@ def _render(width,height,controls,layout,values,state):
                  'Down':(ox+cell+gap,oy+cell+gap),'Right':(ox+2*(cell+gap),oy+cell+gap)}
         for control,value in zip(controls,values):
             direction=next((d for d in ('Up','Down','Left','Right') if control.endswith(d)),None)
-            image.alpha_composite(_cap((cell,cell),value,state),pos_map[direction])
+            image.alpha_composite(_cap((cell,cell),value,state,theme=theme),pos_map[direction])
     else:
         gap=max(2,w//30);cw=max(1,(w-gap*(len(controls)-1))//len(controls));ch=min(h,cw)
-        for i,value in enumerate(values):image.alpha_composite(_cap((cw,ch),value,state),(i*(cw+gap),(h-ch)//2))
+        for i,value in enumerate(values):image.alpha_composite(_cap((cw,ch),value,state,theme=theme),(i*(cw+gap),(h-ch)//2))
     return image.resize((width,height),Image.Resampling.LANCZOS).tobytes()
 
 
-def render(width,height,desc,bindings,state='normal'):
+def render(width,height,desc,bindings,state='normal',theme='kenney'):
+    check(theme in KEYBOARD_THEMES,'Unknown keyboard icon theme.')
     check(0<width<=1024 and 0<height<=1024,'Unsupported icon dimensions.')
     controls=tuple(desc['controls']);values=tuple(bindings.controls.get(c) for c in controls)
-    return _render(width,height,controls,desc['layout'],values,state)
+    return _render(width,height,controls,desc['layout'],values,state,theme)
 
 
 def bc3_block(pixels):
@@ -298,18 +306,18 @@ def encode_rgba_bc3(original,width,height,rgba):
     return bytes(result)
 
 
-def texture(original,info,bindings):
+def texture(original,info,bindings,theme='kenney'):
     from patcher_core import unframe
     raw,frames=unframe(original)
     w,h=info['width'],info['height']
-    rgba=render(w,h,info['descriptor'],bindings,info.get('state','normal'))
+    rgba=render(w,h,info['descriptor'],bindings,info.get('state','normal'),theme)
     pixels=[tuple(rgba[i:i+4]) for i in range(0,len(rgba),4)]
     # Alpha zero blocks are explicitly transparent in the padded allocation.
     transparent=bc3_block([(0,0,0,0)]*16)
     output=bytearray(transparent*(len(raw)//16))
     for x,y,offset in _swizzle(w,h,len(raw)):
         block=[pixels[(y*4+dy)*w+x*4+dx] for dy in range(4) for dx in range(4)]
-        output[offset:offset+16]=bc3_block(block)
+        output[offset:offset+16]=(bc3_color_block(block) if theme in ('mint','pink') else bc3_block(block))
     result=bytearray(original)
     for stored,plain,length in frames:result[stored:stored+length]=output[plain:plain+length]
     return bytes(result)

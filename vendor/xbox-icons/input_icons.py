@@ -243,7 +243,7 @@ def _patch_flash_klps_xbox(original: bytes, klps4: dict[str, bytes], decode_gnf,
             continue
         stem = target_bitmaps[cid]
         im = None
-        if family == "xbox" and xbox_menus != "kenney":
+        if family == "xbox" and xbox_menus not in ("kenney", "kenney_color"):
             if stem.startswith("ue_digital_"):
                 base = stem.removeprefix("ue_")
                 gnf_name = f"white/{base}.gnf" if xbox_menus == "white" else (f"{base}.gnf" if xbox_menus == "colored" else f"{stem}.gnf")
@@ -254,8 +254,8 @@ def _patch_flash_klps_xbox(original: bytes, klps4: dict[str, bytes], decode_gnf,
                 bb = im.getchannel("A").point(lambda v: 255 if v > 15 else 0).getbbox()
                 if bb:
                     im = im.crop(bb)
-        elif family == "xbox" and xbox_menus == "kenney":
-            im = gamepad_icon("xbox", stem, "kenney_white")
+        elif family == "xbox" and xbox_menus in ("kenney", "kenney_color"):
+            im = gamepad_icon("xbox", stem, "kenney_color" if xbox_menus == "kenney_color" else "kenney_white")
         elif family == "ps" and xbox_menus == "ps4_color":
             if stem.removeprefix("ue_") in ("digital_one", "digital_two", "digital_three", "digital_four"):
                 im = gamepad_icon("ps", stem, "ps4_ea")
@@ -364,7 +364,7 @@ def _apply_klps_colored_xbox(result, profile, log, xbox_menus: str = "white", xb
                     im = gamepad_icon("ps", stem, "ps4_ea")
                     if im is not None:
                         canvas = fit_rgba_image(im, w, h)
-                elif xbox_moves == "kenney":
+                elif xbox_moves in ("kenney", "kenney_color"):
                     im = gamepad_icon("ps", stem, "kenney_color")
                     if im is not None:
                         canvas = fit_rgba_image(im, w, h)
@@ -380,13 +380,13 @@ def _apply_klps_colored_xbox(result, profile, log, xbox_menus: str = "white", xb
                 im = gamepad_icon("ps", stem, "kenney_white")
                 if im is not None:
                     canvas = fit_rgba_image(im, w, h)
-            elif not is_face and (xbox_menus in ("kenney", "kenney_color") or xbox_moves == "kenney"):
+            elif not is_face and (xbox_menus in ("kenney", "kenney_color") or xbox_moves in ("kenney", "kenney_color")):
                 im = gamepad_icon("ps", stem, "kenney_white")
                 if im is not None:
                     canvas = fit_rgba_image(im, w, h)
         else:  # xbox
             if is_face and not is_menu:
-                if xbox_moves == "kenney":
+                if xbox_moves in ("kenney", "kenney_color"):
                     im = gamepad_icon("xbox", stem, "kenney_color")
                     if im is not None:
                         canvas = fit_rgba_image(im, w, h)
@@ -407,8 +407,8 @@ def _apply_klps_colored_xbox(result, profile, log, xbox_menus: str = "white", xb
                                 src_im = src_im.crop(bb)
                             canvas = fit_rgba_image(src_im, w, h)
             elif is_face and is_menu:
-                if xbox_menus == "kenney":
-                    im = gamepad_icon("xbox", stem, "kenney_white")
+                if xbox_menus in ("kenney", "kenney_color"):
+                    im = gamepad_icon("xbox", stem, "kenney_color" if xbox_menus == "kenney_color" else "kenney_white")
                     if im is not None:
                         canvas = fit_rgba_image(im, w, h)
                 else:
@@ -428,8 +428,8 @@ def _apply_klps_colored_xbox(result, profile, log, xbox_menus: str = "white", xb
                                 src_im = src_im.crop(bb)
                             canvas = fit_rgba_image(src_im, w, h)
             else:
-                if xbox_menus == "kenney":
-                    im = gamepad_icon("xbox", stem, "kenney_white")
+                if xbox_menus in ("kenney", "kenney_color"):
+                    im = gamepad_icon("xbox", stem, "kenney_color" if xbox_menus == "kenney_color" else "kenney_white")
                     if im is not None:
                         canvas = fit_rgba_image(im, w, h)
                 if canvas is None:
@@ -467,7 +467,7 @@ def _apply_klps_colored_xbox(result, profile, log, xbox_menus: str = "white", xb
         log(f"Applied {family.upper()} ({xbox_menus}/{xbox_moves}) to {len(modified)} texture slots and {flash_patched} Flash bitmaps.")
 
 
-def make_plan(files,profile,originals,style,bindings,log=lambda s:None,xbox_menus='white',xbox_moves='disc'):
+def make_plan(files,profile,originals,style,bindings,log=lambda s:None,xbox_menus='white',xbox_moves='disc',keyboard_theme='kenney'):
     core.check(style in ('keyboard','xbox','playstation','switch','ps_custom'),'Unknown icon style.')
     bindings = bindings or defaults()
     custom_pad = bindings.has_custom_pad()
@@ -496,11 +496,11 @@ def make_plan(files,profile,originals,style,bindings,log=lambda s:None,xbox_menu
         op=ops.get(i)
         if op is None:return result[i]
         kind=op['type'];old=originals[i]
-        if kind=='keyboard_pixels':value=texture(old,op['texture'],bindings)
+        if kind=='keyboard_pixels':value=texture(old,op['texture'],bindings,keyboard_theme)
         elif kind=='keyboard_sha1':value=hashlib.sha1(build(op['entry'])).digest()
         elif kind=='keyboard_flash':
             log('Preparing menu button artwork...')
-            value=flash(old,bindings,op['bitmaps'])
+            value=flash(old,bindings,op['bitmaps'],keyboard_theme)
         elif kind=='xbox':value=xbox[i]
         else:raise core.PatchError('Unknown keyboard transformation.')
         core.check(len(value)==len(old),'Keyboard transformation changed the archive allocation.')
@@ -611,7 +611,7 @@ def initial_originals(files,root,profile):
     return originals,actual
 
 
-def run(action,root,profile,log=lambda s:None,*,style='xbox',bindings=None,xbox_menus='white',xbox_moves='disc'):
+def run(action,root,profile,log=lambda s:None,*,style='xbox',bindings=None,xbox_menus='white',xbox_moves='disc',keyboard_theme='kenney'):
     core.check(action in ('status','install','restore'),'Unknown input icon action.')
     root=core.validate_game(root,profile['base'])
     if action!='status':core.check(not core.game_running(),'Close UFC 6 before installing or restoring icons.')
@@ -646,14 +646,14 @@ def run(action,root,profile,log=lambda s:None,*,style='xbox',bindings=None,xbox_
             style='playstation'
             bindings=defaults()
         active_bindings = bindings or defaults()
-        desired=make_plan(files,profile,originals,style,active_bindings,log,xbox_menus=xbox_menus,xbox_moves=xbox_moves)
+        desired=make_plan(files,profile,originals,style,active_bindings,log,xbox_menus=xbox_menus,xbox_moves=xbox_moves,keyboard_theme=keyboard_theme)
         if actual==desired:
             if backup_path.exists():atomic_json(state_path,state)
             return f'{style.capitalize()} icons already installed; all ranges verified.'
         # Compute and verify the full next state before creating a backup or
         # touching any archive. The pending journal survives process loss.
         track_bindings = active_bindings if (style=='keyboard' or active_bindings.has_custom_pad()) else None
-        pending=snapshot(profile,desired,style,track_bindings)
+        pending=snapshot(profile,desired,style if style!='keyboard' else f'keyboard:{keyboard_theme}',track_bindings)
         if not backup_path.exists():
             write_backup(backup_path,profile,originals)
             atomic_json(state_path,state)
