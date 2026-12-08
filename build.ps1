@@ -19,7 +19,7 @@ python src/generate_lobby_brand.py --check
 if ($LASTEXITCODE) { throw 'Parsectagon brand data verification failed' }
 python src/generate_lobby_poster.py --check
 if ($LASTEXITCODE) { throw 'Parsectagon poster artwork verification failed' }
-$sources = @('src/quit_menu.c','src/lobby_bridge.c','src/fight_report_export.c','src/avatar_readback.c','src/version_proxy.c','src/exact_hooks.c','src/restart_client.c','src/gamebar_shortcut.c','src/gamebar_monitor.c','src/launch_config.c','src/launcher_dialog.c','src/screenshot_folder.c','src/live_cheats.c','src/cheat_bindings.c','src/career_cheats.c','src/game_icons.c','src/game_version.c','src/save_backups.c','src/overlay_preferences.c','src/startup_options.c','src/startup_prompts.c','src/progression_notice.c','src/instant_replay_gate.c','src/photo_mode.c','src/replay_controls.c','src/audio_focus.c','src/audio_session_mute.c','src/performance_settings.c','src/southpaw_input.c','src/input_icons.c','src/southpaw_avatar.c')
+$sources = @('src/quit_menu.c','src/lobby_bridge.c','src/fight_report_export.c','src/avatar_readback.c','src/version_proxy.c','src/exact_hooks.c','src/restart_client.c','src/gamebar_shortcut.c','src/gamebar_monitor.c','src/launch_config.c','src/launcher_dialog.c','src/screenshot_folder.c','src/live_cheats.c','src/cheat_bindings.c','src/career_cheats.c','src/game_icons.c','src/game_version.c','src/save_backups.c','src/overlay_preferences.c','src/startup_options.c','src/startup_prompts.c','src/progression_notice.c','src/instant_replay_gate.c','src/photo_mode.c','src/bare_knuckle.c','src/replay_controls.c','src/audio_focus.c','src/audio_session_mute.c','src/performance_settings.c','src/southpaw_input.c','src/input_icons.c','src/southpaw_avatar.c')
 $flags = @('cc','-target','x86_64-windows-gnu','-O2','-Wall','-Wextra','-Werror','-shared','-DUFC6_ENGINE_COMPAT_SHARED','-Isrc','-lhid','-luser32','-lgdi32','-lkernel32','-ladvapi32','-lcomdlg32','-lwinhttp','-lshell32','-lole32','-luuid')
 if ($NoLobby) { $flags += '-DUFC6_ENABLE_LOBBY=0' }
 if ($Test) { $flags += '-DQUIT_MENU_TEST'; $output = 'dist/quit_menu_test.dll' }
@@ -219,6 +219,18 @@ if ($Test) {
     if ($LASTEXITCODE) { throw 'Replay cinematic fixture compilation failed' }
     & .build/replay_cinematic_test.exe
     if ($LASTEXITCODE) { throw 'Replay cinematic fixture failed' }
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Isrc tests/bare_knuckle_runtime_test.c -o .build/bare_knuckle_runtime_test.exe
+    if ($LASTEXITCODE) { throw 'Bare-knuckle runtime fixture compilation failed' }
+    & .build/bare_knuckle_runtime_test.exe
+    if ($LASTEXITCODE) { throw 'Bare-knuckle runtime fixture failed' }
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Isrc tests/bare_knuckle_test.c -o .build/bare_knuckle_test.exe
+    if ($LASTEXITCODE) { throw 'Bare-knuckle fixture compilation failed' }
+    & .build/bare_knuckle_test.exe
+    if ($LASTEXITCODE) { throw 'Bare-knuckle fixture failed' }
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Wno-unused-function -Isrc tests/bare_knuckle_menu_test.c -o .build/bare_knuckle_menu_test.exe
+    if ($LASTEXITCODE) { throw 'Bare-knuckle menu fixture compilation failed' }
+    & .build/bare_knuckle_menu_test.exe
+    if ($LASTEXITCODE) { throw 'Bare-knuckle menu fixture failed' }
     & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Isrc tests/assist_timing_test.c -o .build/assist_timing_test.exe
     if ($LASTEXITCODE) { throw 'Assist timing fixture compilation failed' }
     & .build/assist_timing_test.exe

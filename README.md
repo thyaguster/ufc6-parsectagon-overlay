@@ -86,6 +86,10 @@ Captured in-game with live **Eye-Lock** bone anchoring, bone-collapsed head hidi
 | **FPV Live Tuner — Fighter** | **FPV Live Tuner — HUD** |
 | ![FPV Live Tuner Fighter](docs/screenshots/fpv-20261204/fpv-tuner-fighter.png) | ![FPV Live Tuner HUD](docs/screenshots/fpv-20261204/fpv-tuner-hud.png) |
 
+### Glove removal (development builds)
+
+**Settings > Game & Replay > Remove gloves (new fights)** removes both fighters' gloves when loading a fresh match. The **Bare-Knuckle** ruleset enables it automatically; the separate switch lets you override it. Wait at the main menu until the switch's help text says removal is ready. Restart Fight reuses existing meshes. Hand blood/cuts remain limited. See [controls, implementation and validation](docs/BARE-KNUCKLE-RESEARCH.md#overlay-glove-removal-switch). This addition is on `main`; the v0.9.97 download predates it.
+
 ### Blood & Gore Presets (`Brutal` + No Doctor Stoppages)
 
 Captured live in UFC 6 with **Blood & Gore = Brutal** and **Eye-Lock FPV** enabled:

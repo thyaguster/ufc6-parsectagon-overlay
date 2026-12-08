@@ -16,7 +16,7 @@ int main(void){
  s.assist_duration_percent=200;change(&s,SETTING_ASSIST_DURATION_PERCENT,PAD_RIGHT);assert(s.assist_duration_percent==50);
  for(int layout=1;layout<LAYOUT_COUNT;layout++){
   s=(MenuState){.page=PAGE_MAIN,.visible=1,.armed=1,.layout_style=layout,.topbar_tab=TOPBAR_SETTINGS,.settings_subtab=2};
-  int found=0,count=topbar_settings_count(&s);assert(count==25);
+  int found=0,count=topbar_settings_count(&s);assert(count==26);
   for(int row=0;row<count;row++){
    int id=menu_setting_id(PAGE_GAME_SETTINGS,row);
    if(id!=SETTING_ASSIST_TEST_PRESET&&id!=SETTING_ASSIST_SPEED_PERCENT&&id!=SETTING_ASSIST_DURATION_PERCENT)continue;

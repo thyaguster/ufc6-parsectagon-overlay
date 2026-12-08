@@ -162,3 +162,26 @@ The user has been asked to close UFC6 so all three diagnostic mask ranges can be
 ### Cleanup completed
 
 The user closed UFC6. Both guarded restore commands succeeded: sets01/03 were restored by `archive_blood_mask_test.py restore`, and set02 by `archive_blood_set02_test.py restore`. Independent rereads compared each full range byte-for-byte with its original backup and checked the original SHA-256 and unchanged archive file lengths. Both manifests now record `installed: false` and `restoration_verified: true`. **No full-body diagnostic blood masks remain installed.** The original backups and captured coefficient textures remain available for research. Closing the process also discarded its temporary glove-removal Lua changes; a future bare-hand test requires fresh discovery/application. Hand-blood rendering remains unresolved; do not ask for another identical full-body-mask test or describe this cleanup as a hand-blood fix.
+
+## Overlay glove-removal switch
+
+The user requested making the confirmed glove removal usable independently of the unresolved blood work. **Settings > Game & Replay > Remove gloves (new fights)** is now a separate persisted switch. Entering the **Bare-Knuckle** fight ruleset also enables it; leaving that ruleset disables it. The switch can be overridden manually, including keeping the combat ruleset while turning gloves back on. Changing other combat presets outside Bare-Knuckle preserves a separately enabled switch. Existing Bare-Knuckle configurations without a `Menu/RemoveGloves` key default to glove removal On; an explicit saved override wins on later launches.
+
+### Use
+
+1. Enable Remove gloves, or select the Bare-Knuckle ruleset.
+2. Stay at the main menu until the focused switch's help text says removal is ready.
+3. Load a fresh Fight Now match. Restart Fight reuses existing meshes and is insufficient.
+4. To restore gloves, disable the switch (or leave the Bare-Knuckle ruleset), return to the main menu, then load a fresh match. A restart with the switch Off also restores the original Lua data naturally.
+
+This changes fighter assembly in memory. It does not patch game archives, change blood masks/shaders, add knuckle cuts, or fix the hand-blood limitation. The UI states that hand blood/cuts remain limited. The underlying visual removal was confirmed in the earlier Southpaw male-fighter tests; the new integrated control still needs its first in-game user check. UFC4 does not expose the switch.
+
+### Implementation and verification
+
+`src/bare_knuckle.c` rediscovers the three verified fighter.lua prototypes and checks their GC type, source string, line ranges, code counts, code pointers, writable non-executable data pages, original words and native nocull instruction. It requires a balanced set of all three function kinds, applies aligned atomic instruction-data replacements, tracks only its own patches, and restores exact originals. A foreign modification blocks application; stale prototype/code identities are dropped without writing into their former allocations. There are no hardcoded session heap pointers and no executable hooks.
+
+Discovery runs on a throttled low-priority worker while outside an active fight. Ready configurations use lightweight cached validation rather than continuous heap scans. Returning from a fight permits rediscovery of refreshed Lua states. Switching Off while fighting queues restoration until the menu; it cannot change meshes already assembled. Known PORTHEON profiles and Southpaw are supported only when the exact Lua structure checks pass. The overlay log records requested state and transitions (`Off`, `Waiting`, `Scanning`, `Ready`, `Conflict`, `Unsupported`, numeric0–5).
+
+New fixtures verified enable/restore/idempotency, balanced-set validation, foreign-byte rejection, expired prototypes, read-only memory, the actual asynchronous worker scanning a synthetic guest allocation, a prototype spanning a scan-chunk boundary, menu/fight gating, cached readiness, refreshed data, manual overrides and navigation through all layouts. The page was rendered and inspected at 720p and 1080p. UFC6 and UFC4 production builds succeeded. The broader suite passed the new tests and existing assist tests, then stopped at the previously reproduced stale `menu_state_test.c` references to removed topbar tabs; it is not a clean full-suite pass.
+
+The DLL was installed and independently hashed in Southpaw and both PORTHEON engine folders, after an all-target preflight with exclusive file handles and exact backups. Settings/theme hashes were preserved. Backup/install proof is under ignored `.build/glove-switch-install/installed.json`. Delivered SHA-256: `3efa6adbb569658b2e48888b5d2dce128bfab20711d40f63d0b5f6db5ce76b65`; it is recorded as a recognized previous DLL for future installer upgrades. No public GitHub release was published for this development build.
