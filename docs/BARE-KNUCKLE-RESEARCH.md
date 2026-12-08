@@ -1,0 +1,56 @@
+# UFC 6 glove assembly research
+
+## 2026-12-08: live Southpaw investigation
+
+Target: UFC 6 01.006, guest base `0x900000000`. Initial research is in the user-provided `handoff.md`; that file has been left unchanged. This session initially used read-only access to the actual game process, PID 4040. Heap addresses and Lua prototypes below are session-specific and must never become hardcoded production pointers.
+
+### Kit values are distinct from fighter init data
+
+The previously unidentified apparel structure is `UfcFighterKitValues`, TypeInfo at `0x90b3d3470`, TypeInfoData at `0x90b3d3520`, size `0x54`. It contains GloveType at `+0x04`, GloveStyle at `+0x08`, and GloveBrand at `+0x18`.
+
+`UfcFighterKitMetadata` TypeInfo is `0x90b3d3720`, TypeInfoData `0x90b3d37a8`, vtable `0x909b97e48`, constructor `0x905166700`, size `0xe8`. Its inline MaleValues start at `+0x38`, FemaleValues at `+0x8c`; therefore glove types are at `+0x3c` / `+0x90`.
+
+The read-only heap scan found 474 kit objects: 469 with `(1000,1000)` and five White House kits with `(0,0)`. Consequently the existence of `NoneGloves = 1000` does **not** by itself prove a bare-hand render mode. It may mean no kit override; that interpretation is still an inference.
+
+`LegacyGloveOverride` was found as a named enum entry (value `0x44`) at `0x909c598d8`, not established as a directly writable boolean field.
+
+### Actual body-builder outputs
+
+`UfcLuaOutPlayerData` TypeInfoData is `0x90b4aada8`, vtable `0x909ca4d88`, constructor `0x906c5d9d0`, size `0x160`. GloveCullMask is a texture pointer at `+0x60`; BodyBuilderAsset is at `+0x148`.
+
+Two non-default live objects shared the actual texture asset:
+
+`content/character/cullmask/gloves/FightGloves/glove_FightGloves_Male_body_cull`
+
+The observed BodyBuilderAsset identified the loaded licensed fighter's body builder. Merely clearing these output pointers after assembly has not been tested and would not establish that the already-built hand geometry changes.
+
+### Lua is the useful assembly boundary
+
+Loaded assets included `content/common/configs/lua/fighter` and `.../fighter_glove`. `UfcLuaAsset` has its resource pointer at `+0x20`; its vtable is `0x909ca4cb0`. Resource metadata identifies `lua/fighter.lua` and `lua/fighter_glove.lua`.
+
+Live Lua function prototypes were recovered by finding the source-name string objects and references to them, then validating the prototype headers, counts, code and constants. Six copies of the relevant fighter.lua functions were present. The observed instruction layout matches [Lua 5.3 opcodes](https://www.lua.org/source/5.3/lopcodes.h.html), but the guest GC/prototype layout must be independently validated rather than assuming a stock ABI.
+
+Observed prototype layout: GC type at `+0x0c` (9 for these prototypes), constant count at `+0x18`, instruction count `+0x1c`, source line range `+0x2c/+0x30`, constants pointer `+0x38`, instruction pointer `+0x40`, source string pointer `+0x70`. TValue constants are 16 bytes here; string contents begin at string-object `+0x20`. Use these as research observations, not a generic VM contract.
+
+Relevant fighter.lua routines:
+
+- Lines 1265–1302, 99 instructions: right/main glove loader. Builds glove geometry/material/texture names, calls `common.loadItemAsync`, and returns its success boolean; it also contains a combined-mesh fallback.
+- Lines 1304–1324, 51 instructions: left/secondary glove loader. Same assembly path, tail-calling `common.loadItemAsync`.
+- Lines 1615–1692, 410 instructions: body cullmask setup. It obtains the game's native `common_brt` / `nocull` texture in register 30 (instruction 329), then uses it as fallback for missing masks. Instruction 384 stores GloveCullMask from register 31.
+
+fighter_glove.lua is a separate path (using `Fighter_GloveType`), while fighter.lua creates the currently observed FightGloves assets. Patching the former alone would miss this path.
+
+### Temporary visual test applied; result pending
+
+Only interpreted Lua instruction data was changed in the running process, after validating all target prototypes and original instruction words. No executable patches, disk asset changes, saved settings or fighter-init dictionary changes were made.
+
+Across all six existing Lua states:
+
+1. Replace the first two instructions of each left/right glove loader with `LOADBOOL R3,true` and `RETURN R3` (one true result). This bypasses glove item creation while preserving the success-result contract.
+2. Change only the final GloveCullMask store (instruction 384) to take register 30, the native nocull texture, instead of register 31.
+
+18 instruction blocks were validated and applied. Originals, replacement bytes, prototype addresses and PID were saved before writes in `.build/gloves-research/lua-bareknuckle-patches.json`. The temporary script `.build/gloves-research/bareknuckle_lua_test.py` defaults to validation, supports explicit `--apply`, and has `--restore` that checks replacement bytes before restoring originals. It is tied to this captured process, not a portable mod.
+
+User test requested: leave the current fight, return to the main menu, and load a fresh Fight Now match. Restart Fight previously reused assembled meshes, so it is insufficient. Verify both glove removal and complete hands/wrists. Also check stability. If fresh loading creates new Lua states, existing patched prototypes may be discarded; check memory rather than interpreting unchanged gloves as proof the assembly edit is ineffective.
+
+Research scripts and small JSON/disassembly outputs are preserved under ignored `.build/gloves-research/`. The large guest/heap reads were processed without retaining full memory dumps. A production overlay toggle has not been implemented.
