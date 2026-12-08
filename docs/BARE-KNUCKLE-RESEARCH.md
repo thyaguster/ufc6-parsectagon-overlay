@@ -40,7 +40,7 @@ Relevant fighter.lua routines:
 
 fighter_glove.lua is a separate path (using `Fighter_GloveType`), while fighter.lua creates the currently observed FightGloves assets. Patching the former alone would miss this path.
 
-### Temporary visual test applied; result pending
+### Temporary visual test: glove removal confirmed
 
 Only interpreted Lua instruction data was changed in the running process, after validating all target prototypes and original instruction words. No executable patches, disk asset changes, saved settings or fighter-init dictionary changes were made.
 
@@ -52,5 +52,11 @@ Across all six existing Lua states:
 18 instruction blocks were validated and applied. Originals, replacement bytes, prototype addresses and PID were saved before writes in `.build/gloves-research/lua-bareknuckle-patches.json`. The temporary script `.build/gloves-research/bareknuckle_lua_test.py` defaults to validation, supports explicit `--apply`, and has `--restore` that checks replacement bytes before restoring originals. It is tied to this captured process, not a portable mod.
 
 User test requested: leave the current fight, return to the main menu, and load a fresh Fight Now match. Restart Fight previously reused assembled meshes, so it is insufficient. Verify both glove removal and complete hands/wrists. Also check stability. If fresh loading creates new Lua states, existing patched prototypes may be discarded; check memory rather than interpreting unchanged gloves as proof the assembly edit is ineffective.
+
+The user subsequently confirmed: **“no gloves now!”** The same report noted that the exposed hands show no cuts or blood. Glove removal is therefore a successful visual test; hand damage/blood rendering is an unresolved limitation, not a completed feature. No additional damage or blood parameters were changed during this follow-up.
+
+Read-only follow-up found named `Fighter_Clothing_Blood_LeftFist` / `RightFist` channels, while the discovered body injury blood channels include `Fighter_Injury_Blood_LeftArm` / `RightArm`. The Lua body loader (lines 914–975) loads the body skin and damage-style presets; head assembly (772–912) additionally supplies an explicit HeadDamagePreset. This suggests fist blood may have been attached to the now-removed glove items. It does not prove that the body hand material cannot render blood, or establish a native knuckle-cut system. Do not equate glove removal with completed bare-knuckle wound rendering or increase global gore parameters as a substitute for checking material bindings.
+
+A read-only scan of the existing float-field objects confirmed nonzero fist blood in this same no-gloves fight: RightFist values were `(0, 0.80, 0.72)`, LeftFist `(0, 0, 0)`, LeftArm `(0, 0.72, 0.36)` and RightArm `(0, 0.72, 0.72)`. The first element is not assumed to be a fighter. The user still saw no hand blood. Thus blood transfer is accumulating in the fist channel; its visible mapping to exposed hand skin remains unresolved. Snapshot and read-only probe: `.build/gloves-research/hand-blood-fields.json` and `hand_blood_fields.py`. Next investigation should trace the fist blood channel's render/material binding and compare it with body skin, separately from any genuine knuckle-cut textures or damage regions.
 
 Research scripts and small JSON/disassembly outputs are preserved under ignored `.build/gloves-research/`. The large guest/heap reads were processed without retaining full memory dumps. A production overlay toggle has not been implemented.
