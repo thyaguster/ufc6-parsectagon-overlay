@@ -428,6 +428,8 @@ class BridgeAPI:
                         bb = im.getchannel("A").point(lambda v: 255 if v > 15 else 0).getbbox()
                         kb_v.append(im.crop(bb) if bb else im)
 
+        kb_m = core_ui.keyboard_preview(self._controls, ("Cross","Circle","Options","TouchPad","L1","R1"), self._presets["keyboard"]["menus"])
+        kb_v = core_ui.keyboard_preview(self._controls, ("LeftStickUp","LeftStickLeft","LeftStickDown","LeftStickRight","L2","R2"), self._presets["keyboard"]["moves"])
         return {
             "xbox": {"m": _render_strip_uri(xb_m), "v": _render_strip_uri(xb_v)},
             "ps": {"m": _render_strip_uri(ps_m), "v": _render_strip_uri(ps_v)},
@@ -872,6 +874,7 @@ HTML = r"""<!DOCTYPE html>
   .seg button.on-xbox { background: var(--green); color: #fff; }
   .seg button.on-ps { background: var(--blue); color: #fff; }
   .seg button.on-switch { background: var(--switch); color: #fff; }
+  .seg button.on-keyboard { background: #e63946; color: #fff; }
 
   .strip-box { display: flex; justify-content: center; align-items: center; height: 32px; }
   .strip-box img { max-width: 100%; max-height: 30px; width: auto; height: auto; object-fit: contain; image-rendering: auto; }

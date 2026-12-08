@@ -116,7 +116,7 @@ def _fit_gnf_rgba(raw_gnf: bytes, width: int, height: int) -> bytes:
 
 
 def prepare(archive: Path, manifest: Path, output: Path, bindings_path: Path | None = None,
-            xbox_menus: str = "white", xbox_moves: str = "ring", gamepad_family: str = "xbox") -> int:
+            xbox_menus: str = "white", xbox_moves: str = "ring", gamepad_family: str = "xbox", keyboard_theme: str = "kenney") -> int:
     """Build a validated original and two variants from the player's archive."""
     map_file = output / f"{PREFIX}map.json"
     if map_file.exists():
@@ -180,7 +180,8 @@ def prepare(archive: Path, manifest: Path, output: Path, bindings_path: Path | N
         original = prior["ps"][cursor:cursor+size] if prior else data[offset:offset+size]
         width, height = dimensions(original)
         desc = descriptor(name.removesuffix(".gnf"))
-        keyboard = replace_image(original, render(width, height, desc, bindings), separate_alpha=True)
+        kb_theme = xbox_menus if xbox_menus in ("kenney","letters","mint","pink") and ("/white/" in name or "ue_digital_" in name) else keyboard_theme
+        keyboard = replace_image(original, render(width, height, desc, bindings, theme=kb_theme), separate_alpha=True)
         stem = name.rsplit("/", 1)[-1].removesuffix(".gnf").removesuffix("_hold").removeprefix("ue_")
         is_face = stem in ("digital_one", "digital_two", "digital_three", "digital_four")
         is_menu = name.startswith(("white/", "ue_"))

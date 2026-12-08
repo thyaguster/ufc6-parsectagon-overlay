@@ -420,6 +420,14 @@ def _key_to_kenney_png(key_name: str, available: set[str]) -> str | None:
     return None
 
 
+def keyboard_preview(controls, names, theme):
+    from ufc4_keyboard.keyboard_art import render
+    from types import SimpleNamespace
+    from PIL import Image
+    binding = SimpleNamespace(controls=controls)
+    return [Image.frombytes("RGBA", (64, 64), render(64, 64, {"controls":[name], "layout":"row"}, binding, theme=theme)) for name in names]
+
+
 def apply_game_icons(game: str, target: Path, style: str, controls: dict[str, str], log,
                      menus_preset: str = "white", moves_preset: str = "ring", keyboard_theme: str = "kenney") -> str:
     """Apply 'xbox', 'ps', 'switch', or 'keyboard' to UFC 2, UFC 3, UFC 4, or UFC 6."""
@@ -466,10 +474,10 @@ def apply_game_icons(game: str, target: Path, style: str, controls: dict[str, st
         fam = "switch" if style == "switch" else ("ps" if style == "ps" else "xbox")
         log("Preparing UFC 4 Flash button art...")
         u4_prep_swf(archive, cache, bpath if bpath.is_file() else None,
-                    gamepad_family=fam, menus_preset=menus_preset)
+                    gamepad_family=fam, menus_preset=menus_preset, keyboard_theme=keyboard_theme)
         log("Preparing UFC 4 GNF prompt textures...")
         count = u4_prep_gnf(archive, manifest, cache, bpath if bpath.is_file() else None,
-                            xbox_menus=menus_preset, xbox_moves=moves_preset, gamepad_family=fam)
+                            xbox_menus=menus_preset, xbox_moves=moves_preset, gamepad_family=fam, keyboard_theme=moves_preset if style=="keyboard" else "kenney")
         log(f"Prepared UFC 4: {count} direct icon textures.")
         gnf_slot = "ps" if is_ps_stock else ("keyboard" if style == "keyboard" else "xbox")
         swf_slot = gnf_slot
@@ -814,6 +822,9 @@ class InstallerApp(tk.Tk if tk else object):
                                if (im := gamepad_icon("ps", s, "ps4_ea")) is not None] or stock_ps_glyphs(colored=True)
             else:
                 moves_icons = stock_ps_glyphs(colored=(g not in ("UFC5", "UFC6")))
+        if style == "keyboard":
+            menus_icons = keyboard_preview(self.controls, ("Cross","Circle","Options","TouchPad","L1","R1"), self.presets["keyboard"]["menus"])
+            moves_icons = keyboard_preview(self.controls, ("LeftStickUp","LeftStickLeft","LeftStickDown","LeftStickRight","L2","R2"), self.presets["keyboard"]["moves"])
         return self._render_strip(menus_icons), self._render_strip(moves_icons)
 
     def _refresh_previews(self) -> None:
@@ -837,7 +848,7 @@ class InstallerApp(tk.Tk if tk else object):
         self._refresh_previews()
 
     def _refresh_preset_pills(self) -> None:
-        colors = {"xbox": self.GREEN, "ps": "#3867d6", "switch": "#b8293d"}
+        colors = {"xbox": self.GREEN, "ps": "#3867d6", "switch": "#b8293d", "keyboard": self.ACCENT}
         track_bg = "#111319"
         for (style, kind, val), b in self.preset_pills.items():
             active = self.presets[style][kind] == val

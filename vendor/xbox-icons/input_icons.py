@@ -496,7 +496,11 @@ def make_plan(files,profile,originals,style,bindings,log=lambda s:None,xbox_menu
         op=ops.get(i)
         if op is None:return result[i]
         kind=op['type'];old=originals[i]
-        if kind=='keyboard_pixels':value=texture(old,op['texture'],bindings,keyboard_theme)
+        if kind=='keyboard_pixels':
+            names=[item["name"] for item in profile["keyboard"].get("texture_inventory",[]) if item.get("entry")==i or item.get("id")==i]
+            theme=xbox_moves if xbox_moves in ('kenney','letters','mint','pink') else keyboard_theme
+            if any('/white/' in name or '/ue_digital_' in name for name in names): theme=keyboard_theme
+            value=texture(old,op['texture'],bindings,theme)
         elif kind=='keyboard_sha1':value=hashlib.sha1(build(op['entry'])).digest()
         elif kind=='keyboard_flash':
             log('Preparing menu button artwork...')
