@@ -1,5 +1,15 @@
 # UFC 6 glove assembly research
 
+## 2026-12-10: resumed Southpaw investigation
+
+In PID35216 the integrated glove switch repeatedly returned from Scanning to Waiting without reaching Ready. Read-only rediscovery found six valid copies of each known Lua function, with the original instruction words still present. At the main menu, the guarded research helper revalidated and applied all 18 existing removal patches; the user confirmed glove removal in a fresh fight. This confirms the manual assembly path still works, but does not diagnose or fix the integrated scanner.
+
+The fresh fight has resident blood sets03 and04. Read-only texture-reference discovery found separate four-entry parameter arrays containing matching set03 or set04 bloodCoefficientTexture, bloodMaskTextureArray and bloodNormalTexture bindings. The coefficient textures were independently extracted from their streaming GUID/CAS locations: set03 GUID e7caea7bc061cad404db3dedb3a92565, package02 cas05 offset 0x362f6199; set04 GUID d11ae43ca39a15557bf97d4fc3ac7dc3, package02 cas05 offset 0x302e84f9. Both contain 43 raw blocks and decode to the expected BC7 payload size. These resident presets have not yet been associated with individual fighters or specific hand draw calls.
+
+After the user accumulated visible bleeding and paused, the discovered arm and fist blood float fields still held zero in all three captured slots. A broader field scan found nonzero Fighter_Injury_Blood_Chest_Accumulator (slots1/2 approximately 0.90/0.60) and Fighter_Clothing_Blood_Chest (approximately 0.198/0.056), while Fighter_Injury_Blood_Transfer_Enabled and the arm/fist fields remained zero. Thus some current blood state is updating, but this capture does not establish an active nonzero hand-blood input or the meaning of the transfer-enabled field. Do not equate its name or zero value with a proven cause, and do not interpret a clean hand in this capture as a coefficient-only failure.
+
+All three previous diagnostic archive ranges were reread against their exact original backups, with unchanged archive lengths. No blood textures, blood values or damage settings were modified in this resumed session. Ignored captures: blood-bindings-pid35216.json, hand-blood-paused-pid35216.json, current-all-body-blood-textures-pid35216.json and blood-coefficient-archives-pid35216.json. Next trace the transfer/input enable path and correlate the body material/region bindings with actual hands before choosing a coefficient experiment.
+
 ## 2026-12-08: live Southpaw investigation
 
 Target: UFC 6 01.006, guest base `0x900000000`. Initial research is in the user-provided `handoff.md`; that file has been left unchanged. This session initially used read-only access to the actual game process, PID 4040. Heap addresses and Lua prototypes below are session-specific and must never become hardcoded production pointers.
