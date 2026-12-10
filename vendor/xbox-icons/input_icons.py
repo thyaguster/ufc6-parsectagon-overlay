@@ -467,7 +467,7 @@ def _apply_klps_colored_xbox(result, profile, log, xbox_menus: str = "white", xb
         log(f"Applied {family.upper()} ({xbox_menus}/{xbox_moves}) to {len(modified)} texture slots and {flash_patched} Flash bitmaps.")
 
 
-def make_plan(files,profile,originals,style,bindings,log=lambda s:None,xbox_menus='white',xbox_moves='disc',keyboard_theme='kenney'):
+def make_plan(files,profile,originals,style,bindings,log=lambda s:None,xbox_menus='white',xbox_moves='disc',keyboard_theme='kenney',keyboard_menus_theme=None,keyboard_moves_theme=None):
     core.check(style in ('keyboard','xbox','playstation','switch','ps_custom'),'Unknown icon style.')
     bindings = bindings or defaults()
     custom_pad = bindings.has_custom_pad()
@@ -492,19 +492,18 @@ def make_plan(files,profile,originals,style,bindings,log=lambda s:None,xbox_menu
     bindings.validate()
     log('Preparing keyboard artwork from the selected bindings...')
     ops=profile['operations']
+    kb_menus_t = keyboard_menus_theme or keyboard_theme
+    kb_moves_t = keyboard_moves_theme or keyboard_theme
     def build(i):
         op=ops.get(i)
         if op is None:return result[i]
         kind=op['type'];old=originals[i]
         if kind=='keyboard_pixels':
-            names=[item["name"] for item in profile["keyboard"].get("texture_inventory",[]) if item.get("entry")==i or item.get("id")==i]
-            theme=xbox_moves if xbox_moves in ('kenney','letters','mint','pink') else keyboard_theme
-            if any('/white/' in name or '/ue_digital_' in name for name in names): theme=keyboard_theme
-            value=texture(old,op['texture'],bindings,theme)
+            value=texture(old,op['texture'],bindings,kb_moves_t)
         elif kind=='keyboard_sha1':value=hashlib.sha1(build(op['entry'])).digest()
         elif kind=='keyboard_flash':
             log('Preparing menu button artwork...')
-            value=flash(old,bindings,op['bitmaps'],keyboard_theme)
+            value=flash(old,bindings,op['bitmaps'],kb_menus_t)
         elif kind=='xbox':value=xbox[i]
         else:raise core.PatchError('Unknown keyboard transformation.')
         core.check(len(value)==len(old),'Keyboard transformation changed the archive allocation.')
@@ -615,7 +614,7 @@ def initial_originals(files,root,profile):
     return originals,actual
 
 
-def run(action,root,profile,log=lambda s:None,*,style='xbox',bindings=None,xbox_menus='white',xbox_moves='disc',keyboard_theme='kenney'):
+def run(action,root,profile,log=lambda s:None,*,style='xbox',bindings=None,xbox_menus='white',xbox_moves='disc',keyboard_theme='kenney',keyboard_menus_theme=None,keyboard_moves_theme=None):
     core.check(action in ('status','install','restore'),'Unknown input icon action.')
     root=core.validate_game(root,profile['base'])
     if action!='status':core.check(not core.game_running(),'Close UFC 6 before installing or restoring icons.')
@@ -650,14 +649,15 @@ def run(action,root,profile,log=lambda s:None,*,style='xbox',bindings=None,xbox_
             style='playstation'
             bindings=defaults()
         active_bindings = bindings or defaults()
-        desired=make_plan(files,profile,originals,style,active_bindings,log,xbox_menus=xbox_menus,xbox_moves=xbox_moves,keyboard_theme=keyboard_theme)
+        desired=make_plan(files,profile,originals,style,active_bindings,log,xbox_menus=xbox_menus,xbox_moves=xbox_moves,keyboard_theme=keyboard_theme,keyboard_menus_theme=keyboard_menus_theme,keyboard_moves_theme=keyboard_moves_theme)
         if actual==desired:
             if backup_path.exists():atomic_json(state_path,state)
             return f'{style.capitalize()} icons already installed; all ranges verified.'
         # Compute and verify the full next state before creating a backup or
         # touching any archive. The pending journal survives process loss.
         track_bindings = active_bindings if (style=='keyboard' or active_bindings.has_custom_pad()) else None
-        pending=snapshot(profile,desired,style if style!='keyboard' else f'keyboard:{keyboard_theme}',track_bindings)
+        kb_tag = f'keyboard:{keyboard_menus_theme or keyboard_theme}|{keyboard_moves_theme or keyboard_theme}'
+        pending=snapshot(profile,desired,style if style!='keyboard' else kb_tag,track_bindings)
         if not backup_path.exists():
             write_backup(backup_path,profile,originals)
             atomic_json(state_path,state)

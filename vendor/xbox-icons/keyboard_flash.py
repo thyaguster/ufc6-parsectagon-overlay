@@ -4,7 +4,7 @@ import struct
 import zlib
 
 from patcher_core import check,decode_swf,swf_symbols,swf_tags,unframe
-from keyboard_art import descriptor,render
+from keyboard_art import descriptor,parse_kb_theme,render
 
 
 def records(data,start,end):
@@ -99,11 +99,12 @@ def patch(original,bindings,expected,theme='kenney'):
         # Preserve the original format 5 ARGB bitmap, tag length, tag offset,
         # definition ID, dimensions, every shape and all ActionScript. Prefer
         # antialiasing; reduce color precision only to fit the existing slot.
+        _, kb_col = parse_kb_theme(theme)
         for alpha_levels,shades in [(8,(36,107,179,250)),(4,(36,107,179,250)),(2,(36,107,179,250)),(2,(36,250))]:
             pixels=bytearray(len(rgba))
             for i in range(0,len(rgba),4):
                 alpha=round(round(rgba[i+3]*(alpha_levels-1)/255)*255/(alpha_levels-1))
-                if theme in ('mint','pink'):
+                if kb_col != 'white':
                     pixels[i:i+4]=bytes((alpha, (rgba[i]*alpha+127)//255, (rgba[i+1]*alpha+127)//255, (rgba[i+2]*alpha+127)//255))
                 else:
                     gray= min(shades,key=lambda c:abs(c-rgba[i]))
