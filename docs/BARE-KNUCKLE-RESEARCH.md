@@ -2,6 +2,10 @@
 
 ## 2026-12-10: resumed Southpaw investigation
 
+### 2026-12-11: rejected density masks restored
+
+After the user's closure reply, `hand_density_assets.py restore` passed the game/launcher guard and exclusive-handle transaction. Independent `check` verified both set01/set02 masks exactly match the previous natural-hand-assets-v2 remap. The rejected65%-endpoint density candidate is no longer installed; its manifest records installed false. The private ten-channel fist-blood archive binding and previous coefficient artwork remain installed. No live blood values or renderer buffers were changed. Natural coverage remains incomplete; the solid red patch experiment must not be treated as a successful fix.
+
 ### 2026-12-11, PID38160: density candidate rejected; restore pending
 
 The user reported **glitched** and supplied a screenshot showing one hand/wrist covered by a uniform reddish patch with a sharp boundary. This rejects the65%-endpoint density candidate as acceptable natural blood coverage. Structural preservation of BC1 indices/opacity and non-hand bytes did not establish correct in-game appearance. Do not retain or present this density pass as a fix, and do not repeat broad endpoint scaling as a finished blood-art solution.
