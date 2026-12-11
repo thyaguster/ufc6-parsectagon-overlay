@@ -2,6 +2,12 @@
 
 ## 2026-12-10: resumed Southpaw investigation
 
+### 2026-12-11, PID38160: density candidate rejected; restore pending
+
+The user reported **glitched** and supplied a screenshot showing one hand/wrist covered by a uniform reddish patch with a sharp boundary. This rejects the65%-endpoint density candidate as acceptable natural blood coverage. Structural preservation of BC1 indices/opacity and non-hand bytes did not establish correct in-game appearance. Do not retain or present this density pass as a fix, and do not repeat broad endpoint scaling as a finished blood-art solution.
+
+Read-only preflight still recognizes both exact density candidates and their previous-remap backups. A subsequent field snapshot found LeftArm `(0,0.36,0)`, RightArm `(0,0.72,0)`, LeftFist `(0,0.24,0)` and RightFist `(0,0.36,0)`; this was later than the screenshot and is not frame-correlated. No live values were written. The user was asked to close the game and launcher so `hand_density_assets.py restore` can revert only the two density masks to the prior natural-hand-assets-v2 artwork. The independent ten-channel fist binding remains installed and resident-verified, but its final visual transfer behavior is still not proven by this rejected density result. **Restore is pending closure; do not claim the masks have already been reverted.**
+
 ### 2026-12-11, PID38160: density candidate verified resident in fresh fight
 
 After the user entered a fresh fight, read-only texture discovery and `verify_loaded_combined_hand_assets.py --pid 38160 --density` verified both denser mask packs and the unchanged remapped coefficients. Streaming currently had2048x1024 resources resident: five-layer masks of7004160 bytes and single-layer coefficients of2801664 bytes. Every layer's reverse-mip prefix matched the prepared candidate, rather than incorrectly comparing one contiguous prefix across all layers. Set01/set02 mask resident SHA256 values were46e343731d664332de708487179a4f5ef03949b8932e28d69036b7c3362b20b9 and5f5254c339ab7c163a3fd1383226bfcc9a6e3169f68a39697734003eaeb121bd respectively. Both complete mask/coefficient pairs passed.
