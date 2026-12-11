@@ -2,6 +2,12 @@
 
 ## 2026-12-10: resumed Southpaw investigation
 
+### 2026-12-11, PID16120: natural play exposes the hand input mismatch
+
+After the maximum-arm helper stopped and restored both original arm pairs, the user observed some hand blood during normal play, but much less than expected when punching a visibly bloody opponent. A fresh read-only snapshot found LeftArm slots `(0, 0.72, 0)`, RightArm `(0, 0.72, 0.36)`, and both LeftFist and RightFist `(0, 1, 1)`. These are a later snapshot, not values proven for the exact observation frame. No test values were written.
+
+This changes the immediate priority: the stock fist-transfer channels already reach maximum in this fight, so simply increasing transfer rates or lowering cut thresholds cannot increase those values further. The remapped hand texture responds to the body's arm-blood input; it does not yet follow the distinct fist-transfer amount. Visible facial blood alone is not a reason to synthesize maximum blood on both opposing hands: transfer should retain contact and left/right-hand information. Investigate a hand-specific render input using the existing fist channels while preserving the original arm injury input for forearms. Do not copy fist amounts into global arm fields as a finished solution, since that would also change forearm blood. The existing body map has eight channel hashes/debug names and channel-major per-vertex weights; any extra fist channels need matching map dimensions, weights and renderer support. The earlier ten-name-only experiment was inconclusive and must not be presented as a verified binding method. The texture remap remains installed, with no live boost or transfer changes active. Snapshot: `hand-blood-paused-pid16120.json`.
+
 ### 2026-12-11, PID16120: positive stock-artwork hand-blood result
 
 Fresh PID16120 loaded the selected stock-artwork remap through the normal asset path. The first resident read raced a texture-streaming transition and stopped without writes; a fresh read then verified the complete4096x2048 set02 mask and coefficient payloads against the selected candidate: native mask SHA25611c1c084ee428fb3b30f086a1cf6a1ea517abfdc54f751a16bc9c9b71c258fef and coefficientc19a77941c0593b2e45707e4f92e7aa6e82a351375564df7cdadbf8ef350c596. The other resident blood style was original set03. No research DLL was injected and no live UV buffers were modified.
