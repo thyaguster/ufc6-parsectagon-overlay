@@ -2,6 +2,10 @@
 
 ## 2026-12-10: resumed Southpaw investigation
 
+### 2026-12-11: private fist-blood RIFF test installed
+
+After the user closed the game and launcher, `install_hand_fist_riff.py apply` passed the process guard, exclusive-file preflight, installation and reread verification. An independent `check` then confirmed all36 metadata ranges installed (34 bundle hash/size ranges and two TOC files containing34 references), with the exact owned candidate append present. Installation state records installed/verified true and no pending transaction. The original source asset remains intact; the prepared metadata backups and owned-tail restore path remain available through `install_hand_fist_riff.py restore` with game and launcher closed. The stock-artwork hand texture remap remains installed. **Next verify a fresh Southpaw Islam vs Islam fight actually loads the ten-channel setting and candidate weights before judging visual transfer. No maximum-blood helper is active.**
+
 ### 2026-12-11, PID16120: fresh load bypassed staged binding; archive candidate prepared
 
 After the user entered a fresh fight, read-only capture found only original eight-channel runtime settings, with original weights SHA256428d7d20b114ad7ccad642465fced7e890b075792647d309db25c3649d9b6188. The earlier modified canonical6D7536F1 setting was absent from the capture; six newly loaded canonical copies instead named body variant1A45B0F9-08F7-5518-F37B-04A400E646CF. Therefore the pointer experiment did **not** establish engine consumption or visual success. The verifier's assumption of one canonical15,260-vertex source also failed on these multiple replacement copies; no fallback writes were attempted. Current arm/fist values were only read. Do not retry by indiscriminately modifying every cached setting. The previous host allocation remains retained until exit; no running worker or boost exists.
