@@ -19,6 +19,10 @@ typedef struct {
 } BarePatch;
 static BarePatch owned[BARE_MAX];
 static int owned_count;
+/* Discovered while Off too, so selecting On need not wait for a heap scan.
+ * Every cached identity and instruction value is revalidated before writing. */
+static BarePatch cached[BARE_MAX];
+static int cached_count;
 static volatile LONG requested,in_fight,busy,state,revision;
 static ULONGLONG retry_at,check_at;
 static int previous_fight;
@@ -63,6 +67,17 @@ static int bare_value(const BarePatch *p,uint64_t *value){
 }
 static int bare_valid(const BarePatch *p){
     BarePatch live;return bare_identity(p->proto,p->kind,&live)&&bare_same(p,&live);
+}
+static int bare_cache_valid(void){
+    int kinds[3]={0};
+    if(!cached_count)return 0;
+    for(int i=0;i<cached_count;++i){
+        uint64_t value=0;BarePatch *p=cached+i;
+        if(!bare_valid(p)||!bare_value(p,&value)||
+           (value!=p->original&&value!=p->replacement))return 0;
+        ++kinds[p->kind];
+    }
+    return kinds[0]==kinds[1]&&kinds[1]==kinds[2];
 }
 static int bare_exchange(const BarePatch *p,uint64_t expected,uint64_t target){
     if(!bare_valid(p))return 0;
@@ -127,7 +142,7 @@ static DWORD WINAPI bare_worker(void *unused){
     LONG generation=InterlockedCompareExchange(&revision,0,0);
     int enable=InterlockedCompareExchange(&requested,0,0)!=0,result=BARE_WAITING;
     BarePatch found[BARE_MAX];int count=0,overflow=0;
-    if(!enable){result=bare_restore()?BARE_OFF:BARE_CONFLICT;goto finish;}
+    if(!enable&&owned_count){result=bare_restore()?BARE_OFF:BARE_CONFLICT;goto finish;}
     unsigned char *buffer=HeapAlloc(GetProcessHeap(),0,BARE_CHUNK+0x80);
     if(!buffer){result=BARE_CONFLICT;goto finish;}
     for(uintptr_t address=0x1000000000ULL;address<0x1800000000ULL;){
@@ -150,7 +165,10 @@ static DWORD WINAPI bare_worker(void *unused){
                     BarePatch p;if(!bare_identity(start+i,kind,&p))continue;
                     if(count==BARE_MAX){overflow=1;goto scanned;}found[count++]=p;
                 }
-                start+=step;Sleep(2);
+                /* The old per-MiB sleep delayed a multi-GiB scan by seconds,
+                 * allowing fighter selection to cancel it before application. */
+                start+=step;
+                if(((start-address)/BARE_CHUNK)%16==0)Sleep(0);
             }
         }
         address=end;
@@ -158,8 +176,12 @@ static DWORD WINAPI bare_worker(void *unused){
 scanned:
     HeapFree(GetProcessHeap(),0,buffer);
     if(InterlockedCompareExchange(&revision,0,0)!=generation||InterlockedCompareExchange(&in_fight,0,0))goto finish;
-    result=overflow?BARE_CONFLICT:!count?BARE_WAITING:bare_apply(found,count)?BARE_READY:BARE_CONFLICT;
+    cached_count=0;
+    if(!overflow&&count){memcpy(cached,found,(size_t)count*sizeof(*found));cached_count=count;}
+    result=overflow?BARE_CONFLICT:!enable?BARE_OFF:!count?BARE_WAITING:bare_apply(found,count)?BARE_READY:BARE_CONFLICT;
 finish:
+    if(InterlockedCompareExchange(&revision,0,0)!=generation)
+        result=InterlockedCompareExchange(&requested,0,0)?BARE_WAITING:BARE_OFF;
     InterlockedExchange(&state,result);InterlockedExchange(&busy,0);return 0;
 }
 #endif
@@ -172,27 +194,36 @@ void bare_knuckle_tick(int enable,int fight_ready){
 #if !defined(BARE_KNUCKLE_TEST) && !defined(QUIT_MENU_TEST)
     int was_fighting=previous_fight;previous_fight=fight_ready;
     if(fight_ready||InterlockedCompareExchange(&busy,0,0))return;
-    if(!enable&&!owned_count){InterlockedExchange(&state,BARE_OFF);return;}
     int profile=engine_fingerprint();
-    if(enable&&profile!=1&&profile!=2&&profile!=3&&!southpaw_input_is_host()){
-        InterlockedExchange(&state,BARE_UNSUPPORTED);return;
+    if(profile!=1&&profile!=2&&profile!=3&&!southpaw_input_is_host()){
+        InterlockedExchange(&state,enable?BARE_UNSUPPORTED:BARE_OFF);return;
     }
     ULONGLONG now=GetTickCount64();
+    if(!enable&&!owned_count&&!was_fighting&&bare_cache_valid()){
+        InterlockedExchange(&state,BARE_OFF);return;
+    }
+    if(enable&&bare_knuckle_state()!=BARE_READY&&bare_cache_valid()){
+        InterlockedExchange(&state,bare_apply(cached,cached_count)?BARE_READY:BARE_CONFLICT);
+        return;
+    }
     if(enable&&bare_knuckle_state()==BARE_READY&&!was_fighting&&now>=check_at){
         check_at=now+1000;int valid=owned_count>0;
         for(int i=0;i<owned_count&&valid;++i){uint64_t v=0;valid=bare_valid(owned+i)&&bare_value(owned+i,&v)&&v==owned[i].replacement;}
         if(valid)return;
         InterlockedExchange(&state,BARE_WAITING);retry_at=0;
     }else if(enable&&bare_knuckle_state()==BARE_READY&&!was_fighting)return;
-    if(now<retry_at)return;
-    retry_at=now+10000;
+    /* Returning from selection must retry immediately, not inherit the old
+     * ten-second timeout from an interrupted scan. */
+    if(!was_fighting&&now<retry_at)return;
+    retry_at=now+1000;
     if(InterlockedCompareExchange(&busy,1,0))return;
-    InterlockedExchange(&state,BARE_SCANNING);
+    InterlockedExchange(&state,enable?BARE_SCANNING:BARE_OFF);
     HANDLE thread=CreateThread(NULL,0,bare_worker,NULL,0,NULL);
     if(thread)CloseHandle(thread);else{InterlockedExchange(&state,BARE_CONFLICT);InterlockedExchange(&busy,0);}
 #else
     (void)owned;(void)owned_count;(void)retry_at;(void)check_at;(void)previous_fight;
     (void)busy;
+    (void)cached;(void)cached_count;(void)bare_cache_valid;
     (void)bare_apply;(void)bare_restore;
     InterlockedExchange(&state,enable?BARE_WAITING:BARE_OFF);
 #endif
