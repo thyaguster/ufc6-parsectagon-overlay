@@ -2,6 +2,12 @@
 
 ## 2026-12-10: resumed Southpaw investigation
 
+### 2026-12-11, PID38160: density candidate verified resident in fresh fight
+
+After the user entered a fresh fight, read-only texture discovery and `verify_loaded_combined_hand_assets.py --pid 38160 --density` verified both denser mask packs and the unchanged remapped coefficients. Streaming currently had2048x1024 resources resident: five-layer masks of7004160 bytes and single-layer coefficients of2801664 bytes. Every layer's reverse-mip prefix matched the prepared candidate, rather than incorrectly comparing one contiguous prefix across all layers. Set01/set02 mask resident SHA256 values were46e343731d664332de708487179a4f5ef03949b8932e28d69036b7c3362b20b9 and5f5254c339ab7c163a3fd1383226bfcc9a6e3169f68a39697734003eaeb121bd respectively. Both complete mask/coefficient pairs passed.
+
+A separate capture and independent verifier also confirmed the two resident1A45 ten-channel settings at0x1293800080 and0x1299000080, their exact candidate weight hash, and each private ten-input fist-blood map. Fresh discovery of the Noa fields found all three slots zero in both arm and both fist fields at capture time. No values were written, and no diagnostic boost or injected worker was started. The user was asked to judge hand coverage after punches on a bleeding opponent and to flag blood present at fight start. **Visual density improvement and clean-at-zero appearance remain pending observation.** Evidence: `current-all-body-blood-textures-pid38160.json`, `loaded-combined-hand-assets-pid38160.json`, `loaded-fist-binding-pid38160.json`, and `hand-blood-fields-pid38160.json`.
+
 ### 2026-12-11: denser hand-mask test installed
 
 Following the user's closure reply, `hand_density_assets.py apply` passed the game/launcher guard and exclusive-handle transaction. Independent `check` verified both set01/set02 density candidates installed. Exact previous-remap backups remain available; `hand_density_assets.py restore` returns both masks to natural-hand-assets-v2 with game and launcher closed. The separate private fist-blood RIFF binding remains installed. No blood values or live renderer buffers were changed. **Next verify the denser masks in a fresh Southpaw Islam vs Islam fight, then judge natural coverage and clean hands at fight start. Visual improvement is not yet established.**
