@@ -2,6 +2,12 @@
 
 ## 2026-12-10: resumed Southpaw investigation
 
+### 2026-12-11, PID29384: archive candidate reached resident body bindings
+
+After the user entered a fresh Southpaw fight, a read-only scan found two runtime1A45 body settings with ten channels at0x128a600080 and0x128ce00080. Independent verification revalidated their type, blood group, all ten debug names and hashes, the152,600-float weight arrays, and the complete candidate SHA2563dae91d1c0dc6a6745d986d29072df56f70381948bf58fe7ed90054984a45dd9. Each setting references its private ten-input `parsectagon_hand_fist_blood_1a45` map; both map names/input lists and shader-mapped name `blood` were checked directly. This proves resident consumption of the complete archive binding graph, unlike the previous menu pointer experiment. Other cached body variants still have their original eight channels; do not infer universal coverage or both fighter/component assignments solely from two resident copies.
+
+Fresh Noa field discovery found LeftFist slots `(0,0,0)`, RightFist `(0,0.8,0)`, LeftArm `(0,0.72,0)` and RightArm `(0,0.72,0.36)` at capture time. No values were written and no timed test or injected worker was started. The user was asked to judge natural blood transfer beyond the fingertips after punches on a bleeding opponent, without another restart or artificial maximum. **Visual transfer result remains pending.** Evidence: `hand-binding-plan-pid29384.json`, `hand-blood-fields-pid29384.json`, and independently generated `loaded-fist-binding-pid29384.json`; read-only verifier `verify_loaded_fist_binding.py`.
+
 ### 2026-12-11: private fist-blood RIFF test installed
 
 After the user closed the game and launcher, `install_hand_fist_riff.py apply` passed the process guard, exclusive-file preflight, installation and reread verification. An independent `check` then confirmed all36 metadata ranges installed (34 bundle hash/size ranges and two TOC files containing34 references), with the exact owned candidate append present. Installation state records installed/verified true and no pending transaction. The original source asset remains intact; the prepared metadata backups and owned-tail restore path remain available through `install_hand_fist_riff.py restore` with game and launcher closed. The stock-artwork hand texture remap remains installed. **Next verify a fresh Southpaw Islam vs Islam fight actually loads the ten-channel setting and candidate weights before judging visual transfer. No maximum-blood helper is active.**
