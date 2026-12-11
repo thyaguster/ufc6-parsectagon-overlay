@@ -2,6 +2,10 @@
 
 ## 2026-12-10: resumed Southpaw investigation
 
+### 2026-12-11: denser hand-mask test installed
+
+Following the user's closure reply, `hand_density_assets.py apply` passed the game/launcher guard and exclusive-handle transaction. Independent `check` verified both set01/set02 density candidates installed. Exact previous-remap backups remain available; `hand_density_assets.py restore` returns both masks to natural-hand-assets-v2 with game and launcher closed. The separate private fist-blood RIFF binding remains installed. No blood values or live renderer buffers were changed. **Next verify the denser masks in a fresh Southpaw Islam vs Islam fight, then judge natural coverage and clean hands at fight start. Visual improvement is not yet established.**
+
 ### 2026-12-11, PID29384: limited natural coverage; denser hand-mask candidate prepared
 
 After restarting the fight, the user reported that hands still appeared only lightly bloody despite visibly bloody faces. A fresh read-only field snapshot found LeftFist `(0,0.8,0)`, RightFist `(0,0,0.8)`, LeftArm `(0,0.72,0)` and RightArm `(0,0,0.72)`: one fist per fighter had substantial transfer, while the other fist values remained zero. Facial appearance must not be interpreted as both fists having maximum blood. Repeat binding capture and independent validation still found the complete ten-channel1A45 graph and exact candidate weights in two runtime settings. A separate texture capture verified complete resident4096x2048 set01/set02 mask/coefficient pairs against the installed artwork-remap hashes. Thus missing those texture packs or losing all ten-channel resident settings after the rematch does not explain this observation. Active actor/component ownership and the final renderer response remain distinct from resident asset presence; do not overstate this as proof of the complete rendering path.
