@@ -2,6 +2,10 @@
 
 ## 2026-12-10: resumed Southpaw investigation
 
+### 2026-12-11: clean asset baseline restored after repeated freeze
+
+The user closed both game and launcher. Fresh process enumeration found none running. The guarded restore --patch --wide returned streams9/12 to exact original backups; separate checks confirmed broader/narrower Patch ranges and base Data ranges all original, with CAS headers and archive lengths preserved. The older coefficient diagnostic check confirmed sets03/04 original, and independent mask verification confirmed sets01/02/03 byte-identical to their original backups. **No hand UV, mask or coefficient archive diagnostic remains installed.** The revised automatic glove DLL remains installed with verified SHA256 784b07be1c4f8fff6fd448490f410649a1ca6a6c9256f9cd01dc39720b41cc25. Full process exit unloaded the separate research DLL; neither native worker is active, and that DLL was not configured for startup. Next check a fresh normal fight for stable movement before entering Photo Mode or arming any further diagnostic. Hand-blood investigation remains unresolved; previous external/live UV negatives were confounded by incomplete coverage or unverified GPU invalidation.
+
 ### 2026-12-11, PID29876: automatic gloves work; live wider-UV probe
 
 The user confirmed no gloves worked on this fresh launch. The new DLL hash matched the staged build, and the log showed requested=1 immediately reaching Ready (state3), followed by a scan/Ready refresh. No manual Lua recovery was used in this process. This is one successful live verification of the revised automatic worker.
