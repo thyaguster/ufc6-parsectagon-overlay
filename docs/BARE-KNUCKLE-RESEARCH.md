@@ -2,6 +2,12 @@
 
 ## 2026-12-10: resumed Southpaw investigation
 
+### 2026-12-11, PID26496: candidate loaded; selector glove-scan gate
+
+The next Southpaw game process loaded the complete hand-UV candidate: independent read-only mesh capture and offline comparison verified SHA256 ff5fd021b3ddd2731982f92a25d9317e37d99bac54acffb4fa1c3e4c2c367e7c, with all 1,574 selected vertices per arm matching their replacements and the entire vertex buffer matching the prepared candidate. Thus the Patch diagnostic now reaches the loaded body mesh. No temporary blood values have yet been applied in this process.
+
+The user reported gloves still present in fighter selection. The log showed removal initially requested=0, then requested=1, Scanning and Waiting. Read-only rediscovery validated six original copies of each function (all 18 targets still unpatched). The installed worker's independently opcode-validated runtime probe observed revision=1 and in_fight=1 in all 25 samples. With the user's clarification that the check was in fighter selection, this establishes that the fight-ready gate also blocks scanning there; it does not prove a scanner-signature defect or explain every earlier failure. The guarded recovery helper revalidated and applied all 18 Lua-data changes, saved exact original bytes, and reread replacements. A fresh fighter build is required; the user was instructed to leave and reopen selection. This is a session recovery, not a deployed fix for the automatic switch. Captures: installed-glove-state-pid26496.json, lua-bareknuckle-validation-pid26496.json, lua-bareknuckle-patches-pid26496.json and mesh-capture-pid26496/live-hand-uv-verification.json. The Patch diagnostic remains installed and must be restored after the coverage experiment.
+
 ### PID18584: base UV diagnostic overridden by Patch mesh
 
 After the user entered a fresh fight, read-only capture found the same 15,260-vertex, 13-stream body mesh. Its complete 1,159,760-byte vertex buffer still had the original SHA256 ed9c7c85caf54b4a72b4d061cb1d30f10ecdefc91ee5b19a1d0aff6b2abd0d5a, while a separate disk check confirmed the base Data UV replacements remained installed. The diagnostic therefore did not reach this loaded mesh; no visual blood conclusion can be drawn from that launch. The automatic glove-removal worker had reached Ready, and all four captured arm/fist blood fields were zero. No temporary blood values were written in this session.
