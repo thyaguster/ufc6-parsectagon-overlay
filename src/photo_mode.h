@@ -16,6 +16,8 @@ int photo_mode_stop_pending(void);
 void photo_mode_snapshot(PhotoSnapshot *out);
 void photo_mode_fpv_set(int target);
 int photo_mode_fpv_get(void);
+/* Swap Fighter 1 and Fighter 2. Returns the new fighter, or 0 when neither is followed. */
+int photo_mode_fpv_switch_fighter(void);
 void photo_mode_fpv_adjust(float pitch_deg,float height_offset_m,float fwd_offset_m,int fov_deg,float grapple_dist_m);
 void photo_mode_fpv_get_tune(float *pitch_deg,float *height_offset_m,float *fwd_offset_m,int *fov_deg,float *grapple_dist_m);
 void photo_mode_fpv_set_extras(int hide_head,int auto_trigger);

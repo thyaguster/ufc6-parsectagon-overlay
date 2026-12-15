@@ -3,10 +3,10 @@
 #include <wchar.h>
 #include <stdio.h>
 #include <string.h>
-const wchar_t *binding_names[BIND_COUNT]={L"Open overlay",L"Take screenshot",L"Cheats",L"Settings",L"Savegame backup",L"Restart game",L"Quit game",L"Restart PC",L"Shut down PC",L"Photo Mode",L"Search features",L"Fight speed",L"Live camera",L"Hide game HUD",L"Photo: next page",L"HUD panel style",L"HUD glass level"};
-static const wchar_t *binding_ids[BIND_COUNT]={L"Open",L"Screenshot",L"Cheats",L"Settings",L"Backup",L"RestartGame",L"QuitGame",L"RestartPC",L"ShutdownPC",L"PhotoMode",L"Search",L"FightSpeed",L"LiveCamera",L"HideGameHud",L"PhotoPage",L"HudStyle",L"HudGlass"};
-static const uint32_t binding_defaults[BIND_COUNT]={[BIND_PHOTO]=VK_F9,[BIND_SEARCH]=KEY_CTRL|'F',[BIND_FIGHT_SPEED]=VK_F2,[BIND_CAMERA]=VK_F3,[BIND_HIDE_HUD]=VK_F8,[BIND_PHOTO_PAGE]=VK_F8,[BIND_HUD_STYLE]=KEY_SHIFT|VK_F4,[BIND_HUD_GLASS]=VK_F4};
-int binding_scope(int action){return action==BIND_FIGHT_SPEED||action==BIND_CAMERA||action==BIND_HIDE_HUD?BIND_IN_FIGHT:action==BIND_PHOTO_PAGE?BIND_IN_PHOTO:BIND_EVERYWHERE;}
+const wchar_t *binding_names[BIND_COUNT]={L"Open overlay",L"Take screenshot",L"Cheats",L"Settings",L"Savegame backup",L"Restart game",L"Quit game",L"Restart PC",L"Shut down PC",L"Photo Mode",L"Search features",L"Fight speed",L"Live camera",L"Hide game HUD",L"Photo: next page",L"HUD panel style",L"HUD glass level",L"FPV head feel",L"FPV hide head",L"FPV switch fighter"};
+static const wchar_t *binding_ids[BIND_COUNT]={L"Open",L"Screenshot",L"Cheats",L"Settings",L"Backup",L"RestartGame",L"QuitGame",L"RestartPC",L"ShutdownPC",L"PhotoMode",L"Search",L"FightSpeed",L"LiveCamera",L"HideGameHud",L"PhotoPage",L"HudStyle",L"HudGlass",L"FpvHeadFeel",L"FpvHideHead",L"FpvSwitchFighter"};
+static const uint32_t binding_defaults[BIND_COUNT]={[BIND_PHOTO]=VK_F9,[BIND_SEARCH]=KEY_CTRL|'F',[BIND_FIGHT_SPEED]=VK_F2,[BIND_CAMERA]=VK_F3,[BIND_HIDE_HUD]=VK_F8,[BIND_PHOTO_PAGE]=VK_F8,[BIND_HUD_STYLE]=KEY_SHIFT|VK_F4,[BIND_HUD_GLASS]=VK_F4,[BIND_FPV_FEEL]=VK_F5,[BIND_FPV_HEAD]=VK_F6,[BIND_FPV_SWITCH]=VK_F7};
+int binding_scope(int action){return action==BIND_FIGHT_SPEED||action==BIND_CAMERA||action==BIND_HIDE_HUD||(action>=BIND_FPV_FEEL&&action<=BIND_FPV_SWITCH)?BIND_IN_FIGHT:action==BIND_PHOTO_PAGE?BIND_IN_PHOTO:BIND_EVERYWHERE;}
 const wchar_t *theme_choices[8]={L"From config",L"Green",L"Blue",L"Red",L"Purple",L"Amber",L"Parsectagon",L"Back"};
 const wchar_t *master_preset_names[PRESET_COUNT]={L"Custom",L"Parsectagon Apex",L"Octagon Pill",L"Championship Solid",L"Stealth Island",L"Classic Box",L"Side Blade",L"Bottom Dock",L"Bento Deck",L"Broadcast Card",L"Octagon Hub",L"Top Drop Ribbon",L"Top Bar + Flyout",L"Top Bento Deck",L"★ Dynamic Octagon"};
 const wchar_t *layout_style_names[LAYOUT_COUNT]={L"Classic Box",L"Top Bar",L"Floating Island",L"Side Blade",L"Bottom Dock",L"Bento Deck",L"Broadcast Card",L"Octagon Hub",L"Top Drop Ribbon",L"Top Bar + Flyout",L"Top Bento Deck",L"Dynamic Octagon"};

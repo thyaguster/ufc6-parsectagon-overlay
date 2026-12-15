@@ -52,7 +52,7 @@ class UploadTest(unittest.TestCase):
                     self.assertEqual(send_report(report, url, token)['matchId'], 'test-match')
                     send_report(report, url, token)
                 self.assertEqual([x['reportStage'] for x in Handler.captures], ['result', 'complete'])
-                self.assertTrue(all('overlayChanges' not in x for x in Handler.captures))
+                self.assertTrue(all(x['overlayChanges'] == {'noDamage': True} for x in Handler.captures))
                 self.assertIn('overlayChanges', report.read_text())
         finally:
             server.shutdown()

@@ -1,6 +1,8 @@
-param([switch]$NoLobby)
+param([switch]$NoLobby, [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
+if ($SkipTests) { Write-Warning 'Packaging without running the tests.' }
+else { & (Join-Path $PSScriptRoot 'build.ps1') -NoLobby:$NoLobby -Test }
 & (Join-Path $PSScriptRoot 'build.ps1') -NoLobby:$NoLobby
 $version = (Get-Content -LiteralPath 'dist\release.json' -Raw | ConvertFrom-Json).version
 & (Join-Path $PSScriptRoot 'build-setup.ps1')

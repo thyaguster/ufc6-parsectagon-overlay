@@ -46,6 +46,10 @@ if (-not $Test) {
     if (Test-Path -LiteralPath (Join-Path $root 'ufc4\build.ps1')) {
         & (Join-Path $root 'ufc4\build.ps1'); if ($LASTEXITCODE) { throw 'UFC 4 build failed' }
     }
+    # Not packaged yet, but it shares this source, so a missing stub must fail here.
+    if (Test-Path -LiteralPath (Join-Path $root 'ufc3\build.ps1')) {
+        & (Join-Path $root 'ufc3\build.ps1'); if ($LASTEXITCODE) { throw 'UFC 3 build failed' }
+    }
     $manifest = [ordered]@{
         version = '0.9.97'
         parsec_engine_sha256 = 'd65bb89742d4fbaa6d57fde7a97eab7ed34ff4e6b5b0ae2213d6476d19c7c049'

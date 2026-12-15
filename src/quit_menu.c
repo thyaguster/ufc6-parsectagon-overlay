@@ -4543,6 +4543,24 @@ static int run_quick_binding(int id){
         if(changed)save_settings();
         return 1;
     }
+    if(id==BIND_FPV_FEEL||id==BIND_FPV_HEAD||id==BIND_FPV_SWITCH){
+        EnterCriticalSection(&lock);int ready=!menu.visible&&!menu.photo_active;LeaveCriticalSection(&lock);
+        if(!ready||!photo_mode_fpv_active())return 1;
+        if(id==BIND_FPV_FEEL){
+            static const wchar_t *names[]={L"FPV head feel: Gimbal",L"FPV head feel: Natural",L"FPV head feel: Helmet Cam"};
+            value=(photo_mode_fpv_get_feel()+1)%3;photo_mode_fpv_set_feel(value);
+            EnterCriticalSection(&lock);menu.fpv_head_feel=value;LeaveCriticalSection(&lock);
+            status_with_key(names[value],id);
+        }else if(id==BIND_FPV_HEAD){
+            int automatic=0;photo_mode_fpv_get_extras(&value,&automatic);value=!value;photo_mode_fpv_set_extras(value,automatic);
+            EnterCriticalSection(&lock);menu.fpv_hide_head=value;LeaveCriticalSection(&lock);
+            status_with_key(value?L"FPV head: Hidden":L"FPV head: Visible",id);
+        }else if((value=photo_mode_fpv_switch_fighter())!=0){
+            EnterCriticalSection(&lock);if(menu.fpv_mode==1||menu.fpv_mode==2)menu.fpv_mode=value;LeaveCriticalSection(&lock);
+            status_with_key(value==2?L"Camera: Fighter 2 FPV":L"Camera: Fighter 1 FPV",id);
+        }
+        return 1;
+    }
     return id==BIND_PHOTO_PAGE; /* Consumed by the photo input poll. */
 }
 static void run_binding(int id){

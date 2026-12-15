@@ -26,22 +26,25 @@ namespace UFC6OverlaySetup {
             "Savegame backup", "Restart game", "Quit game", "Restart PC",
             "Shut down PC", "Photo Mode", "Search features",
             "Fight speed", "Live camera", "Hide game HUD", "Photo: next page",
-            "HUD panel style", "HUD glass level"
+            "HUD panel style", "HUD glass level", "FPV head feel", "FPV hide head",
+            "FPV switch fighter"
         };
         public static readonly string[] BindingIds = {
             "Open", "Screenshot", "Cheats", "Settings",
             "Backup", "RestartGame", "QuitGame", "RestartPC",
             "ShutdownPC", "PhotoMode", "Search",
             "FightSpeed", "LiveCamera", "HideGameHud", "PhotoPage",
-            "HudStyle", "HudGlass"
+            "HudStyle", "HudGlass", "FpvHeadFeel", "FpvHideHead",
+            "FpvSwitchFighter"
         };
         // Same defaults and order as src/overlay_preferences.c.
         static readonly uint[] BindingDefaults = {
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0x78, 0x0146,
-            0x71, 0x72, 0x77, 0x77, KeyShift | 0x73, 0x73
+            0x71, 0x72, 0x77, 0x77, KeyShift | 0x73, 0x73,
+            0x74, 0x75, 0x76
         };
         // 1 = in a fight, 2 = in Photo Mode. Actions that never overlap may share a key.
-        static int BindingScope(int i) { return i >= 11 && i <= 13 ? 1 : i == 14 ? 2 : 3; }
+        static int BindingScope(int i) { return i >= 11 && i <= 13 || i >= 17 ? 1 : i == 14 ? 2 : 3; }
         int KeyConflict(int action, uint key) {
             for (int i = 0; i < Keybinds.Length; i++)
                 if (i != action && key != 0 && Keybinds[i] == key && (BindingScope(i) & BindingScope(action)) != 0) return i;
@@ -416,7 +419,7 @@ namespace UFC6OverlaySetup {
                     FpvGrappleDist = 0.80f
                 };
                 cfg.FpvPresets.Add(new FpvPreset { Name = "My Cam", FovDeg = 98, PitchDeg = -3f, HeightM = 0.05f, FwdM = 0.10f, GrappleDist = 0.55f });
-                cfg.Keybinds[0] = 0x76; // F7
+                cfg.Keybinds[0] = 0x76; cfg.Keybinds[19] = 0; // F7 opens the overlay instead of switching fighter
                 cfg.Keybinds[11] = 0x72; cfg.Keybinds[12] = 0x71; // swap fight speed and live camera
                 foreach (string target in OverlayConfig.TargetFolders(root)) cfg.SaveToFolder(target);
 

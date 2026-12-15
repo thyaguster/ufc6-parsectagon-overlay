@@ -323,7 +323,9 @@ static void draw_fpv_hud(HDC dc,RECT r){
  RECT tag={card.right-104,card.top+10,card.right-14,card.top+36};
  text(dc,font_small,eye_ok?L"Eye-Lock":f_lbl,tag,eye_ok?RGB(120,240,175):paint_theme.accent,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
  RECT row_h={card.left+16,card.top+40,card.right-16,card.top+64};
- text(dc,font_small,L"Head (F6) / Feel (F5)",row_h,paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+ wchar_t head_key[40],feel_key[40],keys_label[110];binding_hint(BIND_FPV_HEAD,head_key,40);binding_hint(BIND_FPV_FEEL,feel_key,40);
+ swprintf(keys_label,110,L"Head%ls%ls%ls / Feel%ls%ls%ls",head_key[0]?L" (":L"",head_key,head_key[0]?L")":L"",feel_key[0]?L" (":L"",feel_key,feel_key[0]?L")":L"");
+ RECT keys_row=row_h;keys_row.right-=110;text(dc,font_small,keys_label,keys_row,paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
  wchar_t hf[40];swprintf(hf,40,L"%ls \x00B7 %ls",hide_head?L"Off":L"On",feel_lbl);
  text(dc,font_small,hf,row_h,hide_head?RGB(120,240,175):RGB(255,255,255),DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
  int y=card.top+70;

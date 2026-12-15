@@ -54,8 +54,6 @@ def send_report(path: Path, base_url: str, token: str) -> dict:
     capture = json.loads(raw)
     if capture.get("schema") != 1 or not capture.get("id") or not isinstance(capture.get("result"), dict):
         raise ValueError("Invalid fight report")
-    # Recorded for the player only until the server documents a field for it.
-    capture.pop("overlayChanges", None)
     digest = hashlib.sha256(raw).hexdigest()
     marker = path.with_suffix(path.suffix + ".upload.json")
     if marker.is_file():

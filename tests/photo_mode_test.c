@@ -112,6 +112,9 @@ int main(void){
  reset();update((uintptr_t)o,0);freeze_toggle();assert(frozen);photo_mode_poll(0,0,NULL);assert(!frozen&&*(float*)(time_mem+0x28)==1.25f);update((uintptr_t)o,0);assert(state==3);
  reset();update((uintptr_t)o,0);published_input.right=1;photo_mode_poll(1,1,&published_input);assert(published_input.right==0);commands=PHOTO_STOP;update((uintptr_t)o,0);assert(state==3);
  reset();update((uintptr_t)o,0);fixture_now+=1100;update((uintptr_t)o,0);assert(state==3&&!photo_mode_blocks_input());
+ fpv_target=0;fpv_manual_target=0;assert(photo_mode_fpv_switch_fighter()==0&&photo_mode_fpv_get()==0);
+ fpv_target=1;fpv_manual_target=1;assert(photo_mode_fpv_switch_fighter()==2&&photo_mode_fpv_get()==2&&fpv_manual_target==2&&fpv_preferred_fighter==2);
+ assert(photo_mode_fpv_switch_fighter()==1);fpv_target=3;assert(photo_mode_fpv_switch_fighter()==0&&photo_mode_fpv_get()==3);fpv_target=0;fpv_manual_target=0;fpv_preferred_fighter=1;
  test_hud();test_hud_pages();
  puts("PASS: guarded HUD packet suppression preserves native bookkeeping, real counts and state commands; HUD default/toggle, both draw routes, menu visibility stability and explicit/focus/exit/stale-input restoration, foreign-owner forwarding and six arguments; native camera entry, movement/FOV/reset, frozen real-time movement, focus/timeout/exit restoration, external ownership and invalid identities.");return 0;
 }

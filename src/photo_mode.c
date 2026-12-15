@@ -96,12 +96,6 @@ static void fpv_poll_keys(void){
  if(GetAsyncKeyState(VK_OEM_6)&0x8000){fpv_fwd_m+=0.05f;changed=1;}
  if(GetAsyncKeyState(VK_OEM_4)&0x8000){fpv_fwd_m-=0.05f;changed=1;}
  if((GetAsyncKeyState(VK_END)&0x8000)&&now-fpv_key_tick>=250){fpv_wobble=(fpv_wobble+1)&3;changed=1;}
- if((GetAsyncKeyState(VK_F5)&0x8000)&&now-fpv_key_tick>=250){fpv_head_feel=(fpv_head_feel+1)%3;changed=1;}
- if((GetAsyncKeyState(VK_F6)&0x8000)&&now-fpv_key_tick>=250){fpv_hide_head=!fpv_hide_head;changed=1;}
- if((GetAsyncKeyState(VK_F7)&0x8000)&&now-fpv_key_tick>=250){
-  int cur=(int)InterlockedCompareExchange(&fpv_target,0,0);
-  if(cur==1||cur==2){int nxt=cur==1?2:1;fpv_preferred_fighter=nxt;if(fpv_manual_target)fpv_manual_target=nxt;InterlockedExchange(&fpv_target,nxt);fpv_key_tick=now;}
- }
  if(GetAsyncKeyState(VK_HOME)&0x8000){fpv_pitch_deg=0.f;fpv_height_m=0.f;fpv_fwd_m=0.f;changed=1;}
  if(changed){
   if(fpv_pitch_deg<-85.f)fpv_pitch_deg=-85.f;
@@ -765,6 +759,11 @@ void photo_mode_fpv_set(int target){
  if(target)fpv_request_scan();
 }
 int photo_mode_fpv_get(void){return (int)InterlockedCompareExchange(&fpv_target,0,0);}
+int photo_mode_fpv_switch_fighter(void){
+ int current=photo_mode_fpv_get();if(current!=1&&current!=2)return 0;
+ int next=3-current;fpv_preferred_fighter=next;if(fpv_manual_target)fpv_manual_target=next;
+ InterlockedExchange(&fpv_target,next);return next;
+}
 void photo_mode_fpv_set_extras(int hide_head,int auto_trigger){
  fpv_hide_head=hide_head?1:0;
  fpv_auto_trigger=(auto_trigger>=0&&auto_trigger<=3)?auto_trigger:0;

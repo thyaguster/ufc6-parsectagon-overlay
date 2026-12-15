@@ -43,7 +43,8 @@ int wmain(int argc,wchar_t **argv){
  assert(DeleteFileW(ini));preferences_load(&loaded,ini,0xc08);
  assert(loaded.actions[BIND_FIGHT_SPEED].key==VK_F2&&loaded.actions[BIND_CAMERA].key==VK_F3&&loaded.actions[BIND_HIDE_HUD].key==VK_F8&&loaded.actions[BIND_PHOTO_PAGE].key==VK_F8);
  assert(loaded.actions[BIND_HUD_STYLE].key==(KEY_SHIFT|VK_F4)&&loaded.actions[BIND_HUD_GLASS].key==VK_F4&&loaded.actions[BIND_PHOTO].key==VK_F9);
- assert(!binding_set(&loaded,BIND_CAMERA,1,VK_F2));assert(!binding_set(&loaded,BIND_PHOTO_PAGE,1,VK_F4));assert(binding_set(&loaded,BIND_PHOTO_PAGE,1,VK_F2));
+ assert(loaded.actions[BIND_FPV_FEEL].key==VK_F5&&loaded.actions[BIND_FPV_HEAD].key==VK_F6&&loaded.actions[BIND_FPV_SWITCH].key==VK_F7);
+ assert(!binding_set(&loaded,BIND_CAMERA,1,VK_F2));assert(!binding_set(&loaded,BIND_CHEATS,1,VK_F5));assert(!binding_set(&loaded,BIND_PHOTO_PAGE,1,VK_F4));assert(binding_set(&loaded,BIND_PHOTO_PAGE,1,VK_F2));
  assert(WritePrivateProfileStringW(L"Keybinds",L"LiveCameraKey",L"0x71",ini));assert(WritePrivateProfileStringW(L"Keybinds",L"ScreenshotKey",L"0x77",ini));preferences_load(&loaded,ini,0xc08);
  assert(loaded.actions[BIND_CAMERA].key==VK_F2&&!loaded.actions[BIND_FIGHT_SPEED].key);
  assert(loaded.actions[BIND_SCREENSHOT].key==VK_F8&&!loaded.actions[BIND_HIDE_HUD].key&&loaded.actions[BIND_PHOTO_PAGE].key==(KEY_SHIFT|VK_F8));

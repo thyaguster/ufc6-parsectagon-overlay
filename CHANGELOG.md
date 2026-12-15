@@ -11,6 +11,7 @@
 - The lobby upload key is only sent over HTTPS (or to this computer) and never follows a redirect to another server.
 - Overlay logs are limited to 2 MB, with one older copy kept as `.old`.
 - The UFC 3 overlay builds again. It was missing functions added to the shared code.
+- `build.ps1` also builds UFC 3, and `package.ps1` runs all tests before packaging (`-SkipTests` skips them).
 - `build.ps1` rebuilds `ufc6_menu_icons.exe` when its sources change, so an old helper cannot ship with a new overlay.
 
 - In Photo Mode one key press no longer does two things. F9 only leaves Photo Mode, and F4 only changes the glass level. The panel style moved from F9 to Shift+F4.
@@ -19,9 +20,9 @@
 - The Configurator can save when a key you chose earlier is also a default for another action.
 
 ### Added
-- **Change the quick keys:** Settings > Keybinds and the Configurator now include Fight speed (F2), Live camera (F3), Hide game HUD (F8), Photo: next page (F8), HUD panel style (Shift+F4) and HUD glass level (F4). In the overlay they also accept controller combos. On-screen hints show the keys you choose.
+- **Change the quick keys:** Settings > Keybinds and the Configurator now include Fight speed (F2), Live camera (F3), Hide game HUD (F8), Photo: next page (F8), HUD panel style (Shift+F4), HUD glass level (F4), FPV head feel (F5), FPV hide head (F6) and FPV switch fighter (F7). In the overlay they also accept controller combos. On-screen hints show the keys you choose.
 - Keys you already assigned are kept. If one was also a quick key, that quick action starts unassigned.
-- Fight reports saved on this PC list the overlay options that were active during the fight, such as infinite stamina or a changed speed. This is not uploaded.
+- Fight reports saved on this PC list the overlay options that were active during the fight, such as infinite stamina or a changed speed. With a linked account the list is uploaded too, and Parsectagon marks the fight as modified.
 
 ### Changed
 - Icon packs credit KLPS as their creator.

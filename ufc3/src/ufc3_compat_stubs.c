@@ -117,6 +117,7 @@ void photo_mode_fpv_get_tune(float *pitch_deg, float *height_offset_m, float *fw
 }
 int photo_mode_fpv_diag(void) { return 0; }
 int photo_mode_fpv_active(void) { return 0; }
+int photo_mode_fpv_switch_fighter(void) { return 0; }
 int photo_mode_fpv_eye_locked(void) { return 0; }
 void photo_mode_fpv_get_extras(int *hide_head, int *auto_trigger) { if (hide_head) *hide_head = 1; if (auto_trigger) *auto_trigger = 0; }
 void photo_mode_fpv_set_extras(int hide_head, int auto_trigger) { (void)hide_head; (void)auto_trigger; }
