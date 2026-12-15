@@ -8,6 +8,9 @@ import json
 from http.server import BaseHTTPRequestHandler,HTTPServer
 from threading import Thread
 
+from menu_pages import P,S
+from overlay_ini import ini_text
+
 parser=argparse.ArgumentParser()
 parser.add_argument("folder",type=Path)
 parser.add_argument("--reload",action="store_true")
@@ -79,7 +82,7 @@ if args.lobby_live or args.lobby_one_room or args.lobby_empty or args.lobby_stag
         def log_message(self,*_):pass
     lobby_server=HTTPServer(("127.0.0.1",0),LobbyHandler)
     Thread(target=lobby_server.serve_forever,daemon=True).start()
-    (folder/"ufc6-quit-menu.test.ini").write_text(f"[Menu]\nLobbyServerURL=http://127.0.0.1:{lobby_server.server_port}\nButtonIcons={'PlayStation' if args.lobby_playstation else 'Xbox'}\n")
+    (folder/"ufc6-quit-menu.test.ini").write_text(f"[Menu]\nLobbyServerURL=http://127.0.0.1:{lobby_server.server_port}\nButtonIcons={'PlayStation' if args.lobby_playstation else 'Xbox'}\nAutoDetectInputIcons=0\n")
 if args.reset:
     (folder/"ufc6-quit-menu.test.ini").write_text("[Menu]\nButtonIcons=Xbox\nOpeningShortcut=0xc08\nUIScale=100\n")
 if args.lobby_unavailable:
@@ -120,12 +123,26 @@ dll.Ufc6RenderMenu.argtypes=[c.c_void_p,w.DWORD];dll.Ufc6RenderMenu.restype=w.BO
 
 
 def press(button):
-    if not (args.decision_replays or args.decision_replays_reload or args.startup or args.startup_reload or args.avatar or args.appearance or args.appearance_reload or args.window or args.window_reload) and button==0x4000 and ((dll.MenuTestSnapshot()>>12)&31)==0 and (dll.MenuTestSnapshot()&15)==6:
+    if not (args.decision_replays or args.decision_replays_reload or args.startup or args.startup_reload or args.avatar or args.appearance or args.appearance_reload or args.window or args.window_reload) and button==0x4000 and dll.MenuTestPage()==P.MAIN and (dll.MenuTestSnapshot()&15)==6:
         dll.MenuTestLegacySettings();pump(.08);return
     dll.MenuTestButton(button,1);dll.MenuTestButton(button,0);pump(.06)
     # Older scenarios navigate directly between Cheats and Settings.
-    if ((button==0x40 and (dll.MenuTestSnapshot()&15)==4) or (button==0x10 and (dll.MenuTestSnapshot()&15)==5)) and ((dll.MenuTestSnapshot()>>12)&31)==0:
+    if ((button==0x40 and (dll.MenuTestSnapshot()&15)==4) or (button==0x10 and (dll.MenuTestSnapshot()&15)==5)) and dll.MenuTestPage()==P.MAIN:
         for _ in range(2):dll.MenuTestButton(button,1);dll.MenuTestButton(button,0);pump(.06)
+
+
+def to_row(want):
+    for _ in range(64):
+        if dll.MenuTestSelection()==want:return
+        press(0x40)
+    raise AssertionError(f"Row {want} is not reachable on page {dll.MenuTestPage()}")
+
+
+def to_setting(want):
+    for _ in range(64):
+        if dll.MenuTestSetting()==want:return
+        press(0x40)
+    raise AssertionError(f"Setting {want} is not reachable on page {dll.MenuTestPage()}")
 
 
 def render(name,viewport=(2560,1440)):
@@ -169,22 +186,22 @@ try:
         dll.MenuTestLayoutStyle(1)
         dll.MenuTestButton(0x40,1);dll.MenuTestButton(0x40,0);pump(.08)
         dll.MenuTestButton(0x4000,1);dll.MenuTestButton(0x4000,0);pump(.08)
-        assert dll.MenuTestPage()==17,dll.MenuTestPage()
+        assert dll.MenuTestPage()==P.APPEARANCE,dll.MenuTestPage()
         render("new-ui-appearance.png")
         press(0x2000)
-        assert dll.MenuTestPage()==16,dll.MenuTestPage()
+        assert dll.MenuTestPage()==P.SETTINGS_HOME,dll.MenuTestPage()
         render("new-ui-settings.png")
-        for index,name,page in ((1,"controls",18),(2,"game",19),(3,"files",20),(4,"performance",25)):
+        for index,name,page in ((1,"controls",P.CONTROLS),(2,"game",P.GAME_SETTINGS),(3,"files",P.TOOLS),(4,"performance",P.PERFORMANCE)):
             while (dll.MenuTestSnapshot()&15)!=index:press(0x40)
             press(0x4000)
             assert dll.MenuTestPage()==page,(name,dll.MenuTestPage())
             render(f"new-ui-{name}.png")
             press(0x2000)
-            assert dll.MenuTestPage()==16,dll.MenuTestPage()
+            assert dll.MenuTestPage()==P.SETTINGS_HOME,dll.MenuTestPage()
         dll.MenuTestWelcome(0);pump(.08)
         render("new-ui-welcome.png")
         press(0x4000)
-        assert dll.MenuTestPage()==0,dll.MenuTestPage()
+        assert dll.MenuTestPage()==P.MAIN,dll.MenuTestPage()
         print("PASS: all new UI tabs and settings categories render without clipping.")
         raise SystemExit(0)
     assert dll.MenuTestSnapshot()&0x100
@@ -199,22 +216,22 @@ try:
         for _ in range(60):
             if dll.MenuTestLobbyStatus()==1:break
             pump(.1)
-        if dll.MenuTestPage()==36:
+        if dll.MenuTestPage()==P.LOBBY_HOME:
             assert dll.MenuTestLobbyClick(100,850);pump(.05)
-        assert dll.MenuTestPage()==34 and dll.MenuTestLobbyStatus()==1 and dll.MenuTestLobbyCount()==(0 if args.lobby_empty or args.lobby_account else 1 if args.lobby_one_room else 6 if args.lobby_staged else 8),(dll.MenuTestPage(),dll.MenuTestLobbyStatus(),dll.MenuTestLobbyCount())
+        assert dll.MenuTestPage()==P.LOBBY and dll.MenuTestLobbyStatus()==1 and dll.MenuTestLobbyCount()==(0 if args.lobby_empty or args.lobby_account else 1 if args.lobby_one_room else 6 if args.lobby_staged else 8),(dll.MenuTestPage(),dll.MenuTestLobbyStatus(),dll.MenuTestLobbyCount())
         if not args.lobby_staged:
             # Keep the older compact-layout hit tests; the production entry now
             # uses the same full viewport as the Online-tab takeover.
             dll.MenuTestLobbyCompact()
         if args.lobby_staged:
             dll.MenuTestLobbyHome();pump(.05);render("parsectagon-home-preview.png");assert dll.MenuTestLobbyClick(100,850);pump(.05)
-            assert dll.MenuTestPage()==34,"Browse All should open the room board"
+            assert dll.MenuTestPage()==P.LOBBY,"Browse All should open the room board"
         if args.lobby_account:
             press(0x0010);press(0x0080);press(0x4000)
-            assert dll.MenuTestPage()==35,dll.MenuTestPage()
+            assert dll.MenuTestPage()==P.LOBBY_ACCOUNT,dll.MenuTestPage()
             render("parsectagon-account-preview.png")
             press(0x2000)
-            assert dll.MenuTestPage()==34,dll.MenuTestPage()
+            assert dll.MenuTestPage()==P.LOBBY,dll.MenuTestPage()
             print("PASS: account page renders without clipping and returns to lobby.")
             raise SystemExit(0)
         if args.lobby_staged:
@@ -261,7 +278,7 @@ try:
             from PIL import ImageChops
             xbox=Image.open(folder/"fight-lobby-live.png").convert("RGBA")
             ps=Image.open(folder/"fight-lobby-playstation.png").convert("RGBA")
-            footer=(30,xbox.height-87,540,xbox.height-36)
+            footer=(300,xbox.height-90,540,xbox.height-52) # Only the A/B prompts; the port below also differs.
             assert ImageChops.difference(xbox.crop(footer).convert("RGB"),ps.crop(footer).convert("RGB")).getbbox(),"Controller prompt artwork must change with icon style"
         render("fight-lobby-small-viewport.png",(640,360))
         dll.MenuTestLobbyClick.argtypes=[c.c_int,c.c_int];dll.MenuTestLobbyClick.restype=c.c_int
@@ -274,14 +291,14 @@ try:
         dll.MenuTestStatus.argtypes=[w.LPCWSTR];dll.MenuTestStatus("Fight lobby refreshed.")
         render("fight-lobby-refreshed.png")
         for _ in range(10):dll.MenuTestButton(0x40,1);dll.MenuTestButton(0x40,0);pump(.06)
-        assert dll.MenuTestPage()==34
+        assert dll.MenuTestPage()==P.LOBBY
         render("fight-lobby-scrolled.png")
         pump(.15);assert dll.MenuTestLobbyClick(100,355),"Grid card should remain clickable after controller navigation"
         pump(.15)
         dll.MenuTestButton(0x4000,1);dll.MenuTestButton(0x4000,0);pump(.08)
         target=c.create_unicode_buffer(400);dll.MenuTestLobbyOpenURL(target,400)
         assert target.value==f"http://127.0.0.1:{lobby_server.server_port}/?room=room-1",target.value
-        assert dll.MenuTestPage()==34,"Browser handoff must not close the overlay or change the game page"
+        assert dll.MenuTestPage()==P.LOBBY,"Browser handoff must not close the overlay or change the game page"
         assert dll.MenuTestLobbyClick(100,273),"Region filter is clickable"
         assert dll.MenuTestLobbyCount()==3,"Europe filter should show three rooms"
         assert dll.MenuTestLobbyClick(340,273),"Host-rank filter is clickable"
@@ -302,58 +319,58 @@ try:
             dll.MenuTestButton(0x40,1);dll.MenuTestButton(0x40,0);pump(.06)
         assert dll.MenuTestSnapshot()&15==5
         dll.MenuTestButton(0x4000,1);dll.MenuTestButton(0x4000,0);pump(.08)
-        if dll.MenuTestPage()==36:
+        if dll.MenuTestPage()==P.LOBBY_HOME:
             assert dll.MenuTestLobbyClick(100,850);pump(.05)
-        assert dll.MenuTestPage()==34
+        assert dll.MenuTestPage()==P.LOBBY
         for _ in range(60):
             if dll.MenuTestLobbyStatus()==-1:break
             pump(.1)
         assert dll.MenuTestLobbyStatus()==-1,"Unreachable lobby must display a connection error"
         render("fight-lobby-unavailable.png")
         dll.MenuTestButton(0x2000,1);dll.MenuTestButton(0x2000,0);pump(.08)
-        if dll.MenuTestPage()==36:
+        if dll.MenuTestPage()==P.LOBBY_HOME:
             dll.MenuTestButton(0x2000,1);dll.MenuTestButton(0x2000,0);pump(.08)
-        assert dll.MenuTestPage()==0 and dll.MenuTestSnapshot()&0x100
+        assert dll.MenuTestPage()==P.MAIN and dll.MenuTestSnapshot()&0x100
         dll.MenuTestButton(0x4000,1);dll.MenuTestButton(0x4000,0);pump(.08)
-        if dll.MenuTestPage()==36:
+        if dll.MenuTestPage()==P.LOBBY_HOME:
             assert dll.MenuTestLobbyClick(100,850);pump(.05)
-        assert dll.MenuTestPage()==34,"Lobby must reopen after a failed poll"
+        assert dll.MenuTestPage()==P.LOBBY,"Lobby must reopen after a failed poll"
         dll.MenuTestButton(0x2000,1);dll.MenuTestButton(0x2000,0);pump(.08)
-        if dll.MenuTestPage()==36:
+        if dll.MenuTestPage()==P.LOBBY_HOME:
             dll.MenuTestButton(0x2000,1);dll.MenuTestButton(0x2000,0);pump(.08)
         dll.MenuTestButton(0x40,1);dll.MenuTestButton(0x40,0);pump(.06)
         dll.MenuTestButton(0x4000,1);dll.MenuTestButton(0x4000,0);pump(.08)
-        assert dll.MenuTestPage()==16,"Other overlay pages must remain usable when lobby is offline"
+        assert dll.MenuTestPage()==P.SETTINGS_HOME,"Other overlay pages must remain usable when lobby is offline"
         print("PASS: offline lobby error, Back/reopen and Settings navigation remain usable.")
         raise SystemExit(0)
     if args.welcome or args.welcome_current:
         dll.MenuTestWelcome.argtypes=[c.c_int]
         dll.MenuTestWelcome(int(args.welcome));pump(.1);render("welcome-old-version.png" if args.welcome else "welcome-current.png")
         press(0x4000)
-        assert (dll.MenuTestSnapshot()>>12)&31==0
+        assert dll.MenuTestPage()==P.MAIN
         k.GetPrivateProfileIntW.argtypes=[w.LPCWSTR,w.LPCWSTR,c.c_int,w.LPCWSTR]
         assert k.GetPrivateProfileIntW("Menu","WelcomeShown",0,str(folder/"ufc6-quit-menu.test.ini"))==1
         print("PASS: first-run panel, old-version notice, acknowledgement and unclipped rendering.")
         raise SystemExit(0)
     if args.avatar:
-        dll.MenuTestCapturePage(20,4,6,0);pump(.12)
+        dll.MenuTestCapturePage(P.GAME_SETTINGS,4,6,0);pump(.12)
         press(0x4000)
-        assert dll.MenuTestPage()==33
+        assert dll.MenuTestPage()==P.AVATAR_REPAIR
         render("avatar-repair-start.png")
         press(0x4000)
         render("avatar-repair-active.png")
         press(0x4000) # Finish the test repair before testing always-on readback.
-        dll.MenuTestCapturePage(31,4,1,0);pump(.12)
+        dll.MenuTestCapturePage(P.EXPERIMENTAL,4,1,0);pump(.12)
         press(0x4000)
-        assert dll.MenuTestPage()==34
+        assert dll.MenuTestPage()==P.AVATAR_ALWAYS
         render("avatar-always-off.png")
         press(0x40);press(0x4000)
         render("avatar-always-on.png")
         dll.MenuTestLayoutStyle(11)
-        dll.MenuTestCapturePage(20,4,6,0);pump(.12)
+        dll.MenuTestCapturePage(P.GAME_SETTINGS,4,6,0);pump(.12)
         render("avatar-game-settings-modern.png")
         press(0x4000)
-        assert dll.MenuTestPage()==33
+        assert dll.MenuTestPage()==P.AVATAR_REPAIR
         render("avatar-repair-modern.png")
         print("PASS: Game settings avatar repair, repair/finish steps and separate experimental always-on warning render without clipped text; no real settings changed.")
         raise SystemExit(0)
@@ -362,9 +379,8 @@ try:
         def saved_replay():return k.GetPrivateProfileIntW("Menu","OfferDecisionReplays",0,str(folder/"ufc6-quit-menu.test.ini"))
         for _ in range(4):press(0x40)
         press(0x4000);press(0x40);press(0x40);press(0x4000)
-        assert (dll.MenuTestSnapshot()>>12)&31==19
-        for _ in range(8):press(0x40)
-        assert dll.MenuTestSnapshot()&15==8
+        assert dll.MenuTestPage()==P.GAME_SETTINGS
+        to_setting(S.DECISION_REPLAY)
         assert saved_replay()==int(args.decision_replays_reload)
         render("decision-replays-loaded.png")
         press(0x4000)
@@ -377,8 +393,8 @@ try:
         def saved(name):return k.GetPrivateProfileIntW("Menu",name,0,str(folder/"ufc6-quit-menu.test.ini"))
         for _ in range(4):press(0x40)
         press(0x4000);press(0x40);press(0x40);press(0x4000)
-        assert (dll.MenuTestSnapshot()>>12)&31==19
-        for _ in range(3):press(0x40)
+        assert dll.MenuTestPage()==P.GAME_SETTINGS
+        to_setting(S.SKIP_SPLASHES)
         if args.startup_reload:
             assert saved("SkipStartupSplashes")==1 and saved("StartupSkipPopups")==0 and saved("SuppressOnlineNotices")==1
             assert saved("InstantReplayInFight")==1
@@ -397,11 +413,11 @@ try:
             assert saved("SkipStartupSplashes")==0 and saved("SuppressOnlineNotices")==0
             press(0x4000)
             assert saved("SkipStartupSplashes")==1 and saved("StartupSkipPopups")==1 and saved("SuppressOnlineNotices")==1
-            press(0x40);press(0x40);press(0x40);press(0x4000)
-            assert (dll.MenuTestSnapshot()>>12)&31==30
+            to_setting(S.EXPERIMENTAL);press(0x4000)
+            assert dll.MenuTestPage()==P.EXPERIMENTAL
             press(0x4000)
             assert saved("SkipStartupSplashes")==1 and saved("StartupSkipPopups")==0 and saved("SuppressOnlineNotices")==1
-            press(0x2000);press(0x40);press(0x40);press(0x40);press(0x4000)
+            press(0x2000);to_setting(S.INSTANT_REPLAY);press(0x4000)
             assert saved("InstantReplayInFight")==1
             pump(5.2);render("startup-options.png")
         print("PASS: experimental startup UI settings, font bounds and saved toggles; no game callbacks modified in test host.")
@@ -410,25 +426,26 @@ try:
         if args.window_reload:
             assert dll.MenuTestWindowSize()==2 and dll.MenuTestFontSize()==18
             print("PASS: taller window preference survives a fresh process.");raise SystemExit(0)
-        def page():return (dll.MenuTestSnapshot()>>12)&31
-        for _ in range(4):press(0x40)
-        press(0x4000);press(0x4000)
-        for _ in range(7):press(0x40)
-        assert page()==17 and dll.MenuTestSnapshot()&15==7
-        press(0x4000);assert dll.MenuTestWindowSize()==1 and dll.MenuTestVisibleRows()==9
-        render("appearance-expanded.png")
-        press(0x2000);press(0x2000);press(0x10);press(0x4000);assert page()==7
+        def page():return dll.MenuTestPage()
+        def window_size(want):
+            dll.MenuTestCapturePage(P.SETTINGS,0,0,0);pump(.12)
+            to_setting(S.WINDOW_SIZE)
+            for _ in range(3):
+                if dll.MenuTestWindowSize()==want:break
+                press(0x4000)
+            assert dll.MenuTestWindowSize()==want
+        def cheats():dll.MenuTestCapturePage(P.CHEATS,0,0,0);pump(.12);assert page()==P.CHEATS
+        width,height=w.DWORD(),w.DWORD()
+        window_size(1);assert dll.MenuTestVisibleRows()==9
+        render("settings-expanded.png");cheats()
         assert dll.MenuTestVisibleRows()==9 and dll.MenuTestFontSize()==18 and dll.MenuTestScale()==100
-        width,height=w.DWORD(),w.DWORD();dll.Ufc6MenuExtent(2560,1440,c.byref(width),c.byref(height));assert (width.value,height.value)==(570,468)
+        dll.Ufc6MenuExtent(2560,1440,c.byref(width),c.byref(height));assert (width.value,height.value)==(570,468)
         render("cheats-expanded.png")
-        press(0x2000);press(0x40);press(0x4000);press(0x4000)
-        for _ in range(7):press(0x40)
-        press(0x4000);assert dll.MenuTestWindowSize()==2
-        press(0x2000);press(0x2000);press(0x10);press(0x4000)
+        window_size(2);cheats()
         assert dll.MenuTestVisibleRows()==12 and dll.MenuTestFontSize()==18
         dll.Ufc6MenuExtent(2560,1440,c.byref(width),c.byref(height));assert (width.value,height.value)==(570,564)
         render("cheats-tall.png")
-        for _ in range(12):press(0x40)
+        to_row(14)
         render("cheats-tall-back.png")
         dll.Ufc6MenuExtent(640,360,c.byref(width),c.byref(height));assert width.value<=608 and height.value<=328
         render("cheats-tall-small-viewport.png",(640,360))
@@ -438,57 +455,54 @@ try:
         if args.appearance_reload:
             assert dll.MenuTestFontSize()==20 and dll.MenuTestBoxStyle()==4 and dll.MenuTestThemeChoice()==2
             print("PASS: font size, row style and theme survive a fresh process.");raise SystemExit(0)
-        def page():return (dll.MenuTestSnapshot()>>12)&31
-        def appearance_row(row):
-            for _ in range(10):
-                if (dll.MenuTestSnapshot()&15)==row:break
-                press(0x40)
-            assert (dll.MenuTestSnapshot()&15)==row
+        def page():return dll.MenuTestPage()
         for _ in range(4):press(0x40)
-        press(0x4000);assert page()==16;render("settings-categories.png")
-        press(0x4000);assert page()==17;render("appearance.png")
-        appearance_row(5);press(0x20);assert dll.MenuTestFontSize()==20
-        render("appearance-large-font.png")
-        appearance_row(6)
+        press(0x4000);assert page()==P.SETTINGS_HOME;render("settings-categories.png")
+        press(0x4000);assert page()==P.APPEARANCE;render("appearance.png")
+        # Font size and row shape live on the full settings list.
+        dll.MenuTestCapturePage(P.SETTINGS,0,0,0);pump(.12)
+        to_setting(S.FONT);press(0x20);assert dll.MenuTestFontSize()==20
+        to_setting(S.BOX_STYLE)
+        while dll.MenuTestBoxStyle():press(0x20)
         for style,label in [(1,"square"),(2,"outline"),(3,"pill"),(4,"octagon")]:
             press(0x20);assert dll.MenuTestBoxStyle()==style;render("appearance-"+label+".png")
-        appearance_row(3)
-        press(0x4000);assert page()==14
+        dll.MenuTestCapturePage(P.SETTINGS_HOME,0,0,0);pump(.12);press(0x4000)
+        assert page()==P.APPEARANCE;render("appearance-large-font.png")
+        to_setting(S.THEME)
+        press(0x4000);assert page()==P.THEME
         for _ in range(7):
             if (dll.MenuTestSnapshot()&15)==2:break
             press(0x40)
         assert (dll.MenuTestSnapshot()&15)==2
-        press(0x4000);press(0x2000);assert page()==17
-        appearance_row(8)
+        press(0x4000);press(0x2000);assert page()==P.APPEARANCE
+        to_setting(S.ICONS)
         press(0x4000);assert (dll.MenuTestSnapshot()>>4)&1==1
-        press(0x4000) # Keep the overlay icon choice; cancel the separate game-icon change.
-        press(0x2000);assert page()==16
-        press(0x40);press(0x4000);assert page()==18;render("controls.png")
-        press(0x4000);assert page()==12
-        press(0x40);press(0x4000);assert page()==13
+        press(0x2000);assert page()==P.SETTINGS_HOME
+        press(0x40);press(0x4000);assert page()==P.CONTROLS;render("controls.png")
+        press(0x4000);assert page()==P.KEYBINDS
+        press(0x40);press(0x4000);assert page()==P.BINDING
         press(0x40);press(0x4000)
         dll.MenuTestButton(0x4800,1);pump(.4);dll.MenuTestButton(0x4800,0);pump(.15)
         assert dll.MenuTestBinding(1,0)==0x4800
         render("shortcut-ps-symbols.png")
         for _ in range(4):press(0x2000)
-        assert page()==0;render("main-ps-icons-large-font.png")
+        assert page()==P.MAIN;render("main-ps-icons-large-font.png")
         press(0x4000);press(0x4000)
-        appearance_row(8)
+        to_setting(S.ICONS)
         press(0x80);assert not (dll.MenuTestSnapshot()>>4)&1 # Left cycles PlayStation back to Xbox.
-        press(0x4000)
         press(0x2000);press(0x2000);render("main-xbox-icons-large-font.png")
         press(0x4000);press(0x4000)
-        appearance_row(8)
-        press(0x4000);press(0x4000);press(0x2000);press(0x2000)
+        to_setting(S.ICONS)
+        press(0x4000);press(0x2000);press(0x2000)
 
         # Visit every settings category and return without losing the group.
-        for category,expected in [(2,19),(3,20)]:
+        for category,expected in [(2,P.GAME_SETTINGS),(3,P.TOOLS)]:
             while dll.MenuTestSnapshot()&15!=6:press(0x40)
             press(0x4000)
             for _ in range(category):press(0x40)
             press(0x4000);assert page()==expected
             render("game-launcher.png" if category==2 else "files-support.png")
-            press(0x2000);assert page()==16;press(0x2000)
+            press(0x2000);assert page()==P.SETTINGS_HOME;press(0x2000)
         dll.MenuTestStatus.argtypes=[w.LPCWSTR];dll.MenuTestStatus("Screenshot saved")
         dll.MenuTestToggle();pump(.12);assert not dll.MenuTestSnapshot()&0x100
         render("notification-screenshot.png")
@@ -501,7 +515,7 @@ try:
         raise SystemExit(0)
     elif args.bindings or args.bindings_reload:
         dll.MenuTestKey.argtypes=[c.c_int,c.c_int];dll.MenuTestBinding.argtypes=[c.c_int,c.c_int];dll.MenuTestBinding.restype=w.DWORD
-        def page():return (dll.MenuTestSnapshot()>>12)&31
+        def page():return dll.MenuTestPage()
         def key(vk,down):dll.MenuTestKey(vk,down);pump(.08)
         if args.bindings_reload:
             assert dll.MenuTestBinding(1,1)==0x17b and dll.MenuTestBinding(1,0)==0x802
@@ -512,9 +526,9 @@ try:
         for _ in range(4):press(0x40)
         press(0x4000)
         for _ in range(13):press(0x40)
-        assert page()==1 and dll.MenuTestSnapshot()&15==13
-        render("settings-keybinds.png");press(0x4000);assert page()==12
-        render("keybinds.png");press(0x40);press(0x4000);assert page()==13
+        assert page()==P.SETTINGS and dll.MenuTestSnapshot()&15==13
+        render("settings-keybinds.png");press(0x4000);assert page()==P.KEYBINDS
+        render("keybinds.png");press(0x40);press(0x4000);assert page()==P.BINDING
         render("binding-screenshot.png");press(0x4000)
         render("binding-key-recording.png");key(0x11,1);key(0x7b,1);key(0x7b,0);key(0x11,0)
         assert dll.MenuTestBinding(1,1)==0x17b
@@ -522,7 +536,7 @@ try:
         dll.MenuTestButton(0x802,1);pump(.4);dll.MenuTestButton(0x802,0);pump(.15)
         assert dll.MenuTestBinding(1,0)==0x802
         render("binding-screenshot-assigned.png")
-        press(0x2000);press(0x2000);press(0x2000);assert page()==0
+        press(0x2000);press(0x2000);press(0x2000);assert page()==P.MAIN
         render("main-action-keybind.png")
         dll.Ufc6ScreenshotCapability(1);key(0x11,1);key(0x7b,1)
         assert dll.Ufc6ScreenshotRequest()==1
@@ -535,19 +549,19 @@ try:
         dll.MenuTestButton(0x802,1);pump(.9);assert dll.Ufc6ScreenshotRequest()==1
         pump(.15);assert dll.Ufc6ScreenshotRequest()==0
         dll.MenuTestButton(0x802,0);pump(.08);dll.Ufc6ScreenshotResult(1)
-        dll.MenuTestInvokeBinding(6);pump(.15);assert page()==15 and dll.MenuTestSnapshot()&15==0
+        dll.MenuTestInvokeBinding(6);pump(.15);assert page()==P.QUIT and dll.MenuTestSnapshot()&15==0
         render("quit-keybind-confirm.png");press(0x2000)
-        for id,expected in [(5,2),(7,4),(8,3),(2,7),(3,1)]:
+        for id,expected in [(5,P.RESTART),(7,P.REBOOT),(8,P.SHUTDOWN),(2,P.CHEATS),(3,P.SETTINGS)]:
             dll.MenuTestInvokeBinding(id);pump(.15);assert page()==expected
             assert dll.MenuTestSnapshot()&0x100,"Hotkey must show a page, not execute exit/power"
         for _ in range(14):press(0x40)
-        press(0x4000);assert page()==14
+        press(0x4000);assert page()==P.THEME
         render("themes.png");press(0x40);press(0x40);press(0x4000)
         render("theme-blue.png")
         for _ in range(7):
             if (dll.MenuTestSnapshot()&15)==0:break
             press(0x10)
-        assert page()==14 and (dll.MenuTestSnapshot()&15)==0,(page(),dll.MenuTestSnapshot()&15)
+        assert page()==P.THEME and (dll.MenuTestSnapshot()&15)==0,(page(),dll.MenuTestSnapshot()&15)
         press(0x4000)
         cfg=folder/"ufc6-overlay-theme.cfg"
         k.WritePrivateProfileStringW.argtypes=[w.LPCWSTR,w.LPCWSTR,w.LPCWSTR,w.LPCWSTR]
@@ -589,39 +603,41 @@ try:
         raise SystemExit(0)
     elif args.game_icons:
 
-        def page():return (dll.MenuTestSnapshot()>>12)&31
+        def page():return dll.MenuTestPage()
         render("main-unclipped.png")
         for _ in range(4):press(0x40)
         press(0x4000);render("settings-overlay-icons.png")
-        for _ in range(10):press(0x40)
+        to_setting(S.GAME_ICONS)
         render("settings-game-icons.png")
-        press(0x4000);assert page()==9 and dll.MenuTestSnapshot()&15==2
+        # The settings row launches the separate icon tool and stays where it is.
+        press(0x4000);assert page()==P.SETTINGS and dll.MenuTestSetting()==S.GAME_ICONS
+        dll.MenuTestCapturePage(P.GAME_ICONS,0,2,0);pump(.12);assert page()==P.GAME_ICONS
         render("game-icons-ps.png")
-        press(0x10);press(0x10);press(0x4000);assert page()==10 and dll.MenuTestSnapshot()&15==0
+        press(0x10);press(0x10);press(0x4000);assert page()==P.GAME_ICONS_CONFIRM and dll.MenuTestSnapshot()&15==0
         render("game-icons-xbox-confirm.png")
-        press(0x4000);assert page()==9 and dll.MenuTestGameIcons()==1
+        press(0x4000);assert page()==P.GAME_ICONS and dll.MenuTestGameIcons()==1
         press(0x4000)
         press(0x40)
         press(0x4000)
-        assert page()==9 and dll.MenuTestGameIcons()==258,(page(),dll.MenuTestGameIcons(),dll.MenuTestSnapshot())
+        assert page()==P.GAME_ICONS and dll.MenuTestGameIcons()==258,(page(),dll.MenuTestGameIcons(),dll.MenuTestSnapshot())
         render("game-icons-xbox.png")
-        press(0x40);press(0x4000);assert page()==10
+        press(0x40);press(0x4000);assert page()==P.GAME_ICONS_CONFIRM
         press(0x40);press(0x4000);assert dll.MenuTestGameIcons()==517
         render("game-icons-keyboard.png")
-        press(0x40);press(0x4000);assert page()==10
+        press(0x40);press(0x4000);assert page()==P.GAME_ICONS_CONFIRM
         render("game-icons-restore-confirm.png")
         press(0x40);press(0x4000);assert dll.MenuTestGameIcons()==769
-        press(0x40);press(0x4000);assert page()==9
-        press(0x40);press(0x4000);assert page()==1 and dll.MenuTestSnapshot()&15==10
+        press(0x40);press(0x4000);assert page()==P.GAME_ICONS
+        press(0x40);press(0x4000);assert page()==P.SETTINGS and dll.MenuTestSnapshot()&15==10
         print("PASS: Xbox, keyboard, and PlayStation icon choices; mapping editor handoff, confirmation, Back, and text layout; game files and launch mocked.")
         raise SystemExit(0)
     elif args.cheats:
         dll.MenuTestCheatStatus.argtypes=[c.c_int,c.c_int]
         def cheat(i,value=-1):return dll.MenuTestCheatStatus(i,value)
-        def page():return (dll.MenuTestSnapshot()>>12)&31
+        def page():return dll.MenuTestPage()
         render("main-menu-cheats.png")
         for _ in range(3):press(0x40)
-        press(0x4000);assert page()==7
+        press(0x4000);assert page()==P.CHEATS
         assert cheat(0)==1 and cheat(1)==1
         render("cheats-player1.png")
         cheat(0,0);assert dll.MenuTestCheatEnabled(0)==0
@@ -647,57 +663,57 @@ try:
         press(0x4000);assert dll.MenuTestKoState()==1;render("cheats-ko-armed.png")
         press(0x4000);assert dll.MenuTestKoState()==3;render("cheats-ko-idle.png")
         press(0x40);press(0x20);render("cheats-career-money.png")
-        press(0x4000);assert page()==8 and dll.MenuTestSnapshot()&15==0
+        press(0x4000);assert page()==P.CAREER_ADD and dll.MenuTestSnapshot()&15==0
         render("career-add-money-confirm.png")
-        press(0x4000);assert page()==7
-        press(0x4000);press(0x40);press(0x4000);assert page()==7
+        press(0x4000);assert page()==P.CHEATS
+        press(0x4000);press(0x40);press(0x4000);assert page()==P.CHEATS
         press(0x40);press(0x20);press(0x20);render("cheats-career-points.png")
-        press(0x4000);assert page()==8
+        press(0x4000);assert page()==P.CAREER_ADD
         render("career-add-points-confirm.png")
-        press(0x2000);assert page()==7 and dll.MenuTestSnapshot()&15==4
-        press(0x40);press(0x4000);assert page()==8
+        press(0x2000);assert page()==P.CHEATS and dll.MenuTestSnapshot()&15==4
+        press(0x40);press(0x4000);assert page()==P.CAREER_ADD
         render("career-fitness-confirm.png")
-        press(0x40);press(0x4000);assert page()==7
+        press(0x40);press(0x4000);assert page()==P.CHEATS
         render("cheats-fitness.png")
-        press(0x40);press(0x4000);assert page()==8
+        press(0x40);press(0x4000);assert page()==P.CAREER_ADD
         render("career-training-days-confirm.png")
-        press(0x40);press(0x4000);assert page()==7
+        press(0x40);press(0x4000);assert page()==P.CHEATS
         render("cheats-training-days.png")
         press(0x40);assert dll.MenuTestSnapshot()&15==7
         assert dll.MenuTestLongevity()==0
-        press(0x4000);assert dll.MenuTestLongevity()==1 and page()==7
+        press(0x4000);assert dll.MenuTestLongevity()==1 and page()==P.CHEATS
         render("cheats-longevity-on.png")
         press(0x80);assert dll.MenuTestLongevity()==0
         render("cheats-longevity-off.png")
         press(0x20);assert dll.MenuTestLongevity()==1
         press(0x40);press(0x20);render("cheats-training-rewards.png")
-        press(0x40);press(0x4000);assert page()==8
+        press(0x40);press(0x4000);assert page()==P.CAREER_ADD
         render("sparring-grade-a-confirm.png")
-        press(0x40);press(0x4000);assert page()==7
-        press(0x40);press(0x40);press(0x40);press(0x4000);assert page()==11
+        press(0x40);press(0x4000);assert page()==P.CHEATS
+        to_row(13);press(0x4000);assert page()==P.BACKUPS
         render("savegame-backups.png")
-        press(0x4000);assert page()==11
+        press(0x4000);assert page()==P.BACKUPS
         render("savegame-backup-request.png")
-        press(0x40);press(0x4000);assert page()==11
-        press(0x2000);assert page()==7 and dll.MenuTestSnapshot()&15==12
-        press(0x40);render("cheats-back-scrolled.png");press(0x4000);assert page()==0 and dll.MenuTestSnapshot()&15==3
+        press(0x40);press(0x4000);assert page()==P.BACKUPS
+        press(0x2000);assert page()==P.CHEATS and dll.MenuTestSelection()==13
+        press(0x40);render("cheats-back-scrolled.png");press(0x4000);assert page()==P.MAIN and dll.MenuTestSnapshot()&15==3
         press(0x40);press(0x4000)
         for _ in range(9):press(0x40)
         press(0x4000);press(0x40);press(0x4000)
-        assert page()==1 and cheat(0)==1 and dll.MenuTestLongevity()==0
+        assert page()==P.SETTINGS and cheat(0)==1 and dll.MenuTestLongevity()==0
         press(0x2000);press(0x2000);assert not dll.MenuTestSnapshot()&0x100
         print("PASS: main Cheats page, Player 1-only controls without a selector, confirm/left/right, Game On clears, launcher/unsupported gating, Back and reset; controller assignment tested by native fixture.")
         raise SystemExit(0)
     elif args.screenshot_reset:
         dll.Ufc6ScreenshotResultPath.argtypes=[w.BOOL,w.LPCWSTR]
         dll.MenuTestScreenshotName.argtypes=[w.LPWSTR,c.c_int]
-        def page():return (dll.MenuTestSnapshot()>>12)&31
+        def page():return dll.MenuTestPage()
         def selected():return dll.MenuTestSnapshot()&15
         dll.Ufc6ScreenshotCapability(1)
         press(0x40);press(0x4000)
         assert dll.Ufc6ScreenshotRequest(),"Screenshot request missing"
         dll.Ufc6ScreenshotResultPath(True,r"C:\Pictures\Screenshots\UFC6_test.png");pump(.15)
-        assert page()==5 and selected()==1,"Screenshot result must start on Back"
+        assert page()==P.SCREENSHOT and selected()==1,"Screenshot result must start on Back"
         name=c.create_unicode_buffer(128);dll.MenuTestScreenshotName(name,128)
         assert name.value=="UFC6_test.png"
         render("screenshot-saved.png")
@@ -707,9 +723,9 @@ try:
         assert not dll.MenuTestSnapshot()&0x100,"Late completion must not reopen overlay"
         dll.MenuTestToggle();pump(.1)
         for _ in range(4):press(0x40)
-        press(0x4000);assert page()==1
+        press(0x4000);assert page()==P.SETTINGS
         dll.Ufc6ScreenshotResultPath(True,r"C:\Pictures\Screenshots\UFC6_settings.png");pump(.1)
-        assert page()==1,"Late completion must not replace Settings"
+        assert page()==P.SETTINGS,"Late completion must not replace Settings"
         press(0x4000) # PlayStation
         press(0x4000) # Cancel the game-icon change confirmation.
         press(0x40);press(0x40);press(0x20) # scale 125
@@ -718,15 +734,15 @@ try:
         press(0x40);press(0x4000) # mocked Game Bar Off
         assert dll.MenuTestGameBar()==0
         ini=folder/"ufc6-quit-menu.test.ini"
-        with ini.open("a",encoding="utf-8") as f:f.write("\n[Launch]\nMode=Custom\nExecutable=missing.exe\n[Other]\nKeep=yes\n")
+        ini.write_text(ini_text(ini)+"\n[Launch]\nMode=Custom\nExecutable=missing.exe\n[Other]\nKeep=yes\n",encoding="utf-16")
         for _ in range(4):press(0x40)
         assert selected()==9
         render("settings-reset-row.png")
-        press(0x4000);assert page()==6 and selected()==0
+        press(0x4000);assert page()==P.RESET and selected()==0
         render("reset-confirmation.png")
-        press(0x4000);assert page()==1 and dll.MenuTestScale()==125,"Cancel changed settings"
+        press(0x4000);assert page()==P.SETTINGS and dll.MenuTestScale()==125,"Cancel changed settings"
         press(0x4000);press(0x40);press(0x4000)
-        assert page()==1 and selected()==9
+        assert page()==P.SETTINGS and selected()==9
         assert dll.MenuTestScale()==100 and dll.MenuTestAutoLaunch()==1
         assert dll.MenuTestGuideEnabled()==1 and dll.MenuTestAccess()==0
         assert dll.MenuTestShortcut()==0xc08 and not dll.MenuTestSnapshot()&16
@@ -745,7 +761,7 @@ try:
         dll.MenuTestButtonDevice.argtypes=[c.c_int,w.DWORD,c.c_int]
         def native(button,pad=42):
             dll.MenuTestButtonDevice(pad,button,1);dll.MenuTestButtonDevice(pad,button,0);pump(.06)
-            if ((button==0x40 and (dll.MenuTestSnapshot()&15)==4) or (button==0x10 and (dll.MenuTestSnapshot()&15)==5)) and ((dll.MenuTestSnapshot()>>12)&31)==0:
+            if ((button==0x40 and (dll.MenuTestSnapshot()&15)==4) or (button==0x10 and (dll.MenuTestSnapshot()&15)==5)) and dll.MenuTestPage()==P.MAIN:
                 for _ in range(2):dll.MenuTestButtonDevice(pad,button,1);dll.MenuTestButtonDevice(pad,button,0);pump(.06)
         dll.MenuTestButtonDevice(7,0x20,0);pump(.04) # Player 2 is observed before Player 1.
         if args.reload_access:
@@ -783,7 +799,7 @@ try:
         native(0x2000);dll.MenuTestToggle();pump(.08)
         native(0x40,7);assert dll.MenuTestPlayer()==0
         native(0x40);assert dll.MenuTestPlayer()==1
-        assert "ControllerAccess=Player1" in (folder/"ufc6-quit-menu.test.ini").read_text()
+        assert "ControllerAccess=Player1" in ini_text(folder/"ufc6-quit-menu.test.ini")
         print("PASS: engine-assigned players with arbitrary IDs/arrival order, both owners, held-mode change, Player 2 rejection, Player 1 chord, keyboard access and persistence.")
         raise SystemExit(0)
     elif args.raw_access:
@@ -791,7 +807,7 @@ try:
         def raw(slot,buttons,connected=1):dll.MenuTestRawPad(slot,buttons,connected);pump(.05)
         def rpress(slot,buttons):
             raw(slot,buttons);raw(slot,0)
-            if ((buttons==2 and (dll.MenuTestSnapshot()&15)==4) or (buttons==1 and (dll.MenuTestSnapshot()&15)==5)) and ((dll.MenuTestSnapshot()>>12)&31)==0:
+            if ((buttons==2 and (dll.MenuTestSnapshot()&15)==4) or (buttons==1 and (dll.MenuTestSnapshot()&15)==5)) and dll.MenuTestPage()==P.MAIN:
                 for _ in range(2):raw(slot,buttons);raw(slot,0)
         press(0x2000);raw(0,0);raw(1,0x400);raw(1,0)
         rpress(1,2);assert dll.MenuTestPlayer()==2
@@ -803,7 +819,7 @@ try:
         assert dll.MenuTestAccess()==1 and dll.MenuTestPlayer()==0
         raw(1,0);rpress(1,2);assert dll.MenuTestPlayer()==0
         rpress(0,2);assert dll.MenuTestPlayer()==1 and dll.MenuTestSnapshot()&0xf==8
-        rpress(1,0x2000);assert (dll.MenuTestSnapshot()>>12)&31==1
+        rpress(1,0x2000);assert dll.MenuTestPage()==P.SETTINGS
         rpress(0,0x2000);rpress(0,0x2000)
         assert not dll.MenuTestSnapshot()&0x100
         raw(1,0x400);raw(1,0);assert not dll.MenuTestSnapshot()&0x100,"Player 2 Guide must be blocked"
@@ -840,7 +856,7 @@ try:
         assert dll.MenuTestSnapshot()&0xf==1,"SDL duplicates must not navigate twice"
         raw(1,2);assert dll.MenuTestSnapshot()&0xf==1
         raw_press(0,2);raw_press(0,0x1000)
-        assert (dll.MenuTestSnapshot()>>12)&31==2
+        assert dll.MenuTestPage()==P.RESTART
         raw_press(0,0x2000);raw_press(0,0x2000)
         assert not dll.MenuTestSnapshot()&0x100
         raw(1,0);raw(1,0x400);raw(1,0);raw_press(1,2)
@@ -902,7 +918,7 @@ try:
         for _ in range(6):
             dll.MenuTestButtonDevice(1,0x40,1);dll.MenuTestButtonDevice(1,0x40,0);pump(.05)
         dll.MenuTestButtonDevice(1,0x4000,1);dll.MenuTestButtonDevice(1,0x4000,0);pump(.07)
-        assert (dll.MenuTestSnapshot()>>12)&31==1
+        assert dll.MenuTestPage()==P.SETTINGS
         dll.MenuTestButtonDevice(1,0x4000,1);dll.MenuTestButtonDevice(1,0x4000,0);pump(.07)
         assert dll.MenuTestSnapshot()&0x10,"Reconnected pad must not inherit stale held buttons"
         print("PASS: Guide release, two-controller ownership, held secondary input, non-owner isolation, disconnect/reconnect and B resume.")
@@ -964,13 +980,13 @@ try:
         press(0x40);assert dll.MenuTestSnapshot()&0xf==8
         press(0x40);press(0x40);press(0x40);assert dll.MenuTestSnapshot()&0xf==11
         render("settings-updates.png")
-        press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==1 and dll.MenuTestSnapshot()&0x100
+        press(0x4000);assert dll.MenuTestPage()==P.SETTINGS and dll.MenuTestSnapshot()&0x100
         press(0x40);assert dll.MenuTestSnapshot()&0xf==12
         render("settings-diagnostics.png")
-        press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==1 and dll.MenuTestSnapshot()&0x100
+        press(0x4000);assert dll.MenuTestPage()==P.SETTINGS and dll.MenuTestSnapshot()&0x100
         press(0x40);press(0x40);press(0x40);assert dll.MenuTestSnapshot()&0xf==15
         render("settings-back.png")
-        press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==0
+        press(0x4000);assert dll.MenuTestPage()==P.MAIN
         assert windows_preference()==original_windows,"UI test must never change the actual Windows Game Bar preference"
         print("PASS: Game Bar settings row, On/Off, confirm/left/right and Back; actual Windows preference unchanged.")
     elif args.guide or args.reload_guide_off:
@@ -985,7 +1001,7 @@ try:
             render("guide-off.png")
             press(0x80);assert dll.MenuTestGuideEnabled()==1
             press(0x20);assert dll.MenuTestGuideEnabled()==0
-            assert "GuideButtonOpensMenu=0" in (folder/"ufc6-quit-menu.test.ini").read_text()
+            assert "GuideButtonOpensMenu=0" in ini_text(folder/"ufc6-quit-menu.test.ini")
         print("PASS: Guide setting defaults On, toggles and saves Off." if not args.reload_guide_off else "PASS: fresh process loaded Guide Off and rendered the saved setting.")
     elif args.auto_launch or args.reload_auto_off:
         assert dll.MenuTestAutoLaunch()==(0 if args.reload_auto_off else 1)
@@ -997,7 +1013,7 @@ try:
             render("settings-auto-on.png")
             press(0x4000)
             assert dll.MenuTestAutoLaunch()==0
-            assert "AutoLaunchAfterRestart=0" in (folder/"ufc6-quit-menu.test.ini").read_text()
+            assert "AutoLaunchAfterRestart=0" in ini_text(folder/"ufc6-quit-menu.test.ini")
             render("settings-auto-off.png")
             press(0x80);assert dll.MenuTestAutoLaunch()==1
             press(0x20);assert dll.MenuTestAutoLaunch()==0
@@ -1008,13 +1024,13 @@ try:
         render("main-auto-off.png")
         press(0x4000)
         render("confirmation-auto-off.png")
-        assert (dll.MenuTestSnapshot()>>12)&31==4
+        assert dll.MenuTestPage()==P.REBOOT
         print("PASS: auto-launch defaults On, toggles with confirm/left/right, saves Off, and renders status on both pages." if not args.reload_auto_off else "PASS: a fresh process loaded auto-launch Off and showed it in the reboot confirmation.")
     elif args.power or args.reboot:
         render("main-menu.png")
         for _ in range(6 if args.reboot else 7):press(0x40)
         press(0x4000)
-        assert (dll.MenuTestSnapshot()>>12)&31 == (4 if args.reboot else 3) and dll.MenuTestSnapshot()&0xf == 0
+        assert dll.MenuTestPage() == (P.REBOOT if args.reboot else P.SHUTDOWN) and dll.MenuTestSnapshot()&0xf == 0
         render("reboot-confirmation.png" if args.reboot else "shutdown-confirmation.png")
         press(0x40)
         dll.MenuTestButton(0x4000,1);pump(1.5)
@@ -1037,21 +1053,21 @@ try:
         press(0x4000)  # Confirm changes icons; it must not quit/resume.
         assert dll.MenuTestSnapshot()==0x1110
         render("playstation-icons.png")
-        ini=(folder/"ufc6-quit-menu.test.ini").read_text()
+        ini=ini_text(folder/"ufc6-quit-menu.test.ini")
         assert "ButtonIcons=PlayStation" in ini
         press(0x80)
         assert dll.MenuTestSnapshot()==0x1100
         render("xbox-setting.png")
         press(0x20)
         assert dll.MenuTestSnapshot()==0x1110
-        assert "ButtonIcons=PlayStation" in (folder/"ufc6-quit-menu.test.ini").read_text()
+        assert "ButtonIcons=PlayStation" in ini_text(folder/"ufc6-quit-menu.test.ini")
         press(0x20)
         assert dll.MenuTestSnapshot()==0x1120
-        assert "ButtonIcons=Keyboard" in (folder/"ufc6-quit-menu.test.ini").read_text()
+        assert "ButtonIcons=Keyboard" in ini_text(folder/"ufc6-quit-menu.test.ini")
         render("keyboard-icons.png")
         press(0x20)
         assert dll.MenuTestSnapshot()==0x1100
-        assert "ButtonIcons=Xbox" in (folder/"ufc6-quit-menu.test.ini").read_text()
+        assert "ButtonIcons=Xbox" in ini_text(folder/"ufc6-quit-menu.test.ini")
         press(0x80)
         assert dll.MenuTestSnapshot()==0x1120
         press(0x20)
@@ -1066,7 +1082,7 @@ try:
         assert not dll.MenuTestSnapshot()&(1<<20)
         assert dll.MenuTestShortcut()==6
         render("custom-shortcut.png")
-        assert "OpeningShortcut=0x00000006" in (folder/"ufc6-quit-menu.test.ini").read_text()
+        assert "OpeningShortcut=0x00000006" in ini_text(folder/"ufc6-quit-menu.test.ini")
         if args.scale:
             press(0x40)
             assert dll.MenuTestSnapshot()&0xf==2
@@ -1081,7 +1097,7 @@ try:
             assert dll.MenuTestScale()==100;render("ui-scale-reset.png")
             for _ in range(3):press(0x20)
             assert dll.MenuTestScale()==175;render("ui-scale-175.png")
-            assert "UIScale=175" in (folder/"ufc6-quit-menu.test.ini").read_text()
+            assert "UIScale=175" in ini_text(folder/"ufc6-quit-menu.test.ini")
             print("PASS: actual renderer resized from 50% to 300%, fit a small viewport, reset, and saved 175%.")
         print("PASS: separate settings, icon switching, shortcut recording, rendering, and persistence.")
     press(0x2000)

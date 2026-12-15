@@ -5,6 +5,8 @@ from ctypes import wintypes as w
 from pathlib import Path
 import time
 
+from menu_pages import P,S
+
 parser=argparse.ArgumentParser()
 parser.add_argument("folder",type=Path)
 parser.add_argument("--gallery",action="store_true")
@@ -82,7 +84,7 @@ dll.Ufc6RenderMenu.argtypes=[c.c_void_p,w.DWORD];dll.Ufc6RenderMenu.restype=w.BO
 
 
 def press(button):
-    if not (args.startup or args.startup_reload or args.appearance or args.appearance_reload or args.window or args.window_reload) and button==0x4000 and ((dll.MenuTestSnapshot()>>12)&31)==0 and (dll.MenuTestSnapshot()&15)==5:
+    if not (args.startup or args.startup_reload or args.appearance or args.appearance_reload or args.window or args.window_reload) and button==0x4000 and dll.MenuTestPage()==P.MAIN and (dll.MenuTestSnapshot()&15)==5:
         dll.MenuTestLegacySettings();pump(.08);return
     dll.MenuTestButton(button,1);dll.MenuTestButton(button,0);pump(.06)
 
@@ -105,25 +107,33 @@ try:
     dll.MenuTestStart(window);pump(.4);dll.MenuTestLayoutStyle(0);dll.Ufc6VulkanActive();dll.MenuTestToggle();pump(.2)
     render("main-photo-mode.png")
     for _ in range(4):press(0x40)
-    press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==21
+    press(0x4000);assert dll.MenuTestPage()==P.PHOTO
     render("photo-mode.png")
     for _ in range(8):press(0x40)
-    press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==22
+    press(0x4000);assert dll.MenuTestPage()==P.PHOTO_CONTROLS
     render("photo-controls.png")
     for _ in range(11):press(0x40)
     render("photo-controls-scrolled.png")
-    press(0x2000);assert (dll.MenuTestSnapshot()>>12)&31==21
-    press(0x40);press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==23
+    press(0x2000);assert dll.MenuTestPage()==P.PHOTO
+    press(0x40);press(0x4000);assert dll.MenuTestPage()==P.PHOTO_EFFECTS
     render("photo-filters.png")
     for _ in range(8):press(0x40)
     render("photo-effects.png")
-    press(0x2000);press(0x40);press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==24
+    press(0x2000);press(0x40);press(0x4000);assert dll.MenuTestPage()==P.PHOTO_WATERMARK
     render("photo-watermark.png")
     press(0x2000)
-    press(0x2000);assert (dll.MenuTestSnapshot()>>12)&31==0
+    press(0x2000);assert dll.MenuTestPage()==P.MAIN
     help_panel=dll.MenuTestPhotoHelp;help_panel.argtypes=[c.c_int,c.c_int,c.c_int]
     dll.Ufc6OverlayBlend.restype=w.BOOL
     dll.MenuTestStatus.argtypes=[w.LPCWSTR]
+    # Compact camera cards: right, bottom right, left and bottom bar, with every icon set.
+    for style in range(4):
+        dll.MenuTestPhotoHudStyle(style)
+        for icons,label in enumerate(("xbox","ps","keyboard")):
+            help_panel(1,icons,icons&1);pump(.1)
+            render(f"photo-camera-{style}-{label}.png")
+    # The assertions below cover the full help panel.
+    dll.MenuTestPhotoHudStyle(4)
     for ps in (0,1):
         help_panel(1,ps,ps);pump(.1)
         assert dll.Ufc6OverlayBlend()
@@ -150,7 +160,7 @@ try:
     help_panel(0,0,0);pump(.1);assert not dll.Ufc6OverlayBlend()
     dll.MenuTestSettingsMode(0);dll.MenuTestInvokeBinding(3);pump(.15)
     for _ in range(3):press(0x40)
-    press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==20
+    press(0x4000);assert dll.MenuTestPage()==P.TOOLS
     press(0x40);render("screenshot-settings.png")
     press(0x4000);assert dll.MenuTestScreenshotUI()==1;render("screenshot-settings-on.png")
     pump(.15)
@@ -158,35 +168,35 @@ try:
     press(0x2000);press(0x2000)
     dll.MenuTestInvokeBinding(3);pump(.15)
     for _ in range(4):press(0x40)
-    press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==25
+    press(0x4000);assert dll.MenuTestPage()==P.PERFORMANCE
     render("performance.png")
     press(0x4000);render("performance-unsaved.png")
-    press(0x2000);assert (dll.MenuTestSnapshot()>>12)&31==27;render("performance-discard.png")
-    press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==25
-    press(0x4000);press(0x40);press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==16
+    press(0x2000);assert dll.MenuTestPage()==P.PERFORMANCE_DISCARD;render("performance-discard.png")
+    press(0x4000);assert dll.MenuTestPage()==P.PERFORMANCE
+    press(0x4000);press(0x40);press(0x4000);assert dll.MenuTestPage()==P.SETTINGS_HOME
     assert dll.MenuTestPerformanceSaves()==0
-    press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==25
+    press(0x4000);assert dll.MenuTestPage()==P.PERFORMANCE
     press(0x40);press(0x4000);press(0x40);press(0x4000)
     for _ in range(3):press(0x40)
     press(0x4000);assert dll.MenuTestPerformanceSaves()==1;render("performance-saved.png")
-    press(0x40);press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==26
+    press(0x40);press(0x4000);assert dll.MenuTestPage()==P.PERFORMANCE_RESTART
     render("performance-restart-confirm.png")
     press(0x4000);assert dll.MenuTestPerformanceRestarts()==0
     press(0x4000);press(0x40);press(0x4000);assert dll.MenuTestPerformanceRestarts()==1 and dll.MenuTestPerformanceSaves()==2
     press(0x2000);press(0x2000)
     dll.MenuTestInvokeBinding(3);pump(.15)
-    press(0x40);press(0x40);press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==19
+    press(0x40);press(0x40);press(0x4000);assert dll.MenuTestPage()==P.GAME_SETTINGS
     for _ in range(5):press(0x40)
     pump(5.2);render("startup-settings.png")
-    press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==28;render("startup-screens.png")
-    press(0x40);press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==29;render("startup-bypass-confirm.png")
-    press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==28
-    press(0x2000);assert (dll.MenuTestSnapshot()>>12)&31==19
+    press(0x4000);assert dll.MenuTestPage()==P.STARTUP;render("startup-screens.png")
+    press(0x40);press(0x4000);assert dll.MenuTestPage()==P.STARTUP_CONFIRM;render("startup-bypass-confirm.png")
+    press(0x4000);assert dll.MenuTestPage()==P.STARTUP
+    press(0x2000);assert dll.MenuTestPage()==P.GAME_SETTINGS
     press(0x2000);press(0x2000)
     if args.gallery:
         dll.MenuTestSettingsMode(1);dll.MenuTestInvokeBinding(3);pump(.15)
         for _ in range(13):press(0x40)
-        press(0x4000);assert (dll.MenuTestSnapshot()>>12)&31==12
+        press(0x4000);assert dll.MenuTestPage()==P.KEYBINDS
         render("keybinds-photo-mode.png")
     print("PASS: Photo Mode/controls navigation and fonts; Xbox/PS help-panel artwork, frozen/live states, corner position, alpha coverage, small viewport fit and exit cleanup.")
 finally:u.DestroyWindow(window)

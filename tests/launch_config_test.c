@@ -53,6 +53,22 @@ int wmain(int argc,wchar_t **argv){
     assert(WritePrivateProfileStringW(L"Menu",L"UIScale",L"225",ini));WritePrivateProfileStringW(NULL,NULL,NULL,ini);
     assert(SetFileAttributesW(ini,FILE_ATTRIBUTE_READONLY));assert(!overlay_settings_reset(ini));
     assert(SetFileAttributesW(ini,FILE_ATTRIBUTE_NORMAL));assert(GetPrivateProfileIntW(L"Menu",L"UIScale",0,ini)==225);
+    /* Reset clears live tuning but keeps pinned favorites. */
+    const wchar_t *tuned[]={L"FightSpeed",L"FightRuleset",L"AiFightStyle",L"BloodGoreLevel",L"HideReferee",L"RefStoppageMode",L"NoDoctorStoppages",L"MoveXpMultiplier"};
+    for(int i=0;i<8;++i)assert(WritePrivateProfileStringW(L"Menu",tuned[i],L"4",ini));
+    assert(WritePrivateProfileStringW(L"Menu",L"Favorites",L"stamina",ini)&&overlay_settings_reset(ini));
+    for(int i=0;i<8;++i)assert(GetPrivateProfileIntW(L"Menu",tuned[i],77,ini)==77);
+    wchar_t kept[32];GetPrivateProfileStringW(L"Menu",L"Favorites",L"",kept,32,ini);assert(!wcscmp(kept,L"stamina"));
+    /* A staged save appears all at once, refuses to overwrite a newer file, and leaves nothing behind. */
+    SettingsStage stage;
+    assert(settings_stage_begin(ini,&stage)&&WritePrivateProfileStringW(L"Menu",L"FightSpeed",L"1",stage.path));
+    assert(GetPrivateProfileIntW(L"Menu",L"FightSpeed",77,ini)==77);
+    assert(settings_stage_commit(ini,&stage)&&GetPrivateProfileIntW(L"Menu",L"FightSpeed",77,ini)==1);
+    wchar_t used[LAUNCH_PATH+80];
+    assert(settings_stage_begin(ini,&stage)&&WritePrivateProfileStringW(L"Menu",L"FightSpeed",L"3",stage.path));wcscpy(used,stage.path);
+    assert(WritePrivateProfileStringW(L"Menu",L"External",L"a longer value",ini));WritePrivateProfileStringW(NULL,NULL,NULL,ini);
+    assert(!settings_stage_commit(ini,&stage)&&GetLastError()==ERROR_RETRY);
+    assert(GetPrivateProfileIntW(L"Menu",L"FightSpeed",77,ini)==1&&GetFileAttributesW(used)==INVALID_FILE_ATTRIBUTES);
     DeleteFileW(ini);DeleteFileW(exe);RemoveDirectoryW(bin);RemoveDirectoryW(root);
     puts("PASS: PORTHEON defaults, Unicode/quoted arguments, atomic persistence, unrelated settings, invalid/missing paths and working-folder fallback.");return 0;
 }

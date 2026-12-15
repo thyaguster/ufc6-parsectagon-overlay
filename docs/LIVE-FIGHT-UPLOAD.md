@@ -9,7 +9,11 @@ Both files are saved in `Documents\UFC Parsectagon Overlay\UFC6\Fight Reports`. 
 
 For automatic upload, generate a scoped overlay upload key in Parsectagon's **My profile** page. On this PC, run `ufc6_menu_icons.exe --link-lobby`, then paste the key into the local dialog. The helper stores it in `%USERPROFILE%\.parsectagon-overlay-token`. Alternatively set `PARSECTAGON_OVERLAY_TOKEN` in the launch environment. Never share the key or place it in the report JSON.
 
-The overlay uses `[Menu] LobbyServerURL` in `ufc6-quit-menu.ini` (default `http://127.0.0.1:3000`). Each stage is uploaded by a child helper to `POST /api/bridge/game-capture` with `Authorization: Bearer <key>`. HTTP work never runs on the Vulkan render thread. A successful upload creates `<report>.upload.json`; a failed attempt creates `<report>.upload-error.txt`. The local JSON remains available even when the lobby is offline or no key is configured.
+The overlay uses `[Menu] LobbyServerURL` in `ufc6-quit-menu.ini` (default `https://parsectagon.cc`). The address must use `https://`; plain `http://` is accepted only for this PC (`localhost` or `127.x.x.x`), because the upload key is sent with every request. Each stage is uploaded by a child helper to `POST /api/bridge/game-capture` with `Authorization: Bearer <key>`. HTTP work never runs on the Vulkan render thread. A successful upload creates `<report>.upload.json`; a failed attempt creates `<report>.upload-error.txt`. The local JSON remains available even when the lobby is offline or no key is configured.
+
+Saved reports also contain `overlayChanges`: the cheats, fight speed, ruleset, AI style and referee settings that were active at any point of that fight. It is omitted when the overlay did not see the fight start. The uploader removes this field, so it stays on this PC.
+
+Automatic statistics capture retries after 15, 30, 60 and 120 seconds, then every five minutes, and stops after about 25 minutes or when the next fight begins. Use Retry on the Fight report page after that.
 
 The lobby may associate a capture with the signed-in fighter's active match. Captures are evidence only: the game cannot prove which lobby account controlled either corner. Uploading a report does not submit the result or change rank; both players' usual result agreement remains required.
 

@@ -115,6 +115,7 @@ static int format_stats(const FightReportRaw *r,int fighter,char *out,size_t cou
         (int)(control+0.5f));
     return length>0&&(size_t)length<count;
 }
+static int add_overlay_changes(char *json,size_t capacity);
 int fight_report_format_result(const FightReportRaw *raw,const char *version,const char *engine,
                                const char *id,unsigned long long captured_at,
                                char *json,size_t capacity){
@@ -131,7 +132,7 @@ int fight_report_format_result(const FightReportRaw *raw,const char *version,con
         id,version,engine,captured_at,winner?"red":"blue",
         method==0?"\"Knockout\"":method==1?"\"TKO\"":method==2?"\"Submission\"":"null",
         method,round,seconds);
-    return length>0&&(size_t)length<capacity;
+    return length>0&&(size_t)length<capacity&&add_overlay_changes(json,capacity);
 }
 int fight_report_format(const FightReportRaw *raw,const char *version,const char *engine,
                         const char *id,unsigned long long captured_at,
@@ -154,6 +155,46 @@ int fight_report_format(const FightReportRaw *raw,const char *version,const char
         raw->value[REPORT_RESULT_TYPE][0]==2?"\"Submission\"":"null",
         raw->value[REPORT_RESULT_TYPE][0],
         round,seconds,red,blue);
+    return length>0&&(size_t)length<capacity&&add_overlay_changes(json,capacity);
+}
+/* Insert the overlay's changes before the final brace of a finished report. */
+static char overlay_changes[400];
+void fight_report_set_overlay_changes(const char *json){
+    size_t length=json?strlen(json):0;
+    if(length>=sizeof(overlay_changes))length=0;
+    if(length)memcpy(overlay_changes,json,length);
+    overlay_changes[length]=0;
+}
+static int add_overlay_changes(char *json,size_t capacity){
+    size_t length=strlen(json),extra=strlen(overlay_changes);
+    if(!extra)return 1;
+    if(length<2||strcmp(json+length-2,"}\n"))return 0;
+    int added=snprintf(json+length-2,capacity-(length-2),",\"overlayChanges\":%s}\n",overlay_changes);
+    return added>0&&(size_t)added<capacity-(length-2);
+}
+void fight_mods_merge(FightMods *seen,const FightMods *now){
+    seen->stamina|=now->stamina;seen->no_damage|=now->no_damage;seen->next_hit_ko_armed|=now->next_hit_ko_armed;
+    seen->no_doctor|=now->no_doctor;seen->remove_gloves|=now->remove_gloves;
+    if(now->speed_percent!=100)seen->speed_percent=now->speed_percent;
+    if(now->ruleset)seen->ruleset=now->ruleset;
+    if(now->ai_style)seen->ai_style=now->ai_style;
+    if(now->ref_stoppage)seen->ref_stoppage=now->ref_stoppage;
+    if(now->assist_speed_percent)seen->assist_speed_percent=now->assist_speed_percent;
+    if(now->assist_duration_percent!=100)seen->assist_duration_percent=now->assist_duration_percent;
+}
+int fight_mods_json(const FightMods *m,char *out,size_t capacity){
+    static const char *rulesets[]={"normal","bare-knuckle","glass-cannon","iron-chin","rampage-slams"};
+    static const char *styles[]={"normal","stand-and-bang","brawler","dagestani","sub-hunter"};
+    static const char *referees[]={"normal","yamasaki","disabled"};
+    const char *bools[]={"false","true"};
+    char assist[12]="null";if(m->assist_speed_percent)snprintf(assist,sizeof(assist),"%d",m->assist_speed_percent);
+    int length=snprintf(out,capacity,
+        "{\"infiniteStamina\":%s,\"noDamage\":%s,\"nextHitKoArmed\":%s,\"noDoctorStoppage\":%s,\"glovesRemoved\":%s,"
+        "\"fightSpeedPercent\":%d,\"ruleset\":\"%s\",\"aiStyle\":\"%s\",\"refStoppage\":\"%s\","
+        "\"assistSpeedPercent\":%s,\"assistDurationPercent\":%d}",
+        bools[m->stamina!=0],bools[m->no_damage!=0],bools[m->next_hit_ko_armed!=0],bools[m->no_doctor!=0],bools[m->remove_gloves!=0],
+        m->speed_percent,rulesets[m->ruleset>=0&&m->ruleset<5?m->ruleset:0],styles[m->ai_style>=0&&m->ai_style<5?m->ai_style:0],
+        referees[m->ref_stoppage>=0&&m->ref_stoppage<3?m->ref_stoppage:0],assist,m->assist_duration_percent);
     return length>0&&(size_t)length<capacity;
 }
 static int make_directory(const wchar_t *path){
@@ -215,7 +256,7 @@ int fight_report_export(const wchar_t *game_version,int new_engine,
     FILETIME ft;GetSystemTimeAsFileTime(&ft);ULARGE_INTEGER timestamp;
     timestamp.LowPart=ft.dwLowDateTime;timestamp.HighPart=ft.dwHighDateTime;
     unsigned long long milliseconds=(timestamp.QuadPart-116444736000000000ULL)/10000ULL;
-    char json[2048];
+    char json[2560];
     if(!fight_report_format(&second,version,new_engine?"ps5-pro":"original-parsec",
                             id,milliseconds,json,sizeof(json))){
         set_error(error,error_count,L"Open a finished fight's Statistics screen, then try again.");return 0;
@@ -279,7 +320,7 @@ int fight_report_export_result(const wchar_t *game_version,int new_engine,
     FILETIME ft;GetSystemTimeAsFileTime(&ft);ULARGE_INTEGER timestamp;
     timestamp.LowPart=ft.dwLowDateTime;timestamp.HighPart=ft.dwHighDateTime;
     unsigned long long milliseconds=(timestamp.QuadPart-116444736000000000ULL)/10000ULL;
-    char json[1024];
+    char json[1536];
     if(!fight_report_format_result(&second,version,new_engine?"ps5-pro":"original-parsec",
                                    id,milliseconds,json,sizeof(json))){
         set_error(error,error_count,L"Finished-fight result is not ready.");return 0;

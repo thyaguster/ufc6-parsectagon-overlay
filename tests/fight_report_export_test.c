@@ -55,6 +55,26 @@ int main(void){
     raw.value[REPORT_SIG_LANDED][1]=26;
     assert(!fight_report_format(&raw,"01.006.000","ps5-pro","id",1,json,sizeof(json)));
     assert(fight_report_format_result(&raw,"01.006.000","ps5-pro","id",1,json,sizeof(json)));
+    /* Overlay changes stick once active, and a new report without them is unchanged. */
+    FightMods seen=FIGHT_MODS_NONE,now=FIGHT_MODS_NONE;char changes[400];
+    assert(fight_mods_json(&seen,changes,sizeof(changes)));
+    assert(strstr(changes,"\"infiniteStamina\":false")&&strstr(changes,"\"fightSpeedPercent\":100")&&strstr(changes,"\"assistSpeedPercent\":null"));
+    now.stamina=1;now.ruleset=2;now.speed_percent=50;now.assist_speed_percent=100;fight_mods_merge(&seen,&now);
+    now=(FightMods)FIGHT_MODS_NONE;now.no_damage=1;fight_mods_merge(&seen,&now);
+    assert(fight_mods_json(&seen,changes,sizeof(changes)));
+    assert(strstr(changes,"\"infiniteStamina\":true,\"noDamage\":true")&&strstr(changes,"\"ruleset\":\"glass-cannon\""));
+    assert(strstr(changes,"\"fightSpeedPercent\":50")&&strstr(changes,"\"assistSpeedPercent\":100"));
+    assert(!fight_mods_json(&seen,changes,40));
+    assert(fight_mods_json(&seen,changes,sizeof(changes)));
+    fight_report_set_overlay_changes(changes);
+    assert(fight_report_format_result(&raw,"01.006.000","ps5-pro","id",1,json,sizeof(json)));
+    assert(strstr(json,"\"name\":null}],\"overlayChanges\":{\"infiniteStamina\":true")&&!strcmp(json+strlen(json)-3,"}}\n"));
+    assert(!fight_report_format_result(&raw,"01.006.000","ps5-pro","id",1,json,400)); /* Never truncated. */
+    fight_report_set_overlay_changes(NULL);
+    assert(fight_report_format_result(&raw,"01.006.000","ps5-pro","id",1,json,sizeof(json))&&!strstr(json,"overlayChanges"));
+    /* Automatic retries back off and then stop. */
+    assert(fight_report_retry_delay(1)==15000&&fight_report_retry_delay(4)==120000&&fight_report_retry_delay(8)==300000);
+    assert(!fight_report_retry_delay(9)&&!fight_report_retry_delay(0)&&!fight_report_retry_delay(1000));
     puts("Native fight report mapping: passed");
     return 0;
 }

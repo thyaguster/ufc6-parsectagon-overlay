@@ -466,6 +466,8 @@ static void menu_show(MenuState *s) {
         if(s->topbar_tab<0||s->topbar_tab>=TOPBAR_COUNT)s->topbar_tab=TOPBAR_QUICK;
         int rows=topbar_tab_rows_for(s);
         if(s->selection<0||s->selection>=rows)s->selection=0;
+        /* Pinned favorites follow the five quick actions on the Quick tab. */
+        if(s->open_favorites_first){s->topbar_tab=TOPBAR_QUICK;s->selection=s->favorite_count?5:0;}
     }else{
         s->selection=MAIN_RESUME;
     }

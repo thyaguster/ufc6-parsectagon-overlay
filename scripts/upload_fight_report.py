@@ -9,7 +9,23 @@ import re
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+
+USER_AGENT = "Parsectagon-UFC6-Overlay/0.9.97"
+
+
+class SameServerRedirects(HTTPRedirectHandler):
+    """Never carry the upload key to another server or down to plain HTTP."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, new = urlsplit(req.full_url), urlsplit(newurl)
+        if (old.scheme, old.netloc) != (new.scheme, new.netloc):
+            raise URLError("Server redirected to a different address")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+urlopen = build_opener(SameServerRedirects).open
 
 
 def upload_key() -> str | None:
@@ -25,6 +41,9 @@ def endpoint(base_url: str) -> str:
     parts = urlsplit(base_url)
     if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment or parts.path not in ("", "/"):
         raise ValueError("Invalid Parsectagon server URL")
+    host = parts.hostname.lower()
+    if parts.scheme == "http" and not (host in ("localhost", "::1") or re.fullmatch(r"127(\.\d{1,3}){3}", host)):
+        raise ValueError("The Parsectagon server must use https://; plain http:// only works for this PC")
     return base_url.rstrip("/") + "/api/bridge/game-capture"
 
 
@@ -35,6 +54,8 @@ def send_report(path: Path, base_url: str, token: str) -> dict:
     capture = json.loads(raw)
     if capture.get("schema") != 1 or not capture.get("id") or not isinstance(capture.get("result"), dict):
         raise ValueError("Invalid fight report")
+    # Recorded for the player only until the server documents a field for it.
+    capture.pop("overlayChanges", None)
     digest = hashlib.sha256(raw).hexdigest()
     marker = path.with_suffix(path.suffix + ".upload.json")
     if marker.is_file():
@@ -46,7 +67,7 @@ def send_report(path: Path, base_url: str, token: str) -> dict:
             pass
     request = Request(endpoint(base_url), data=json.dumps({"capture": capture}).encode("utf-8"),
                       headers={"Content-Type": "application/json", "Authorization": "Bearer " + token,
-                               "User-Agent": "Parsectagon-UFC6-Overlay/0.9.71"},
+                               "User-Agent": USER_AGENT},
                       method="POST")
     try:
         with urlopen(request, timeout=5) as response:

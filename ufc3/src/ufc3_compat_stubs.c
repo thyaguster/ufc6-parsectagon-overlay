@@ -67,10 +67,16 @@ int career_cheats_move_xp_multiplier(int value) { (void)value; return 0; }
 int career_cheats_grade_a(void) { return 0; }
 int career_cheats_max_moves(void) { return 0; }
 int career_cheats_max_moves_group(int group) { (void)group; return 0; }
+int career_cheats_set_stat(int stat_idx, int value) { (void)stat_idx; (void)value; return 0; }
+int career_cheats_boost_all_stats(int delta) { (void)delta; return 0; }
 
 /* --- Fight Reports (stubbed in UFC 3 v1) --- */
 void ufc4_start_report_watcher(void) {}
 int fight_report_match_state(void) { return -1; }
+/* Overlay changes are only recorded in UFC 6 reports. */
+void fight_mods_merge(FightMods *seen, const FightMods *now) { (void)seen; (void)now; }
+int fight_mods_json(const FightMods *mods, char *out, size_t capacity) { (void)mods; if (out && capacity) out[0] = 0; return 0; }
+void fight_report_set_overlay_changes(const char *json) { (void)json; }
 int fight_report_format(const FightReportRaw *raw, const char *version, const char *engine, const char *id, unsigned long long captured_at, char *json, size_t capacity) {
     (void)raw; (void)version; (void)engine; (void)id; (void)captured_at; (void)json; (void)capacity; return 0;
 }
@@ -110,6 +116,19 @@ void photo_mode_fpv_get_tune(float *pitch_deg, float *height_offset_m, float *fw
     if (grapple_dist_m) *grapple_dist_m = 0.0f;
 }
 int photo_mode_fpv_diag(void) { return 0; }
+int photo_mode_fpv_active(void) { return 0; }
+int photo_mode_fpv_eye_locked(void) { return 0; }
+void photo_mode_fpv_get_extras(int *hide_head, int *auto_trigger) { if (hide_head) *hide_head = 1; if (auto_trigger) *auto_trigger = 0; }
+void photo_mode_fpv_set_extras(int hide_head, int auto_trigger) { (void)hide_head; (void)auto_trigger; }
+int photo_mode_fpv_get_feel(void) { return 0; }
+void photo_mode_fpv_set_feel(int feel) { (void)feel; }
+int photo_mode_fpv_get_cage(void) { return 1; }
+void photo_mode_fpv_set_cage(int show_cage) { (void)show_cage; }
+void photo_mode_fpv_tick_auto(int fight_ready, int replay_active, int match_state) { (void)fight_ready; (void)replay_active; (void)match_state; }
+void photo_mode_set_assist_timing(int mode, int speed_percent, int duration_percent) { (void)mode; (void)speed_percent; (void)duration_percent; }
+void photo_mode_set_live_hide_hud(int hide, int fight_ready) { (void)hide; (void)fight_ready; }
+void photo_mode_set_fight_speed(int preset, int fight_ready) { (void)preset; (void)fight_ready; }
+void photo_mode_set_broadcast_fov(int preset, int fight_ready) { (void)preset; (void)fight_ready; }
 
 int replay_prepare(void) { return 0; }
 int ufc4_replay_enter(void) { return 0; }

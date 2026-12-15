@@ -104,6 +104,25 @@ BOOL launch_config_update_values(const wchar_t *ini,const wchar_t *section,const
  DWORD error=ok?ERROR_SUCCESS:GetLastError();if(!ok)DeleteFileW(temp);WritePrivateProfileStringW(NULL,NULL,NULL,ini);SetLastError(error);return ok;
 }
 
+BOOL settings_stage_begin(const wchar_t *ini,SettingsStage *stage){
+    static volatile LONG serial;
+    stage->existed=GetFileAttributesExW(ini,GetFileExInfoStandard,&stage->before)!=0;
+    if(stage->existed&&(stage->before.dwFileAttributes&(FILE_ATTRIBUTE_READONLY|FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))){stage->path[0]=0;SetLastError(ERROR_ACCESS_DENIED);return FALSE;}
+    swprintf(stage->path,LAUNCH_PATH+80,L"%ls.save-%lu-%ld.tmp",ini,GetCurrentProcessId(),InterlockedIncrement(&serial));
+    DeleteFileW(stage->path); /* Only a crashed process with a reused ID can have left this name. */
+    if(copy_ini(ini,stage->path))return TRUE;
+    DWORD error=GetLastError();settings_stage_cancel(stage);SetLastError(error);return FALSE;
+}
+void settings_stage_cancel(SettingsStage *stage){if(stage->path[0])DeleteFileW(stage->path);stage->path[0]=0;}
+BOOL settings_stage_commit(const wchar_t *ini,SettingsStage *stage){
+    WritePrivateProfileStringW(NULL,NULL,NULL,stage->path);
+    WIN32_FILE_ATTRIBUTE_DATA now;int exists=GetFileAttributesExW(ini,GetFileExInfoStandard,&now)!=0;BOOL ok=TRUE;
+    if(exists!=stage->existed||(exists&&(now.nFileSizeHigh!=stage->before.nFileSizeHigh||now.nFileSizeLow!=stage->before.nFileSizeLow||CompareFileTime(&now.ftLastWriteTime,&stage->before.ftLastWriteTime)))){ok=FALSE;SetLastError(ERROR_RETRY);}
+    if(ok)ok=MoveFileExW(stage->path,ini,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH);
+    DWORD error=ok?ERROR_SUCCESS:GetLastError();if(!ok)settings_stage_cancel(stage);
+    stage->path[0]=0;WritePrivateProfileStringW(NULL,NULL,NULL,ini);SetLastError(error);return ok;
+}
+
 BOOL overlay_settings_reset(const wchar_t *ini){
     wchar_t temp[LAUNCH_PATH+80];swprintf(temp,LAUNCH_PATH+80,L"%ls.reset-%lu-%llu.tmp",ini,GetCurrentProcessId(),(unsigned long long)GetTickCount64());
     if(!copy_ini(ini,temp)){DeleteFileW(temp);return FALSE;}
@@ -111,6 +130,9 @@ BOOL overlay_settings_reset(const wchar_t *ini){
     const wchar_t *values[]={L"1",L"Xbox",L"0x00000c08",L"100",L"1",L"1",L"Either",L"0",L"1",L"0",L"18",L"0",L"0",L"0",L"0",L"1",L"1",L"0",L"0",L"0",L"0",L"0"};
     _Static_assert(sizeof(keys)==sizeof(values),"Reset keys and values must match");BOOL ok=TRUE;
     for(unsigned i=0;i<sizeof(keys)/sizeof(keys[0]);++i)ok=WritePrivateProfileStringW(L"Menu",keys[i],values[i],temp)&&ok;
+    /* Removing a key restores its built-in default. Pinned favorites and the lobby server are kept. */
+    const wchar_t *removed[]={L"NoSlowMoAssists",L"AssistCustomSpeedPercent",L"AssistEventDurationPercent",L"BloodGoreLevel",L"RemoveGloves",L"NoDoctorStoppages",L"HideGameHudInFight",L"FightSpeed",L"RefStoppageMode",L"FightRuleset",L"AiFightStyle",L"BroadcastFov",L"HideReferee",L"MoveXpMultiplier",L"OpenFavoritesFirst"};
+    for(unsigned i=0;i<sizeof(removed)/sizeof(removed[0]);++i)ok=WritePrivateProfileStringW(L"Menu",removed[i],NULL,temp)&&ok;
     ok=WritePrivateProfileStringW(L"Photo",NULL,NULL,temp)&&ok;
     ok=WritePrivateProfileStringW(L"PhotoPresets",NULL,NULL,temp)&&ok;
     ok=WritePrivateProfileStringW(L"Keybinds",NULL,NULL,temp)&&ok;

@@ -12,4 +12,10 @@ BOOL launch_config_save(const wchar_t *ini,const LaunchConfig *config);
 BOOL launch_config_command(const LaunchConfig *config,wchar_t *command,size_t count);
 BOOL launch_config_update_values(const wchar_t *ini,const wchar_t *section,const wchar_t *const *keys,const wchar_t *const *values,size_t count,const BY_HANDLE_FILE_INFORMATION *expected);
 BOOL overlay_settings_reset(const wchar_t *ini);
+/* Write several sections to a private copy, then replace the INI in one step.
+   Commit fails with ERROR_RETRY if the INI changed after begin. */
+typedef struct { wchar_t path[LAUNCH_PATH+80];WIN32_FILE_ATTRIBUTE_DATA before;int existed; } SettingsStage;
+BOOL settings_stage_begin(const wchar_t *ini,SettingsStage *stage);
+BOOL settings_stage_commit(const wchar_t *ini,SettingsStage *stage);
+void settings_stage_cancel(SettingsStage *stage);
 #endif

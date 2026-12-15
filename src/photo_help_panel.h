@@ -121,7 +121,7 @@ static int hud_draw_keycap(HDC dc,int x,int y,int h,const wchar_t *lbl){
  int n=(int)wcslen(lbl),w=n*8+14;if(w<24)w=24;
  RECT rc={x,y,x+w,y+h};
  rounded_box(dc,rc,5,RGB(34,42,58),RGB(110,126,156));
- text(dc,font_small,lbl,rc,RGB(255,255,255),DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+ RECT tr={x,y-3,x+w,y+h+3};text(dc,font_small,lbl,tr,RGB(255,255,255),DT_CENTER|DT_VCENTER|DT_SINGLELINE);
  return w;
 }
 static int hud_draw_prompt(HDC dc,int x,int y,int h,uint32_t pad_bit,const wchar_t *kb_lbl,int ps){
@@ -163,22 +163,22 @@ static void hud_draw_chip_ex(HDC dc,RECT rc,const wchar_t *k,const wchar_t *v,ui
   hud_draw_prompt(dc,rc.right-bw-6,rc.top+5,18,pad_bit,kb_lbl,ps);
   pad_r=bw+10;
  }
- RECT kr={rc.left+10,rc.top+4,rc.right-pad_r,rc.top+22};
+ RECT kr={rc.left+10,rc.top+1,rc.right-pad_r,rc.top+25};
  RECT vr={rc.left+10,rc.top+24,rc.right-10,rc.bottom-4};
  text(dc,font_small,k,kr,paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
  text(dc,font_main,v,vr,green?RGB(120,240,175):RGB(255,255,255),DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
 }
 static void hud_draw_slider_row(HDC dc,RECT rc,const wchar_t *lbl,const wchar_t *val,const wchar_t *key,float frac){
  if(frac<0.f)frac=0.f;if(frac>1.f)frac=1.f;
- RECT lr={rc.left,rc.top,rc.right-96,rc.top+20};
- RECT vr={rc.right-96,rc.top,rc.right,rc.top+20};
+ RECT lr={rc.left,rc.top-2,rc.right-96,rc.top+22};
+ RECT vr={rc.right-96,rc.top-2,rc.right,rc.top+22};
  text(dc,font_small,lbl,lr,paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
  text(dc,font_small,val,vr,RGB(255,255,255),DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
  int tl=rc.left,tr=rc.right-(key?64:0),ty=rc.top+26;
  RECT track={tl,ty,tr,ty+5};
  rounded_box(dc,track,3,RGB(34,42,58),RGB(50,60,82));
  int fw=(int)((tr-tl)*frac);if(fw>3){RECT fl={tl,ty,tl+fw,ty+5};rounded_box(dc,fl,3,paint_theme.accent,paint_theme.accent);}
- if(key){RECT kr={tr+6,rc.top+18,rc.right,rc.top+36};text(dc,font_small,key,kr,paint_theme.muted,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);}
+ if(key){RECT kr={tr+6,rc.top+15,rc.right,rc.top+39};text(dc,font_small,key,kr,paint_theme.muted,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);}
 }
 static void hud_draw_fpv_tabs(HDC dc,RECT tr,int tab,int ps){
  static const wchar_t *tn[3]={L"CAMERA",L"FIGHTER",L"HUD"};
@@ -278,9 +278,9 @@ static void draw_fpv_hud(HDC dc,RECT r){
   RECT card={4,4,r.right-4,r.bottom-4};
   rounded_box(dc,card,16,glass,paint_theme.border);
   RECT acc={card.left+14,card.top+2,card.right-14,card.top+5};HBRUSH ab=CreateSolidBrush(paint_theme.accent);FillRect(dc,&acc,ab);DeleteObject(ab);
-  RECT hdr={card.left+16,card.top+10,card.right-100,card.top+32};
+  RECT hdr={card.left+16,card.top+8,card.right-100,card.top+34};
   text(dc,font_main,L"FPV TUNER",hdr,RGB(255,255,255),DT_LEFT|DT_VCENTER|DT_SINGLELINE);
-  RECT tag={card.right-104,card.top+10,card.right-14,card.top+32};
+  RECT tag={card.right-104,card.top+8,card.right-14,card.top+34};
   text(dc,font_small,eye_ok?L"Eye-Lock":f_lbl,tag,eye_ok?RGB(120,240,175):paint_theme.accent,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
   RECT tabs_rc={card.left+10,card.top+36,card.right-10,card.top+64};
   hud_draw_fpv_tabs(dc,tabs_rc,tab,ps);
@@ -290,8 +290,8 @@ static void draw_fpv_hud(HDC dc,RECT r){
    int rh=has_bar?44:40;
    RECT rr={card.left+10,y,card.right-10,y+rh};
    if(foc)rounded_box(dc,rr,8,RGB(48,20,28),paint_theme.accent);
-   RECT lr={rr.left+10,rr.top+(has_bar?3:0),rr.right-134,rr.top+(has_bar?25:rh)};
-   RECT vr={rr.right-134,rr.top+(has_bar?3:0),rr.right-10,rr.top+(has_bar?25:rh)};
+   RECT lr={rr.left+10,rr.top+(has_bar?2:0),rr.right-134,rr.top+(has_bar?26:rh)};
+   RECT vr={rr.right-134,rr.top+(has_bar?2:0),rr.right-10,rr.top+(has_bar?26:rh)};
    wchar_t vbuf[40];if(foc)swprintf(vbuf,40,L"\x25C0 %ls \x25B6",tab_v[i]);else lstrcpynW(vbuf,tab_v[i],40);
    text(dc,font_small,tab_k[i],lr,foc?RGB(255,255,255):paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
    text(dc,font_small,vbuf,vr,(tab==1&&i==2&&hide_head&&!foc)?RGB(120,240,175):RGB(255,255,255),DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
@@ -313,9 +313,9 @@ static void draw_fpv_hud(HDC dc,RECT r){
  rounded_box(dc,card,16,glass,paint_theme.border);
  RECT acc={card.left+14,card.top+2,card.right-14,card.top+5};
  HBRUSH ab=CreateSolidBrush(paint_theme.accent);FillRect(dc,&acc,ab);DeleteObject(ab);
- RECT hdr={card.left+16,card.top+12,card.right-100,card.top+34};
+ RECT hdr={card.left+16,card.top+10,card.right-100,card.top+36};
  text(dc,font_main,L"FPV CAMERA",hdr,RGB(255,255,255),DT_LEFT|DT_VCENTER|DT_SINGLELINE);
- RECT tag={card.right-104,card.top+12,card.right-14,card.top+34};
+ RECT tag={card.right-104,card.top+10,card.right-14,card.top+36};
  text(dc,font_small,eye_ok?L"Eye-Lock":f_lbl,tag,eye_ok?RGB(120,240,175):paint_theme.accent,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
  RECT row_h={card.left+16,card.top+40,card.right-16,card.top+64};
  text(dc,font_small,L"Head (F6) / Feel (F5)",row_h,paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
@@ -326,7 +326,7 @@ static void draw_fpv_hud(HDC dc,RECT r){
  RECT s2={card.left+16,y,card.right-16,y+38};hud_draw_slider_row(dc,s2,L"Eye Height",ht_lbl,L"Ins/Del",(height_m+0.4f)/0.8f);y+=44;
  RECT s3={card.left+16,y,card.right-16,y+38};hud_draw_slider_row(dc,s3,L"Field of View",fov_lbl,L"+ / -",(fov-60.f)/50.f);y+=44;
  RECT s4={card.left+16,y,card.right-16,y+38};hud_draw_slider_row(dc,s4,L"Pitch Angle",pt_lbl,L"PgU/D",(pitch+45.f)/90.f);
- RECT ftr={card.left+16,card.bottom-26,card.right-16,card.bottom-8};
+ RECT ftr={card.left+16,card.bottom-29,card.right-16,card.bottom-5};
  wchar_t ftr_t[96];swprintf(ftr_t,96,L"F9 Pos \x00B7 F4 Glass %d%%",menu_hud_opacity(&s));
  text(dc,font_small,ftr_t,ftr,paint_theme.muted,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
 }
@@ -351,10 +351,10 @@ static void draw_photo_help(HDC dc,RECT r){
    rounded_box(dc,card,16,glass,paint_theme.border);
    RECT dot={card.left+16,card.top+13,card.left+24,card.top+21};
    HBRUSH ab=CreateSolidBrush(paint_theme.accent);FillRect(dc,&dot,ab);DeleteObject(ab);
-   RECT hdr={card.left+32,card.top+6,card.left+360,card.top+28};
+   RECT hdr={card.left+32,card.top+5,card.left+360,card.top+29};
    text(dc,font_small,message[0]?message:L"PHOTO MODE  \x00B7  CAMERA",hdr,message[0]?paint_theme.accent:RGB(255,255,255),DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
    wchar_t phint[96];swprintf(phint,96,L"F9 Style  \x00B7  F4 Glass %d%%  \x00B7  Tab Hide",menu_hud_opacity(&s));
-   RECT keys={card.left+360,card.top+6,card.right-16,card.top+28};
+   RECT keys={card.left+360,card.top+5,card.right-16,card.top+29};
    text(dc,font_small,phint,keys,paint_theme.muted,DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
    int gap=8,cw=(card.right-card.left-28-4*gap)/5,y0=card.top+36,y1=card.bottom-12;
    const wchar_t *ks[5]={L"ACTION",L"LENS FOV",L"FIGHT HUD",L"CAGE MESH",L"FX / MARK"};
@@ -374,9 +374,9 @@ static void draw_photo_help(HDC dc,RECT r){
   rounded_box(dc,card,16,glass,paint_theme.border);
   RECT acc={card.left+14,card.top+2,card.right-14,card.top+5};
   HBRUSH ab=CreateSolidBrush(paint_theme.accent);FillRect(dc,&acc,ab);DeleteObject(ab);
-  RECT hdr={card.left+16,card.top+12,card.right-80,card.top+34};
+  RECT hdr={card.left+16,card.top+10,card.right-80,card.top+36};
   text(dc,font_main,L"PHOTO MODE",hdr,RGB(255,255,255),DT_LEFT|DT_VCENTER|DT_SINGLELINE);
-  RECT tag={card.right-84,card.top+12,card.right-14,card.top+34};
+  RECT tag={card.right-84,card.top+10,card.right-14,card.top+36};
   text(dc,font_small,L"1 / 4",tag,paint_theme.accent,DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
   int y=card.top+44;
   struct { const wchar_t *l,*v,*kb; uint32_t bit; } rows[]={
@@ -398,7 +398,7 @@ static void draw_photo_help(HDC dc,RECT r){
   }
   RECT fr={card.left+16,y+4,card.right-16,y+42};
   hud_draw_slider_row(dc,fr,L"Lens FOV",fov_s,ps_hud==OVERLAY_ICONS_KEYBOARD?L"PgUp":(ps_hud==OVERLAY_ICONS_PLAYSTATION?L"L2/R2":L"LT/RT"),(s.photo_fov-20.f)/100.f);
-  RECT ftr={card.left+16,card.bottom-28,card.right-16,card.bottom-8};
+  RECT ftr={card.left+16,card.bottom-30,card.right-16,card.bottom-6};
   wchar_t pftr[96];swprintf(pftr,96,L"F9 Style \x00B7 F4 Glass %d%% \x00B7 Tab Hide",menu_hud_opacity(&s));
   text(dc,font_small,message[0]?message:pftr,ftr,message[0]?paint_theme.accent:paint_theme.muted,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
   if(preview)hud_draw_preview_bar(dc,preview_bar,0,pstyle,menu_hud_opacity(&s),ps_hud);

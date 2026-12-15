@@ -35,7 +35,10 @@ if ($LASTEXITCODE) { throw 'Startup bridge compilation failed' }
 & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -shared -Isrc src/winmm_bridge.c src/winmm_bridge.def -lkernel32 -o dist/winmm.dll
 if ($LASTEXITCODE) { throw 'New-engine startup bridge compilation failed' }
 if (-not $Test) {
-    if (-not (Test-Path -LiteralPath 'dist/ufc6_menu_icons.exe')) { & (Join-Path $root 'build-icons.ps1'); if ($LASTEXITCODE) { throw 'Icons helper build failed' } }
+    # The overlay passes arguments to this helper, so an older build must not ship beside a newer DLL.
+    $iconsHelper = Get-Item -LiteralPath 'dist/ufc6_menu_icons.exe' -ErrorAction Ignore
+    $iconsSources = @(Get-Item -LiteralPath 'src/game_icons_helper.py', 'build-icons.ps1') + @(Get-ChildItem -Path 'scripts', 'vendor/xbox-icons' -Recurse -File | Where-Object { $_.FullName -notmatch '__pycache__' })
+    if (-not $iconsHelper -or ($iconsSources | Where-Object { $_.LastWriteTimeUtc -gt $iconsHelper.LastWriteTimeUtc })) { & (Join-Path $root 'build-icons.ps1'); if ($LASTEXITCODE) { throw 'Icons helper build failed' } }
     & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -shared -Ivendor/vulkan-headers/include src/vulkan_menu_layer.c src/screenshot_png.c src/screenshot_folder.c src/vulkan_layer.def -lkernel32 -luser32 -lole32 -lwindowscodecs -luuid -lshell32 -o dist/ufc6_menu_layer.dll
     if ($LASTEXITCODE) { throw 'Vulkan layer compilation failed' }
     Copy-Item -LiteralPath 'src/ufc6_menu_layer.json' -Destination 'dist/ufc6_menu_layer.json'
@@ -303,6 +306,12 @@ if ($Test) {
     if ($LASTEXITCODE) { throw 'Fight report fixture compilation failed' }
     & .\.build\fight_report_export_test.exe
     if ($LASTEXITCODE) { throw 'Fight report fixture failed' }
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror tests/log_file_test.c -o .build/log_file_test.exe
+    if ($LASTEXITCODE) { throw 'Log rotation test compilation failed' }
+    & .\.build\log_file_test.exe
+    if ($LASTEXITCODE) { throw 'Log rotation test failed' }
+    python tests/upload_fight_report_test.py
+    if ($LASTEXITCODE) { throw 'Fight report upload test failed' }
     & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror tests/exact_hooks_test.c src/exact_hooks.c -o .build/exact_hooks_test.exe
     if ($LASTEXITCODE) { throw 'Hook test compilation failed' }
     & .\.build\exact_hooks_test.exe

@@ -21,6 +21,7 @@
 #include "input_icon_policy.h"
 #include "lobby_bridge.h"
 #include "fight_report_export.h"
+#include "log_file.h"
 #include "overlay_widget.h"
 #include "restart_client.h"
 #include "avatar_readback.h"
@@ -139,6 +140,9 @@ static volatile LONG auto_report_saved;
 static volatile LONG auto_result_saved;
 static wchar_t auto_result_path[MAX_PATH];
 static ULONGLONG auto_report_finished_at,auto_report_retry_at,next_auto_state_poll;
+static int auto_report_failures;
+static FightMods fight_mods=FIGHT_MODS_NONE; /* Guarded by lock. */
+static int fight_mods_known; /* Only a fight the overlay watched from the start is described. */
 
 static const wchar_t *assist_setting_value(const MenuState *s,int id,wchar_t *buf,size_t count){
     AssistTiming c=assist_timing_normalize(s->no_slowmo_assists,s->assist_speed_percent,s->assist_duration_percent);
@@ -187,7 +191,7 @@ static void refresh_fight_report_summary(void){
     if(test_fight_report_override)return;
     FightReportSummary snap={0};
     fight_report_read_latest(&snap);
-    if(snap.available&&(InterlockedCompareExchange(&fight_report_busy,0,0)||GetTickCount64()<auto_report_retry_at)&&snap.upload_state==REPORT_UPLOAD_SAVED_LOCAL)
+    if(snap.available&&(InterlockedCompareExchange(&fight_report_busy,0,0)||(auto_report_retry_at!=AUTO_REPORT_STOPPED&&GetTickCount64()<auto_report_retry_at))&&snap.upload_state==REPORT_UPLOAD_SAVED_LOCAL)
         snap.upload_state=REPORT_UPLOAD_WAITING;
     EnterCriticalSection(&lock);latest_report=snap;LeaveCriticalSection(&lock);
 }
@@ -283,10 +287,15 @@ static DWORD WINAPI fight_report_worker(void *unused){
     int automatic=(intptr_t)unused!=0;
     ULONGLONG started=GetTickCount64();
     wchar_t helper[LAUNCH_PATH+40],temp[MAX_PATH],report[MAX_PATH];
-    wchar_t command[LAUNCH_PATH+MAX_PATH+LOBBY_URL_LENGTH+400],lobby_upload_url[LOBBY_URL_LENGTH];
+    wchar_t command[LAUNCH_PATH+2*MAX_PATH+LOBBY_URL_LENGTH+1400],lobby_upload_url[LOBBY_URL_LENGTH];
     swprintf(helper,LAUNCH_PATH+40,L"%ls\\ufc6_menu_icons.exe",performance_bin);
     GetPrivateProfileStringW(L"Menu",L"LobbyServerURL",L"https://parsectagon.cc",
                              lobby_upload_url,LOBBY_URL_LENGTH,settings_path);
+    char changes[400]="";
+    EnterCriticalSection(&lock);
+    if(!fight_mods_known||!fight_mods_json(&fight_mods,changes,sizeof(changes)))changes[0]=0;
+    LeaveCriticalSection(&lock);
+    fight_report_set_overlay_changes(changes);
     fight_report_ok=0;
     lstrcpyW(fight_report_message,L"Could not start the fight-report helper.");
     const wchar_t *version=installed_game_version.known?installed_game_version.label:L"unknown";
@@ -308,14 +317,21 @@ static DWORD WINAPI fight_report_worker(void *unused){
     }
     if(GetFileAttributesW(helper)!=INVALID_FILE_ATTRIBUTES&&GetTempPathW(MAX_PATH,temp)&&
        GetTempFileNameW(temp,L"u6r",0,report)){
+        wchar_t overlay_argument[1000]=L"";
+        if(changes[0]){
+            /* The JSON has quotes but no backslashes, so escaping the quotes is enough. */
+            size_t n=(size_t)swprintf(overlay_argument,1000,L" --overlay-changes \"");
+            for(const char *c=changes;*c&&n<995;++c){if(*c=='"')overlay_argument[n++]=L'\\';overlay_argument[n++]=(wchar_t)*c;}
+            overlay_argument[n++]=L'"';overlay_argument[n]=0;
+        }
         if(automatic&&InterlockedCompareExchange(&auto_result_saved,0,0))
             swprintf(command,sizeof(command)/sizeof(command[0]),
-                     L"\"%ls\" --export-fight-report --auto-fight-report --game-version \"%ls\" --report \"%ls\" --preliminary-report \"%ls\" --lobby-url \"%ls\"",
-                     helper,version,report,auto_result_path,lobby_upload_url);
+                     L"\"%ls\" --export-fight-report --auto-fight-report --game-version \"%ls\" --report \"%ls\" --preliminary-report \"%ls\" --lobby-url \"%ls\"%ls",
+                     helper,version,report,auto_result_path,lobby_upload_url,overlay_argument);
         else
             swprintf(command,sizeof(command)/sizeof(command[0]),
-                     L"\"%ls\" --export-fight-report %ls--game-version \"%ls\" --report \"%ls\"",
-                     helper,automatic?L"--auto-fight-report ":L"",version,report);
+                     L"\"%ls\" --export-fight-report %ls--game-version \"%ls\" --report \"%ls\"%ls",
+                     helper,automatic?L"--auto-fight-report ":L"",version,report,overlay_argument);
         STARTUPINFOW si={.cb=sizeof(si)};PROCESS_INFORMATION pi={0};
         wchar_t *environment=icons_process_environment();
         if(environment&&CreateProcessW(helper,command,NULL,NULL,FALSE,CREATE_NO_WINDOW|CREATE_UNICODE_ENVIRONMENT,
@@ -335,21 +351,26 @@ static DWORD WINAPI fight_report_worker(void *unused){
         if(environment)HeapFree(GetProcessHeap(),0,environment);
         DeleteFileW(report);
     }
-    InterlockedExchange(&fight_report_busy,0);
+    int gave_up=0;
     if(automatic){
         if(fight_report_ok){
             InterlockedExchange(&auto_report_saved,1);
             swprintf(fight_report_message,120,L"Fight report saved automatically in %llu s.",
                      (unsigned long long)((GetTickCount64()-started+500)/1000));
-        }else auto_report_retry_at=GetTickCount64()+15000;
+        }else{
+            unsigned delay=fight_report_retry_delay(++auto_report_failures);
+            auto_report_retry_at=delay?GetTickCount64()+delay:AUTO_REPORT_STOPPED;
+            if(!delay){gave_up=1;lstrcpyW(fight_report_message,L"Full fight statistics were not captured. Use Retry in Fight report.");}
+        }
         char timing[200];
         ULONGLONG finished=auto_report_finished_at;
         snprintf(timing,sizeof(timing),"Automatic fight report: %s, helper_elapsed_ms=%llu, finish_observed_to_result_ms=%llu.",
-                 fight_report_ok?"saved":"retry pending",(unsigned long long)(GetTickCount64()-started),
+                 fight_report_ok?"saved":gave_up?"stopped after repeated failures":"retry pending",(unsigned long long)(GetTickCount64()-started),
                  (unsigned long long)(finished?GetTickCount64()-finished:0));
         log_line(timing);
     }
-    if(!automatic||fight_report_ok)PostThreadMessageW(ui_thread,WM_FIGHT_REPORT_READY,(WPARAM)fight_report_ok,0);
+    InterlockedExchange(&fight_report_busy,0);
+    if(!automatic||fight_report_ok||gave_up)PostThreadMessageW(ui_thread,WM_FIGHT_REPORT_READY,(WPARAM)fight_report_ok,0);
     return 0;
 }
 
@@ -468,16 +489,7 @@ static int input_redirected(void){
     return gamebar_input_redirected();
 }
 
-static void log_line(const char *line) {
-    HANDLE h = CreateFileW(log_path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                           NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (h != INVALID_HANDLE_VALUE) {
-        DWORD n;
-        WriteFile(h, line, (DWORD)strlen(line), &n, NULL);
-        WriteFile(h, "\r\n", 2, &n, NULL);
-        CloseHandle(h);
-    }
-}
+static void log_line(const char *line) {log_file_append(log_path,line);}
 /* Bounded lifecycle records preserve the original log lines for support tools. */
 static void log_timeline(const char *event){
  SYSTEMTIME utc;GetSystemTime(&utc);
@@ -760,7 +772,8 @@ static void text(HDC dc, HFONT f, const wchar_t *str, RECT r, COLORREF color, UI
 static void button_icon(HDC dc,int x,int y,int back,int playstation){controller_artwork_draw(dc,x,y,30,30,back?PAD_B:PAD_A,playstation);}
 static void dpad_icon(HDC dc,int x,int y,int ps){controller_artwork_draw(dc,x,y,30,30,0,ps);}
 static const wchar_t *menu_overlay_icons_label(int style){return style==OVERLAY_ICONS_PLAYSTATION?L"PlayStation":style==OVERLAY_ICONS_KEYBOARD?L"Keyboard":L"Xbox";}
-static void save_settings(void) {
+/* The parameter deliberately replaces the live path, so every write below stays in the staged copy. */
+static BOOL write_settings(const wchar_t *settings_path) {
     EnterCriticalSection(&lock); int training_setting=menu_training_multiplier(&menu),move_xp_setting=menu_move_xp_multiplier(&menu),longevity_setting=career.longevity_requested,ps=menu.playstation_icons,auto_icons=menu.auto_icons,scale=menu_scale(&menu),auto_launch=menu_auto_launch(&menu),guide_enabled=menu_guide_enabled(&menu),startup_popups=menu.startup_popups,skip_splashes=menu.skip_splashes,suppress_online_notices=menu.suppress_online_notices,first_only=menu.first_player_only,include_ui=menu.screenshot_include_ui,mute_background=menu.mute_background,decision_replays=menu.decision_replays,instant_replay=menu.instant_replay,no_slowmo=menu.no_slowmo_assists,assist_speed=menu.assist_speed_percent,assist_duration=menu.assist_duration_percent,blood_gore=menu.blood_gore_level,no_doc=menu.no_doctor_stoppage,hide_hud=menu.hide_game_hud,fight_speed=menu.fight_speed,ref_stop=menu.ref_stoppage_mode,fight_ruleset=menu.fight_ruleset,no_gloves=menu.remove_gloves,ai_style=menu.ai_fight_style,bc_fov=menu.broadcast_fov,hide_ref=menu.hide_referee,replay_step=menu.replay_step_index,replace_online=menu.replace_online_tab,unlock_dlc=menu.unlock_dlc,open_fav_first=menu.open_favorites_first,photo_hud_style=menu.photo_hud_style,fpv_hud_style=menu.fpv_hud_style,hud_opacity=menu_hud_opacity(&menu),fav_count=menu.favorite_count,fav_ids[MENU_MAX_FAVORITES];for(int i=0;i<fav_count&&i<MENU_MAX_FAVORITES;++i)fav_ids[i]=menu.favorites[i];uint32_t chord=menu_shortcut(&menu); LeaveCriticalSection(&lock);
     wchar_t value[24];swprintf(value,24,L"0x%08lx",(unsigned long)chord);
     BOOL saved=WritePrivateProfileStringW(L"Menu",L"ButtonIcons",menu_overlay_icons_label(ps),settings_path);
@@ -803,8 +816,44 @@ static void save_settings(void) {
     swprintf(value,24,L"%d",fpv_hud_style);saved=WritePrivateProfileStringW(L"Menu",L"FpvHudStyle",value,settings_path)&&saved;
     swprintf(value,24,L"%d",hud_opacity);saved=WritePrivateProfileStringW(L"Menu",L"HudOpacity",value,settings_path)&&saved;
     saved=WritePrivateProfileStringW(L"Menu",L"FpvHudPin",menu.fpv_hud_pin?L"1":L"0",settings_path)&&saved;
-    EnterCriticalSection(&lock);saved=photo_effects_save(&menu.effects,settings_path)&&saved;saved=preferences_save(&preferences,settings_path)&&saved; settings_save_failed=!saved; LeaveCriticalSection(&lock);
+    EnterCriticalSection(&lock);saved=photo_effects_save(&menu.effects,settings_path)&&saved;saved=preferences_save(&preferences,settings_path)&&saved; LeaveCriticalSection(&lock);
+    return saved;
+}
+static void save_settings(void) {
+    BOOL saved=FALSE,staged=FALSE;
+    for(int attempt=0;attempt<3&&!saved;++attempt){
+        SettingsStage stage;
+        if(attempt)Sleep(15);
+        if(!settings_stage_begin(settings_path,&stage))continue;
+        staged=TRUE;
+        if(write_settings(stage.path))saved=settings_stage_commit(settings_path,&stage);
+        else settings_stage_cancel(&stage);
+    }
+    /* A reader can hold the INI without delete sharing, and some folders refuse new files. */
+    if(!saved){saved=write_settings(settings_path);if(saved)log_line(staged?"Settings replaced in place; the INI was busy.":"Settings replaced in place; no staged copy could be made.");}
+    EnterCriticalSection(&lock);settings_save_failed=!saved;LeaveCriticalSection(&lock);
     log_line(saved ? "Overlay settings saved." : "Could not save overlay settings.");
+}
+/* Remember every overlay change that was active at any point of the current fight. */
+static void watch_fight_mods(int new_fight,int seen_from_start){
+    static const int speeds[]={50,75,100,125,150};
+    AssistTiming assist;int assist_speeds[]={0,50,75,100,100};
+    EnterCriticalSection(&lock);
+    if(new_fight){fight_mods=(FightMods)FIGHT_MODS_NONE;fight_mods_known=seen_from_start;}
+    assist=assist_timing_normalize(menu.no_slowmo_assists,menu.assist_speed_percent,menu.assist_duration_percent);
+    assist_speeds[4]=assist.speed_percent;
+    #define ACTIVE(which) (live_status[which]==LIVE_ON||live_status[which]==LIVE_LAUNCHER||live_status[which]==LIVE_GAME)
+    #define APPLIED(group) (InterlockedCompareExchange(&blood_gore_applied[group],0,0)>0)
+    FightMods now={.stamina=ACTIVE(LIVE_STAMINA),.no_damage=ACTIVE(LIVE_HEALTH),.next_hit_ko_armed=ko_status==1,
+        .no_doctor=menu.no_doctor_stoppage&&APPLIED(BLOOD_GROUP_DOCTOR),.remove_gloves=menu.remove_gloves,
+        .speed_percent=menu.fight_speed>=0&&menu.fight_speed<=4?speeds[menu.fight_speed]:100,
+        .ruleset=APPLIED(BLOOD_GROUP_RULESET)?menu.fight_ruleset:0,.ai_style=APPLIED(BLOOD_GROUP_AI)?menu.ai_fight_style:0,
+        .ref_stoppage=APPLIED(BLOOD_GROUP_REF_STOP)?menu.ref_stoppage_mode:0,
+        .assist_speed_percent=assist.mode?assist_speeds[assist.mode]:0,.assist_duration_percent=assist.duration_percent};
+    #undef ACTIVE
+    #undef APPLIED
+    fight_mods_merge(&fight_mods,&now);
+    LeaveCriticalSection(&lock);
 }
 static void avatar_change_mode(int desired){
     wchar_t error[160];int previous=avatar_readback_mode(performance_bin);
@@ -1947,7 +1996,7 @@ static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const M
             case SETTING_SCRIM_PRESET: { static const wchar_t *p[] = { L"Octagon Arena", L"Fight Night", L"Championship Gold", L"Carbon Mesh", L"Pure Black" }; val = p[state->scrim_preset >= 0 && state->scrim_preset < 5 ? state->scrim_preset : 0]; arrows = 1; if (focused) foc_desc = L"Choose a GPU-rendered arena spotlight & cage mesh background style."; break; }
             case SETTING_SCRIM_OPACITY: if (focused) foc_desc = L"Adjust background dim intensity from 0% to 85% in 5% steps (D-Pad ◄►)."; break;
             case SETTING_ICONS: val = state->playstation_icons == OVERLAY_ICONS_XBOX ? L"Xbox" : state->playstation_icons == OVERLAY_ICONS_KEYBOARD ? L"Keyboard" : L"PlayStation"; arrows = 1; if (focused) foc_desc = L"Switch button prompt icons shown inside the overlay."; break;
-            case SETTING_FAVORITES_FIRST: toggle = state->open_favorites_first; if (focused) foc_desc = L"Prioritize pinned favorites when opening the overlay."; break;
+            case SETTING_FAVORITES_FIRST: toggle = state->open_favorites_first; if (focused) foc_desc = L"Open on your pinned favorites. Off keeps the tab you last used."; break;
             case SETTING_KEYBINDS: val = L"Open"; if (focused) foc_desc = L"Customize keyboard hotkeys and controller button combos."; break;
             case SETTING_AUTO_ICONS: toggle = state->auto_icons; if (focused) foc_desc = L"Follow the last input device. Turn Off to lock the manual overlay icon style."; break;
             case SETTING_GUIDE: toggle = menu_guide_enabled(state); if (focused) foc_desc = L"Allow the Xbox / Guide button to open and close the overlay."; break;
@@ -3271,7 +3320,7 @@ static void draw_menu(HDC dc, RECT r) {
                     case SETTING_SCRIM_PRESET: { static const wchar_t *p[] = { L"Octagon Arena", L"Fight Night", L"Championship Gold", L"Carbon Mesh", L"Pure Black" }; val = p[state.scrim_preset >= 0 && state.scrim_preset < 5 ? state.scrim_preset : 0]; arrows = 1; if (focused) foc_desc = L"Choose a GPU-rendered arena spotlight & cage mesh background style."; break; }
                     case SETTING_SCRIM_OPACITY: if (focused) foc_desc = L"Adjust background dim intensity from 0% to 85% in 5% steps (D-Pad ◄►)."; break;
                     case SETTING_ICONS: val = state.playstation_icons == OVERLAY_ICONS_XBOX ? L"Xbox" : state.playstation_icons == OVERLAY_ICONS_KEYBOARD ? L"Keyboard" : L"PlayStation"; arrows = 1; if (focused) foc_desc = L"Switch button prompt icons shown inside the overlay."; break;
-                    case SETTING_FAVORITES_FIRST: toggle = state.open_favorites_first; if (focused) foc_desc = L"Open the Favorites tab automatically whenever you summon the overlay."; break;
+                    case SETTING_FAVORITES_FIRST: toggle = state.open_favorites_first; if (focused) foc_desc = L"Open on your pinned favorites. Off keeps the tab you last used."; break;
                     case SETTING_KEYBINDS: val = L"Open"; if (focused) foc_desc = L"Customize keyboard hotkeys and controller button combos."; break;
                     case SETTING_AUTO_ICONS: toggle = state.auto_icons; if (focused) foc_desc = L"Follow the last input device. Turn Off to lock the manual overlay icon style."; break;
                     case SETTING_GUIDE: toggle = menu_guide_enabled(&state); if (focused) foc_desc = L"Allow the Xbox / Guide button to open and close the overlay."; break;
@@ -5276,10 +5325,13 @@ static DWORD WINAPI worker(void *unused) {
             if(!test_mode&&GetTickCount64()>=next_auto_state_poll){
                 next_auto_state_poll=GetTickCount64()+100;
                 int match_state=fight_report_match_state();
+                static int previous_match_state=-1;
+                if(match_state==1||match_state==2)watch_fight_mods(previous_match_state!=1&&previous_match_state!=2,previous_match_state!=-1);
+                if(match_state>=0)previous_match_state=match_state;
                 if(match_state==1||match_state==2){
                     auto_report_armed=1;InterlockedExchange(&auto_report_saved,0);
                     InterlockedExchange(&auto_result_saved,0);auto_result_path[0]=0;
-                    auto_report_finished_at=0;auto_report_retry_at=0;
+                    auto_report_finished_at=0;auto_report_retry_at=0;auto_report_failures=0;
                 }else if(match_state==3&&auto_report_armed&&GetTickCount64()>=auto_report_retry_at&&
                          !InterlockedCompareExchange(&auto_report_saved,0,0)){
                     if(!auto_report_finished_at){
@@ -5287,10 +5339,10 @@ static DWORD WINAPI worker(void *unused) {
                         log_line("Automatic fight report: finished state observed.");
                     }
                     if(InterlockedCompareExchange(&fight_report_busy,1,0)==0){
+                        auto_report_retry_at=GetTickCount64()+3000; /* Before the worker, which may replace it. */
                         HANDLE thread=CreateThread(NULL,0,fight_report_worker,(void*)(intptr_t)1,0,NULL);
                         if(thread)CloseHandle(thread);
                         else InterlockedExchange(&fight_report_busy,0);
-                        auto_report_retry_at=GetTickCount64()+3000;
                     }
                 }
             }
@@ -5413,7 +5465,7 @@ static DWORD WINAPI worker(void *unused) {
 #endif
                 status(menu.unlock_dlc?L"DLC fighters & vanity items unlocked.":L"DLC & vanity unlock disabled (defaults restored).");}
             else if(msg.wParam==MENU_FAVORITES_CHANGED){save_settings();status(L"Favorites updated.");}
-            else if(msg.wParam==MENU_FAVORITES_FIRST_CHANGED){save_settings();status(menu.open_favorites_first?L"Overlay will open on Favorites first.":L"Overlay will open on Actions first.");}
+            else if(msg.wParam==MENU_FAVORITES_FIRST_CHANGED){save_settings();status(menu.open_favorites_first?L"Overlay will open on your favorites.":L"Overlay will open on the tab you last used.");}
             else if(msg.wParam==MENU_OPEN_PARSECTAGON||msg.wParam==MENU_OPEN_DISCORD||msg.wParam==MENU_OPEN_GITHUB){
                 const wchar_t *url=msg.wParam==MENU_OPEN_PARSECTAGON?L"https://parsectagon.cc":msg.wParam==MENU_OPEN_DISCORD?L"https://discord.gg/a84pBw2Ff":L"https://github.com/thyaguster/ufc6-parsectagon-overlay";
                 ShellExecuteW(NULL,L"open",url,NULL,NULL,SW_SHOWNORMAL);
@@ -5699,12 +5751,15 @@ __declspec(dllexport) void MenuTestLegacySettings(void){EnterCriticalSection(&lo
 __declspec(dllexport) void MenuTestRendererGate(int required){test_require_renderer=required;InterlockedExchange(&vulkan_active,0);}
 __declspec(dllexport) void MenuTestWelcome(int older){EnterCriticalSection(&lock);menu_show(&menu);menu.page=PAGE_WELCOME;installed_game_version.known=1;installed_game_version.older_than_01006=older;wcscpy(installed_game_version.label,older?L"01.005.000":L"01.006.000");LeaveCriticalSection(&lock);}
 __declspec(dllexport) int MenuTestWindowSize(void){return preferences.window_size;}
-__declspec(dllexport) void MenuTestPhotoHelp(int active,int ps,int frozen){EnterCriticalSection(&lock);test_photo_help_override=active;menu.photo_active=active;menu.photo_frozen=frozen;menu.photo_hud=1;menu.photo_cage=1;menu.photo_fov=55;menu.visible=0;menu.draining=0;menu.playstation_icons=ps;toast_until=0;LeaveCriticalSection(&lock);}
+__declspec(dllexport) void MenuTestPhotoHelp(int active,int ps,int frozen){EnterCriticalSection(&lock);test_photo_help_override=active;menu.photo_active=active;menu.auto_icons=0;menu.photo_frozen=frozen;menu.photo_hud=1;menu.photo_cage=1;menu.photo_fov=55;menu.visible=0;menu.draining=0;menu.playstation_icons=ps;toast_until=0;LeaveCriticalSection(&lock);}
 __declspec(dllexport) int MenuTestVisibleRows(void){return menu_visible_rows(&menu);}
 __declspec(dllexport) int MenuTestLobbyStatus(void){EnterCriticalSection(&lock);int state=lobby_view.connected?1:lobby_view.error[0]?-1:0;LeaveCriticalSection(&lock);return state;}
 __declspec(dllexport) void MenuTestLobbyHome(void){EnterCriticalSection(&lock);menu.page=PAGE_LOBBY_HOME;menu.selection=0;menu.online_takeover=1;menu.lobby_columns=4;menu.visible=1;menu.armed=1;LeaveCriticalSection(&lock);}
 __declspec(dllexport) void MenuTestLobbyCompact(void){EnterCriticalSection(&lock);menu.online_takeover=0;menu.lobby_columns=0;LeaveCriticalSection(&lock);}
 __declspec(dllexport) int MenuTestPage(void){EnterCriticalSection(&lock);int page=menu.page;LeaveCriticalSection(&lock);return page;}
+__declspec(dllexport) int MenuTestSelection(void){EnterCriticalSection(&lock);int row=menu.selection;LeaveCriticalSection(&lock);return row;}
+__declspec(dllexport) int MenuTestSetting(void){EnterCriticalSection(&lock);int id=menu_setting_page(menu.page)&&menu.selection<menu_rows(&menu)?menu_setting_id(menu.page,menu.selection):-1;LeaveCriticalSection(&lock);return id;}
+__declspec(dllexport) void MenuTestPhotoHudStyle(int style){EnterCriticalSection(&lock);if(style>=0&&style<=4)menu.photo_hud_style=style;LeaveCriticalSection(&lock);}
 __declspec(dllexport) int MenuTestLobbyCount(void){EnterCriticalSection(&lock);int count=menu.lobby_room_count;LeaveCriticalSection(&lock);return count;}
 __declspec(dllexport) void MenuTestLobbyAge(unsigned seconds,int connected,wchar_t *out,int count){if(!out||count<=0)return;LobbySnapshot sample={.connected=connected,.updated_at=1000};lobby_age_label(&sample,1000ULL+seconds*1000ULL,out,(size_t)count);}
 __declspec(dllexport) int MenuTestLobbyHover(int x,int y){EnterCriticalSection(&lock);int hovered=lobby_hit_logical(x,y);if(hovered>=0)menu.selection=hovered;LeaveCriticalSection(&lock);return hovered;}

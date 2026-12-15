@@ -8,8 +8,8 @@ try {
     New-Item -ItemType Directory -Path dist -Force | Out-Null
     $u3LayerSrc = (Get-Content -LiteralPath '../ufc4/src/vulkan_menu_layer.c' -Raw).Replace('ufc4_actions_core.dll', 'ufc3_actions_core.dll').Replace('ufc4-actions-vulkan.log', 'ufc3-actions-vulkan.log')
     Set-Content -LiteralPath 'src/vulkan_menu_layer.c' -Value $u3LayerSrc -Encoding Ascii
-    $u3Sources = @('../src/quit_menu.c', '../src/exact_hooks.c', '../src/lobby_bridge.c', '../src/overlay_preferences.c', '../src/save_backups.c', '../src/audio_session_mute.c', '../ufc4/src/screenshot_folder.c', '../src/gamebar_shortcut.c', '../src/gamebar_monitor.c', '../src/launch_config.c', '../src/launcher_dialog.c', 'src/ufc3_compat_stubs.c')
-    & $zig cc -target x86_64-windows-gnu -O2 -Wall -Wextra -shared -DUFC4_OVERLAY -Isrc -I../ufc4/src -I../src @u3Sources -lgdi32 -luser32 -lkernel32 -lshell32 -lole32 -luuid -ladvapi32 -lcomdlg32 -lwinhttp -o dist/ufc3_actions_core.dll
+    $u3Sources = @('../src/quit_menu.c', '../src/input_icons.c', '../src/exact_hooks.c', '../src/lobby_bridge.c', '../src/overlay_preferences.c', '../src/save_backups.c', '../src/audio_session_mute.c', '../ufc4/src/screenshot_folder.c', '../src/gamebar_shortcut.c', '../src/gamebar_monitor.c', '../src/launch_config.c', '../src/launcher_dialog.c', 'src/ufc3_compat_stubs.c')
+    & $zig cc -target x86_64-windows-gnu -O2 -Wall -Wextra -shared -DUFC4_OVERLAY -Isrc -I../ufc4/src -I../src @u3Sources -lhid -lgdi32 -luser32 -lkernel32 -lshell32 -lole32 -luuid -ladvapi32 -lcomdlg32 -lwinhttp -o dist/ufc3_actions_core.dll
     if ($LASTEXITCODE) { throw 'UFC 3 core build failed' }
     & $zig cc -target x86_64-windows-gnu -O2 -Wall -Wextra -shared "-I$vulkan" -Isrc -I../ufc4/src src/vulkan_menu_layer.c ../ufc4/src/screenshot_png.c ../ufc4/src/screenshot_folder.c ../ufc4/src/vulkan_layer.def -lkernel32 -lole32 -lwindowscodecs -luuid -lshell32 -o dist/ufc3_actions_layer.dll
     if ($LASTEXITCODE) { throw 'UFC 3 layer build failed' }

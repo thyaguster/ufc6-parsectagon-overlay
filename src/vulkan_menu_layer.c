@@ -14,6 +14,7 @@
 #include "photo_effects.h"
 #include <objbase.h>
 #include "overlay_layout.h"
+#include "log_file.h"
 
 #define MENU_W 570
 #define MENU_H 372
@@ -129,8 +130,7 @@ static Device devices[MAX_DEVICES];
 static void log_line(const char *line) {
     wchar_t path[MAX_PATH];GetModuleFileNameW(self,path,MAX_PATH);
     wchar_t *s=wcsrchr(path,L'\\');if(!s)return;lstrcpyW(s+1,L"ufc6-quit-menu-vulkan.log");
-    HANDLE h=CreateFileW(path,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,OPEN_ALWAYS,0,NULL);
-    if(h!=INVALID_HANDLE_VALUE){DWORD n;WriteFile(h,line,(DWORD)strlen(line),&n,NULL);WriteFile(h,"\r\n",2,&n,NULL);CloseHandle(h);}
+    log_file_append(path,line);
 }
 static Device *device_for(void *handle) {
     if(!handle)return NULL;

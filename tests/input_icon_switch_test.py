@@ -9,6 +9,8 @@ from pathlib import Path
 import sys
 import time
 
+from overlay_ini import ini_text
+
 u = c.WinDLL('user32')
 k = c.WinDLL('kernel32')
 u.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD,
@@ -85,7 +87,7 @@ try:
         core.MenuTestKey(0x42, 1)
         raw(0, 0x1000)
         assert mode() == (1, False, 1), mode()
-        saved = (Path(sys.argv[1]) / 'ufc6-quit-menu.test.ini').read_text()
+        saved = ini_text(Path(sys.argv[1]) / 'ufc6-quit-menu.test.ini')
         assert 'ButtonIcons=PlayStation' in saved and 'AutoDetectInputIcons=0' in saved, saved
         print('PASS: live keyboard/XInput switching, held-input stability, Sony policy path and persistent manual lock.')
 finally:

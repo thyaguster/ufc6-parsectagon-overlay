@@ -207,6 +207,7 @@ def main():
     parser.add_argument('--export-fight-report', action='store_true')
     parser.add_argument('--auto-fight-report', action='store_true')
     parser.add_argument('--preliminary-report', type=Path)
+    parser.add_argument('--overlay-changes', default='')
     parser.add_argument('--upload-fight-report', type=Path)
     parser.add_argument('--link-lobby', action='store_true')
     parser.add_argument('--unlink-lobby', action='store_true')
@@ -262,6 +263,11 @@ def main():
                         fight['preliminaryReport'] = args.preliminary_report.name
                 except (OSError, ValueError, KeyError, TypeError):
                     pass
+            if args.overlay_changes:
+                import json
+                changes = json.loads(args.overlay_changes)
+                if isinstance(changes, dict):
+                    fight['overlayChanges'] = changes
             destination = None
             if args.preliminary_report:
                 destination = args.preliminary_report.with_name(

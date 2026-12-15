@@ -17,7 +17,7 @@ dist/*.png
 ufc4/dist/
 ufc3/dist/
 ufc3/.build/
-# Optional local game-derived icon packs; do not publish with the source.
+# Optional local KLPS icon packs; published in the ufc-controller-icons-mod repository.
 ufc4/src/ufc4_xbox_gnf.zip
 ufc3/src/ufc23_xbox_gnf.zip
 ufc4/UFC4-NEXT-CHAT.md

@@ -8,10 +8,10 @@ from pathlib import Path
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
-from urllib.request import Request, urlopen
+from urllib.request import Request
 import webbrowser
 
-from upload_fight_report import endpoint, upload_key
+from upload_fight_report import USER_AGENT, endpoint, upload_key, urlopen
 
 
 KEY_FILE = Path.home() / ".parsectagon-overlay-token"
@@ -27,7 +27,7 @@ def _save_state(**state: object) -> None:
 
 def _request(base: str, route: str, payload: dict, token: str | None = None) -> tuple[int, dict]:
     url = endpoint(base).removesuffix("/api/bridge/game-capture") + route
-    headers = {"Content-Type": "application/json", "User-Agent": "Parsectagon-UFC6-Overlay/0.9.71"}
+    headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT}
     if token:
         headers["Authorization"] = "Bearer " + token
     request = Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")

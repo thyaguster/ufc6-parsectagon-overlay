@@ -4,18 +4,23 @@
 #include "../src/menu_state.h"
 #include "../src/xinput_menu.h"
 
+static int row_of(int page,int id){
+    MenuState s={.page=page};
+    for(int i=0;i<menu_rows(&s);++i)if(menu_setting_id(page,i)==id)return i;
+    assert(!"setting is not on this page");return -1;
+}
+
 int main(void) {
-    MenuState appearance={.visible=1,.armed=1,.page=PAGE_APPEARANCE,.selection=8,.layout_style=LAYOUT_ISLAND};
+    MenuState appearance={.visible=1,.armed=1,.auto_icons=1,.page=PAGE_APPEARANCE,.layout_style=LAYOUT_ISLAND};
+    appearance.selection=row_of(PAGE_APPEARANCE,SETTING_ICONS);
     assert(menu_button(&appearance,PAD_A,1)==MENU_STYLE_CHANGED);
-    assert(appearance.page==PAGE_GAME_ICONS_CONFIRM&&appearance.game_icons_return_page==PAGE_APPEARANCE&&appearance.game_icons_return_selection==8);
-    menu_tick(&appearance,0,1,1);
-    assert(menu_button(&appearance,PAD_B,1)==MENU_CHANGED&&appearance.page==PAGE_APPEARANCE&&appearance.selection==8);
-    assert(appearance.playstation_icons==OVERLAY_ICONS_PLAYSTATION);
+    assert(appearance.page==PAGE_APPEARANCE&&menu_setting_id(appearance.page,appearance.selection)==SETTING_ICONS);
+    assert(appearance.playstation_icons==OVERLAY_ICONS_PLAYSTATION&&!appearance.auto_icons); /* A manual choice stops auto-detection. */
     assert(xinput_menu_buttons(0x400)==0); /* Guide is not an engine shoulder button. */
     assert(xinput_menu_buttons(0x1000)==PAD_A&&xinput_menu_buttons(0x2000)==PAD_B);
     assert(xinput_menu_buttons(0x310)==OPEN_CHORD&&xinput_menu_buttons(0xf)==0xf0);
-    assert(native_menu_stick(128,128)==0&&native_menu_stick(128,0)==PAD_UP&&native_menu_stick(128,255)==PAD_DOWN);
-    assert(xinput_menu_stick(0,0)==0&&xinput_menu_stick(0,32767)==PAD_UP&&xinput_menu_stick(-32768,0)==PAD_LEFT);
+    assert(native_menu_stick(128,128)==0&&native_menu_stick(128,0)==0x400000&&native_menu_stick(128,255)==0x800000);
+    assert(xinput_menu_stick(0,0)==0&&xinput_menu_stick(0,32767)==0x400000&&xinput_menu_stick(-32768,0)==0x100000); /* Sticks stay distinct from the D-pad. */
     MenuState s={.settings_legacy=1};
     assert(menu_tick(&s,OPEN_CHORD,1000,1)==MENU_NONE);
     assert(menu_tick(&s,OPEN_CHORD,1799,1)==MENU_NONE);
@@ -42,21 +47,10 @@ int main(void) {
     assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_SETTINGS);
     menu_tick(&s,0,2600,1);
     assert(menu_button(&s,PAD_A,1)==MENU_STYLE_CHANGED&&s.playstation_icons==OVERLAY_ICONS_PLAYSTATION&&s.visible);
-    assert(s.page==PAGE_GAME_ICONS_CONFIRM&&s.selection==0&&s.game_icons_style==2);
-    menu_tick(&s,0,2601,1);
-    assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_SETTINGS&&s.selection==SETTING_ICONS);
-    assert(s.playstation_icons==OVERLAY_ICONS_PLAYSTATION); /* Keeping game icons preserves the new overlay choice. */
-    menu_tick(&s,0,2602,1);
-    assert(menu_button(&s,PAD_RIGHT,1)==MENU_STYLE_CHANGED&&s.playstation_icons==OVERLAY_ICONS_KEYBOARD&&s.game_icons_style==1);
-    menu_tick(&s,0,2603,1);
-    assert(menu_button(&s,PAD_DOWN,1)==MENU_CHANGED&&s.selection==1);
-    assert(menu_button(&s,PAD_A,1)==MENU_GAME_ICONS_APPLY&&s.page==PAGE_SETTINGS&&s.selection==SETTING_ICONS);
-    assert(menu_button(&s,PAD_RIGHT,1)==MENU_NONE); /* Release the confirmation input first. */
-    menu_tick(&s,0,2604,1);
-    assert(menu_button(&s,PAD_RIGHT,1)==MENU_STYLE_CHANGED&&s.playstation_icons==OVERLAY_ICONS_XBOX&&s.game_icons_style==0);
-    menu_tick(&s,0,2605,1);
-    assert(menu_button(&s,PAD_B,1)==MENU_CHANGED&&s.page==PAGE_SETTINGS&&s.selection==SETTING_ICONS);
-    assert(s.playstation_icons==OVERLAY_ICONS_XBOX);
+    assert(s.page==PAGE_SETTINGS&&s.selection==SETTING_ICONS);
+    assert(menu_button(&s,PAD_RIGHT,1)==MENU_STYLE_CHANGED&&s.playstation_icons==OVERLAY_ICONS_KEYBOARD);
+    assert(menu_button(&s,PAD_RIGHT,1)==MENU_STYLE_CHANGED&&s.playstation_icons==OVERLAY_ICONS_XBOX);
+    assert(menu_button(&s,PAD_LEFT,1)==MENU_STYLE_CHANGED&&s.playstation_icons==OVERLAY_ICONS_KEYBOARD);
     s.playstation_icons=OVERLAY_ICONS_PLAYSTATION;
     menu_tick(&s,0,2606,1);
     menu_button(&s,PAD_DOWN,1);
@@ -184,7 +178,7 @@ int main(void) {
     assert(menu_button(&s,PAD_DOWN,1)==MENU_CHANGED&&s.selection==SETTING_THEME);
     assert(menu_button(&s,PAD_DOWN,1)==MENU_CHANGED&&s.selection==SETTING_BACK);
     s=(MenuState){.settings_legacy=1,.visible=1,.armed=1,.page=PAGE_MAIN,.selection=MAIN_CHEATS};
-    assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_CHEATS&&menu_rows(&s)==14);
+    assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_CHEATS&&menu_rows(&s)==15);
     assert(menu_first_row(&s)==0);s.selection=6;assert(menu_first_row(&s)==1);s.selection=0;
     assert(menu_button(&s,PAD_A,1)==MENU_NONE);menu_tick(&s,0,9900,1);
     assert(menu_button(&s,PAD_A,1)==MENU_CHEAT_STAMINA);menu_tick(&s,0,10000,1);
@@ -242,12 +236,15 @@ int main(void) {
     menu_tick(&s,0,11590,1);menu_button(&s,PAD_DOWN,1);assert(s.selection==11);
     assert(menu_button(&s,PAD_RIGHT,1)==MENU_MOVE_XP_MULTIPLIER&&menu_move_xp_multiplier(&s)==2);
     menu_tick(&s,0,11595,1);menu_button(&s,PAD_DOWN,1);assert(s.selection==12);
+    assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_FIGHTER_STATS&&menu_rows(&s)==10);
+    menu_tick(&s,0,11597,1);assert(menu_button(&s,PAD_B,1)==MENU_CHANGED&&s.page==PAGE_CHEATS&&s.selection==12);
+    menu_tick(&s,0,11598,1);menu_button(&s,PAD_DOWN,1);assert(s.selection==13);
     assert(menu_button(&s,PAD_A,1)==MENU_BACKUP_OPEN&&s.page==PAGE_BACKUPS&&menu_rows(&s)==3);
     menu_tick(&s,0,11600,1);assert(menu_button(&s,PAD_A,1)==MENU_BACKUP_CREATE&&!s.armed);
     assert(menu_button(&s,PAD_A,1)==MENU_NONE);
     menu_tick(&s,0,11700,1);menu_button(&s,PAD_DOWN,1);assert(menu_button(&s,PAD_A,1)==MENU_BACKUP_FOLDER);
-    menu_tick(&s,0,11800,1);assert(menu_button(&s,PAD_B,1)==MENU_CHANGED&&s.page==PAGE_CHEATS&&s.selection==12);
-    menu_tick(&s,0,11900,1);menu_button(&s,PAD_DOWN,1);assert(s.selection==13);
+    menu_tick(&s,0,11800,1);assert(menu_button(&s,PAD_B,1)==MENU_CHANGED&&s.page==PAGE_CHEATS&&s.selection==13);
+    menu_tick(&s,0,11900,1);menu_button(&s,PAD_DOWN,1);assert(s.selection==14);
     assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_MAIN&&s.selection==MAIN_CHEATS);
     s=(MenuState){.page=PAGE_CHEATS,.selection=12,.window_size=2};assert(menu_visible_rows(&s)==12&&menu_first_row(&s)==1&&menu_canvas_height(&s)==564);
     s.window_size=1;assert(menu_visible_rows(&s)==9&&menu_first_row(&s)==4&&menu_canvas_height(&s)==468);
@@ -255,7 +252,7 @@ int main(void) {
     s=(MenuState){.page=PAGE_SETTINGS_HOME,.selection=6,.window_size=0};
     assert(menu_rows(&s)==7&&menu_canvas_height(&s)==414);
     s=(MenuState){.visible=1,.armed=1,.page=PAGE_GAME_SETTINGS,.selection=3};
-    assert(menu_rows(&s)==13&&menu_button(&s,PAD_A,1)==MENU_STARTUP_CHANGED&&s.skip_splashes&&s.startup_popups&&s.suppress_online_notices);
+    assert(menu_rows(&s)==27&&menu_button(&s,PAD_A,1)==MENU_STARTUP_CHANGED&&s.skip_splashes&&s.startup_popups&&s.suppress_online_notices);
     menu_tick(&s,0,13000,1);menu_button(&s,PAD_DOWN,1);
     assert(menu_setting_id(s.page,s.selection)==SETTING_SUPPRESS_ONLINE_NOTICES&&menu_button(&s,PAD_LEFT,1)==MENU_ONLINE_NOTICES_CHANGED&&s.skip_splashes&&!s.suppress_online_notices);
     menu_tick(&s,0,13020,1);menu_button(&s,PAD_DOWN,1);menu_button(&s,PAD_DOWN,1);menu_button(&s,PAD_DOWN,1);menu_button(&s,PAD_DOWN,1);menu_button(&s,PAD_DOWN,1);menu_button(&s,PAD_DOWN,1);
@@ -268,7 +265,7 @@ int main(void) {
     assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_EXPERIMENTAL&&menu_rows(&s)==3);
     menu_tick(&s,0,13080,1);
     assert(menu_button(&s,PAD_LEFT,1)==MENU_STARTUP_CHANGED&&s.skip_splashes&&!s.startup_popups&&!s.suppress_online_notices);
-    menu_tick(&s,0,13085,1);menu_return_setting(&s,SETTING_AVATAR_REPAIR);
+    menu_return_setting(&s,SETTING_AVATAR_REPAIR);menu_tick(&s,0,13085,1);
     assert(menu_setting_id(s.page,s.selection)==SETTING_AVATAR_REPAIR);
     assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_AVATAR_REPAIR&&menu_rows(&s)==2);
     menu_tick(&s,0,13088,1);
@@ -278,7 +275,7 @@ int main(void) {
     s.avatar_mode=2;menu_tick(&s,0,13090,1);
     assert(menu_button(&s,PAD_A,1)==MENU_CHANGED);
     menu_tick(&s,0,13091,1);assert(menu_button(&s,PAD_B,1)==MENU_CHANGED&&s.page==PAGE_GAME_SETTINGS&&s.selection==6);
-    menu_tick(&s,0,13092,1);menu_return_setting(&s,SETTING_AVATAR_ALWAYS);
+    menu_return_setting(&s,SETTING_AVATAR_ALWAYS);menu_tick(&s,0,13092,1);
     assert(menu_setting_id(s.page,s.selection)==SETTING_AVATAR_ALWAYS);
     assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_AVATAR_ALWAYS);
     menu_tick(&s,0,13093,1);s.selection=1;
@@ -388,38 +385,45 @@ int main(void) {
     menu_tick(&s,0,14030,1);s.selection=0;assert(menu_button(&s,PAD_A,1)==MENU_PHOTO_ENTER&&!s.visible&&s.draining);
     s=(MenuState){.visible=1,.armed=1,.page=PAGE_GAME_SETTINGS,.selection=5};
     assert(menu_setting_id(s.page,s.selection)==SETTING_STARTUP_PATCH);
-    assert(menu_rows(&s)==12&&menu_button(&s,PAD_A,1)==MENU_STARTUP_PATCH_OPEN&&s.page==PAGE_STARTUP&&s.selection==2);
+    assert(menu_rows(&s)==27&&menu_button(&s,PAD_A,1)==MENU_STARTUP_PATCH_OPEN&&s.page==PAGE_STARTUP&&s.selection==2);
     menu_tick(&s,0,15000,1);s.selection=0;assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_STARTUP_CONFIRM&&s.selection==0&&s.startup_patch_enable);
     menu_tick(&s,0,15010,1);assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_STARTUP);
     menu_tick(&s,0,15020,1);s.selection=1;assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&!s.startup_patch_enable&&s.selection==0);
     menu_tick(&s,0,15030,1);s.selection=1;assert(menu_button(&s,PAD_A,1)==MENU_STARTUP_PATCH_APPLY&&s.page==PAGE_STARTUP);
     menu_tick(&s,0,15040,1);assert(menu_button(&s,PAD_B,1)==MENU_CHANGED&&s.page==PAGE_GAME_SETTINGS&&s.selection==5);
-    s=(MenuState){.visible=1,.armed=1,.page=PAGE_GAME_SETTINGS,.selection=7};assert(menu_setting_id(s.page,7)==SETTING_AUDIO_FOCUS&&menu_setting_id(s.page,11)==SETTING_BACK);assert(menu_button(&s,PAD_A,1)==MENU_AUDIO_FOCUS_CHANGED&&s.mute_background);menu_tick(&s,0,16000,1);assert(menu_button(&s,PAD_LEFT,1)==MENU_AUDIO_FOCUS_CHANGED&&!s.mute_background);
-    s=(MenuState){.visible=1,.armed=1,.page=PAGE_GAME_SETTINGS,.selection=8};assert(menu_setting_id(s.page,8)==SETTING_DECISION_REPLAY);assert(menu_button(&s,PAD_A,1)==MENU_DECISION_REPLAY_CHANGED&&s.decision_replays);menu_tick(&s,0,16020,1);assert(menu_button(&s,PAD_LEFT,1)==MENU_DECISION_REPLAY_CHANGED&&!s.decision_replays);
-    s=(MenuState){.visible=1,.armed=1,.page=PAGE_GAME_SETTINGS,.selection=10,.replace_online_tab=1,.online_takeover=1,.lobby_columns=4,.lobby_from_main=1};
-    assert(menu_rows(&s)==12&&menu_setting_id(s.page,10)==SETTING_REPLACE_ONLINE);
+    s=(MenuState){.visible=1,.armed=1,.page=PAGE_GAME_SETTINGS,.selection=row_of(PAGE_GAME_SETTINGS,SETTING_AUDIO_FOCUS)};assert(menu_setting_id(s.page,menu_rows(&s)-1)==SETTING_BACK);assert(menu_button(&s,PAD_A,1)==MENU_AUDIO_FOCUS_CHANGED&&s.mute_background);menu_tick(&s,0,16000,1);assert(menu_button(&s,PAD_LEFT,1)==MENU_AUDIO_FOCUS_CHANGED&&!s.mute_background);
+    s=(MenuState){.visible=1,.armed=1,.page=PAGE_GAME_SETTINGS,.selection=row_of(PAGE_GAME_SETTINGS,SETTING_DECISION_REPLAY)};assert(menu_button(&s,PAD_A,1)==MENU_DECISION_REPLAY_CHANGED&&s.decision_replays);menu_tick(&s,0,16020,1);assert(menu_button(&s,PAD_LEFT,1)==MENU_DECISION_REPLAY_CHANGED&&!s.decision_replays);
+    s=(MenuState){.visible=1,.armed=1,.page=PAGE_GAME_SETTINGS,.selection=row_of(PAGE_GAME_SETTINGS,SETTING_REPLACE_ONLINE),.replace_online_tab=1,.online_takeover=1,.lobby_columns=4,.lobby_from_main=1};
     assert(menu_button(&s,PAD_A,1)==MENU_REPLACE_ONLINE_CHANGED&&!s.replace_online_tab&&!s.online_takeover&&!s.lobby_columns&&!s.lobby_from_main);
     menu_tick(&s,0,16030,1);assert(menu_button(&s,PAD_RIGHT,1)==MENU_REPLACE_ONLINE_CHANGED&&s.replace_online_tab);
     s=(MenuState){.visible=1,.armed=1,.page=PAGE_MAIN,.layout_style=LAYOUT_TOPBAR,.topbar_tab=TOPBAR_SETTINGS,.selection=0,.master_preset=PRESET_OCTAGON_HUB};
     assert(menu_rows(&s)==4);
-    assert(menu_button(&s,PAD_A,1)==MENU_MASTER_PRESET_CHANGED&&s.layout_style==LAYOUT_TOPBAR&&s.master_preset==PRESET_APEX);
-    s.page=PAGE_APPEARANCE;s.selection=0;s.armed=1;
-    assert(menu_rows(&s)==11&&menu_setting_id(s.page,0)==SETTING_MASTER_PRESET);
-    assert(menu_button(&s,PAD_A,1)==MENU_MASTER_PRESET_CHANGED&&s.layout_style==LAYOUT_ISLAND);
+    assert(menu_button(&s,PAD_A,1)==MENU_LAYOUT_STYLE_CHANGED&&s.layout_style==LAYOUT_ISLAND&&s.master_preset==PRESET_CUSTOM);
     s.page=PAGE_APPEARANCE;s.selection=1;s.armed=1;
+    assert(menu_rows(&s)==11&&menu_setting_id(s.page,1)==SETTING_LAYOUT_STYLE);
     assert(menu_button(&s,PAD_A,1)==MENU_LAYOUT_STYLE_CHANGED&&s.layout_style==LAYOUT_SIDEBLADE&&s.master_preset==PRESET_CUSTOM);
+    s.layout_style=LAYOUT_DYNAMIC_PILL;assert(next_layout_for_style(s.layout_style,0)==LAYOUT_APEX_DROP&&next_layout_for_style(s.layout_style,1)==LAYOUT_CORNER_FLYOUT);
+    s.page=PAGE_SETTINGS;s.selection=SETTING_UI_STYLE;s.armed=1; /* Modern and Classic switch between their own layouts. */
+    assert(menu_button(&s,PAD_A,1)==MENU_LAYOUT_STYLE_CHANGED&&s.layout_style==LAYOUT_CLASSIC&&s.page==PAGE_APPEARANCE);
+    s.armed=1;assert(menu_setting_id(s.page,0)==SETTING_UI_STYLE&&menu_button(&s,PAD_A,1)==MENU_LAYOUT_STYLE_CHANGED&&s.layout_style==LAYOUT_DYNAMIC_PILL&&s.page==PAGE_MAIN&&s.topbar_tab==TOPBAR_SETTINGS);
+    s.layout_style=LAYOUT_TOPBAR;
     s.page=PAGE_APPEARANCE;s.selection=9;s.armed=1;
     assert(menu_setting_id(s.page,9)==SETTING_FAVORITES_FIRST);
     assert(menu_button(&s,PAD_A,1)==MENU_FAVORITES_FIRST_CHANGED&&s.open_favorites_first==1);
-    menu_show(&s);assert(s.page==PAGE_MAIN&&s.topbar_tab==TOPBAR_FAVORITES&&s.selection==0);
-    s.open_favorites_first=0;menu_show(&s);assert(s.topbar_tab==TOPBAR_ACTIONS);
-    s.armed=1;assert(menu_button(&s,PAD_LB,1)==MENU_CHANGED&&s.topbar_tab==TOPBAR_FAVORITES);
-    assert(menu_rows(&s)==1&&menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_FAVORITE_SEARCH);
+    s.topbar_tab=TOPBAR_PHOTO;menu_show(&s);assert(s.page==PAGE_MAIN&&s.topbar_tab==TOPBAR_QUICK&&s.selection==0);
+    s.favorite_count=2;s.favorites[0]=FAV_STAMINA;s.favorites[1]=FAV_NO_DAMAGE;
+    s.topbar_tab=TOPBAR_PHOTO;menu_show(&s);assert(s.topbar_tab==TOPBAR_QUICK&&s.selection==5);
+    s.armed=1;assert(menu_button(&s,PAD_A,1)==MENU_CHEAT_STAMINA);
+    /* Off reopens the last tab and keeps a valid row. */
+    s.favorite_count=0;s.open_favorites_first=0;s.topbar_tab=TOPBAR_PHOTO;s.selection=2;menu_show(&s);assert(s.topbar_tab==TOPBAR_PHOTO&&s.selection==2);
+    s.selection=40;menu_show(&s);assert(s.topbar_tab==TOPBAR_PHOTO&&s.selection==0);
+    s.topbar_tab=TOPBAR_LOBBY;s.armed=1;assert(menu_button(&s,PAD_LB,1)==MENU_CHANGED&&s.topbar_tab==TOPBAR_QUICK);
+    s.selection=5;s.armed=1;assert(menu_rows(&s)==6&&menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_FAVORITE_SEARCH);
     assert(menu_favorite_search_char(&s,'s')&&menu_favorite_search_char(&s,'t')&&menu_favorite_search_char(&s,'a')&&menu_favorite_search_char(&s,'m'));
     s.armed=1;s.selection=2;assert(menu_button(&s,PAD_A,1)==MENU_FAVORITES_CHANGED&&s.favorite_count==1&&s.favorites[0]==FAV_STAMINA);
     {wchar_t buf[64];int parsed[MENU_MAX_FAVORITES]={0},pc=0;fav_serialize(s.favorites,s.favorite_count,buf,64);fav_deserialize(buf,parsed,&pc);assert(pc==1&&parsed[0]==FAV_STAMINA);}
-    s.armed=1;assert(menu_button(&s,PAD_B,1)==MENU_CHANGED&&s.page==PAGE_MAIN&&s.topbar_tab==TOPBAR_FAVORITES&&menu_rows(&s)==2);
-    s.armed=1;s.selection=0;assert(menu_button(&s,PAD_A,1)==MENU_CHEAT_STAMINA);
+    s.armed=1;assert(menu_button(&s,PAD_B,1)==MENU_CHANGED&&s.page==PAGE_MAIN&&s.topbar_tab==TOPBAR_QUICK&&menu_rows(&s)==7);
+    s.armed=1;s.selection=5;assert(menu_button(&s,PAD_A,1)==MENU_CHEAT_STAMINA);
     s.page=PAGE_FAVORITE_SEARCH;s.fav_search_mode=1;s.fav_search_category=FAV_CAT_ALL;s.fav_search_query[0]=0;s.fav_carousel_index=15;
     s.selection=1;s.armed=1;assert(menu_button(&s,PAD_RIGHT,1)==MENU_CHANGED&&s.fav_carousel_index==16);
     s.armed=1;assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.fav_search_query[0]=='q');
@@ -430,17 +434,18 @@ int main(void) {
     s.selection=2;s.armed=1;assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_QUIT);
     s.page=PAGE_KEYBINDS;assert(menu_rows(&s)==BIND_COUNT+1);s.selection=BIND_COUNT;s.armed=1;
     assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_CONTROLS);
-    s.page=PAGE_MAIN;s.layout_style=LAYOUT_TOPBAR;s.topbar_tab=TOPBAR_ACTIONS;s.armed=1;
+    s.page=PAGE_MAIN;s.layout_style=LAYOUT_TOPBAR;s.topbar_tab=TOPBAR_QUICK;s.armed=1;
     assert(menu_button(&s,PAD_Y,1)==MENU_CHANGED&&s.page==PAGE_FAVORITE_SEARCH&&s.fav_search_mode==1);
     s.page=PAGE_TOOLS;assert(menu_rows(&s)==9);
     s.selection=4;s.armed=1;assert(menu_setting_id(s.page,4)==SETTING_LINK_PARSECTAGON&&menu_button(&s,PAD_A,1)==MENU_OPEN_PARSECTAGON);
     s.selection=5;s.armed=1;assert(menu_setting_id(s.page,5)==SETTING_LINK_DISCORD&&menu_button(&s,PAD_A,1)==MENU_OPEN_DISCORD);
     s.selection=6;s.armed=1;assert(menu_setting_id(s.page,6)==SETTING_LINK_GITHUB&&menu_button(&s,PAD_A,1)==MENU_OPEN_GITHUB);
-    s.page=PAGE_MAIN;s.layout_style=LAYOUT_TOPBAR;s.topbar_tab=TOPBAR_PHOTO;assert(menu_rows(&s)==5);
-    s.selection=4;s.armed=1;assert(menu_button(&s,PAD_A,1)==MENU_FPV_CAMERA_CHANGED&&s.fpv_mode==1);
+    s.page=PAGE_MAIN;s.layout_style=LAYOUT_TOPBAR;s.topbar_tab=TOPBAR_PHOTO;assert(menu_rows(&s)==6);
+    s.photo_subtab=1;assert(menu_rows(&s)==12);
+    s.selection=0;s.armed=1;assert(menu_button(&s,PAD_A,1)==MENU_FPV_CAMERA_CHANGED&&s.fpv_mode==1);
     s.armed=1;assert(menu_button(&s,PAD_RIGHT,1)==MENU_FPV_CAMERA_CHANGED&&s.fpv_mode==2);
     s.armed=1;assert(menu_button(&s,PAD_LEFT,1)==MENU_FPV_CAMERA_CHANGED&&s.fpv_mode==1);
-    s.page=PAGE_MAIN;s.topbar_tab=TOPBAR_ACTIONS;s.selection=3;s.armed=1;
+    s.page=PAGE_MAIN;s.topbar_tab=TOPBAR_QUICK;s.selection=3;s.armed=1;
     assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_QUIT);
     s.page=PAGE_MAIN;s.selection=2;s.armed=1;
     assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_RESTART);

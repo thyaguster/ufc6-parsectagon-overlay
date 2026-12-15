@@ -269,6 +269,10 @@ void ufc4_start_report_watcher(void) {
 }
 static const GUID u4_docs_guid = {0xfdd39ad0,0x238f,0x46af,{0xad,0xb4,0x6c,0x85,0x48,0x03,0x69,0xc7}};
 int fight_report_match_state(void) { return -1; }
+/* Overlay changes are only recorded in UFC 6 reports. */
+void fight_mods_merge(FightMods *seen, const FightMods *now) { (void)seen; (void)now; }
+int fight_mods_json(const FightMods *mods, char *out, size_t capacity) { (void)mods; if (out && capacity) out[0] = 0; return 0; }
+void fight_report_set_overlay_changes(const char *json) { (void)json; }
 int fight_report_format(const FightReportRaw *raw, const char *version, const char *engine, const char *id, unsigned long long captured_at, char *json, size_t capacity) {
     (void)raw; (void)version; (void)engine; (void)id; (void)captured_at; (void)json; (void)capacity; return 0;
 }

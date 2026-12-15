@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — Reliability fixes
+
+### Fixed
+- "Open Favorites first" works again: the menu opens on your favorites.
+- Camera panel, first-person view and keycap text is no longer cut off.
+- "Reset settings" also resets the live tuning options. Favorites and the lobby server are kept.
+- Settings are written to a copy and swapped in, so a crash while saving cannot leave a half-written file.
+- Automatic fight reports wait longer after each failure and stop after eight retries, instead of retrying forever.
+- The lobby upload key is only sent over HTTPS (or to this computer) and never follows a redirect to another server.
+- Overlay logs are limited to 2 MB, with one older copy kept as `.old`.
+- The UFC 3 overlay builds again. It was missing functions added to the shared code.
+- `build.ps1` rebuilds `ufc6_menu_icons.exe` when its sources change, so an old helper cannot ship with a new overlay.
+
+### Added
+- Fight reports saved on this PC list the overlay options that were active during the fight, such as infinite stamina or a changed speed. This is not uploaded.
+
+### Changed
+- Icon packs credit KLPS as their creator.
+- Test fixtures read page numbers from `menu_state.h` and match the current menus.
+
 ## Unreleased — Live tuning reliability & release checksums
 
 ### Fixed
