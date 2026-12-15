@@ -37,6 +37,9 @@
 - **UFC 4 local prototype:** run `pwsh -NoProfile -ExecutionPolicy Bypass -File .\ufc4\build.ps1`, then `python -m unittest discover -s ufc4\tests -p 'test_*.py'`. Its build outputs and game-derived research files remain ignored under `ufc4/dist/` and `ufc4/.build/`.
 
 ## Key Invariants
+- **Overlay drawing (`src/overlay_raster.h`):** one thread draws, and the present thread only copies the newest finished frame. Never draw or wait on the present thread. Anything that changes how the menu looks must be part of `menu_raster_signature`, or the screen keeps the old picture. Fixtures draw directly unless they call `MenuTestAsyncRaster(1)`.
+- **Shared Vulkan layer:** `src/vulkan_menu_layer.c` serves every game through `OVERLAY_GAME` (6, 4 or 3). Run `python tests/run_scrim_capture_gpu.py` after changing it; it needs a real GPU, so GitHub cannot run it.
+- **`src/quit_menu.c` parts:** `menu_lobby_draw.h`, `menu_layouts_draw.h`, `menu_pages_draw.h`, `overlay_presentation.h`, `menu_shortcuts.h` and `menu_test_exports.h` are included once by `quit_menu.c` and share its state.
 - **Dual-engine installer (`installer/Setup.cs`):** Combined Install / Update / Repair / Remove checks both `bin` (`Original / Parsec`) and `novo` (`PS5 Pro / DLSS`) before modifying either.
 - **Foreign-mod safety (`installer/SelfTests.cs`):** `Manager.Apply(folder, false)` without `repair: true` must continue to reject unrecognized files (`Conflicts.Count != 0`).
 - **Output folders:** Support reports and save backups still use `Documents\UFC 6 Parsectagon Overlay`. Fight reports use the neutral per-game layout under `Documents\UFC Parsectagon Overlay\UFC6\Fight Reports` and `...\UFC4\Fight Reports`, with migration/fallback support for older folders. The update cache uses `%LOCALAPPDATA%\UFC 6 Parsectagon Overlay\Updates`.

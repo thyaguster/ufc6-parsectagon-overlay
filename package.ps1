@@ -1,6 +1,8 @@
 param([switch]$NoLobby, [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
+# The tests load files that only a normal build creates, so a fresh checkout needs one first.
+if (-not $SkipTests -and -not (Test-Path -LiteralPath 'dist\ufc6_menu_layer.dll')) { & (Join-Path $PSScriptRoot 'build.ps1') -NoLobby:$NoLobby }
 if ($SkipTests) { Write-Warning 'Packaging without running the tests.' }
 else { & (Join-Path $PSScriptRoot 'build.ps1') -NoLobby:$NoLobby -Test }
 & (Join-Path $PSScriptRoot 'build.ps1') -NoLobby:$NoLobby
@@ -38,12 +40,15 @@ if (Test-Path -LiteralPath 'ufc4') {
         }
     }
 }
-New-Item -ItemType Directory -Force -Path "$package\docs", "$package\docs\screenshots" | Out-Null
+New-Item -ItemType Directory -Force -Path "$package\docs" | Out-Null
 foreach ($name in @('PHOTO-MODE.md','SCREENSHOTS.md','PERFORMANCE.md','STARTUP.md','FIGHT-REPORT-EXPORT.md','LIVE-FIGHT-UPLOAD.md','ROADMAP.md','DEVELOPMENT-CHECKPOINT-20261129.md','theme-config.example.cfg')) { Copy-Item -LiteralPath (Join-Path 'docs' $name) -Destination "$package\docs" }
-Copy-Item -LiteralPath 'docs/screenshots/checkpoint-20261129' -Destination "$package\docs\screenshots" -Recurse -Force
-if (Test-Path -LiteralPath 'docs/screenshots/ingame-20261130') { Copy-Item -LiteralPath 'docs/screenshots/ingame-20261130' -Destination "$package\docs\screenshots" -Recurse -Force }
-if (Test-Path -LiteralPath 'docs/screenshots/fpv-20261204') { Copy-Item -LiteralPath 'docs/screenshots/fpv-20261204' -Destination "$package\docs\screenshots" -Recurse -Force }
-Get-ChildItem -LiteralPath 'docs/screenshots' -File | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination "$package\docs\screenshots" }
+# Screenshots were 40% of the download. They stay on GitHub and the packaged pages link to them there.
+$images = "https://raw.githubusercontent.com/thyaguster/ufc6-parsectagon-overlay/v$version/docs/screenshots/"
+foreach ($page in @(Get-Item -LiteralPath "$package\README.md") + @(Get-ChildItem -LiteralPath "$package\docs" -Filter '*.md')) {
+    $text = [IO.File]::ReadAllText($page.FullName)
+    $text = $text -replace '(?<=[("])(?:docs/)?screenshots/', $images
+    [IO.File]::WriteAllText($page.FullName, $text)
+}
 if (Test-Path -LiteralPath 'scripts') {
     $scriptPackage = Join-Path $package 'scripts'
     New-Item -ItemType Directory -Force -Path $scriptPackage | Out-Null

@@ -11,6 +11,7 @@
 - The lobby upload key is only sent over HTTPS (or to this computer) and never follows a redirect to another server.
 - Overlay logs are limited to 2 MB, with one older copy kept as `.old`.
 - The UFC 3 overlay builds again. It was missing functions added to the shared code.
+- A fresh copy of the repository builds and packages. UFC 3 needed a local icon pack, and the tests needed files from an earlier build.
 - `build.ps1` also builds UFC 3, and `package.ps1` runs all tests before packaging (`-SkipTests` skips them).
 - `build.ps1` rebuilds `ufc6_menu_icons.exe` when its sources change, so an old helper cannot ship with a new overlay.
 
@@ -25,6 +26,12 @@
 - Fight reports saved on this PC list the overlay options that were active during the fight, such as infinite stamina or a changed speed. With a linked account the list is uploaded too, and Parsectagon marks the fight as modified.
 
 ### Changed
+- The menu is drawn on its own thread. Moving through it no longer holds up the game's frames.
+- An open menu that has not changed is no longer converted and uploaded again on every frame.
+- UFC 6, UFC 4 and UFC 3 share one Vulkan layer source. UFC 4 and UFC 3 can now show the menu on displays that use 10-bit color.
+- `quit_menu.c` is split into smaller files by subject. The compiled code did not change.
+- The release ZIP no longer contains the screenshots, and the icon helpers no longer bundle unused libraries.
+- GitHub builds all three games and runs the tests on every push (`.github/workflows/build.yml`).
 - Icon packs credit KLPS as their creator.
 - Test fixtures read page numbers from `menu_state.h` and match the current menus.
 
