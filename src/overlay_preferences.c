@@ -3,8 +3,10 @@
 #include <wchar.h>
 #include <stdio.h>
 #include <string.h>
-const wchar_t *binding_names[BIND_COUNT]={L"Open overlay",L"Take screenshot",L"Cheats",L"Settings",L"Savegame backup",L"Restart game",L"Quit game",L"Restart PC",L"Shut down PC",L"Photo Mode",L"Search features"};
-static const wchar_t *binding_ids[BIND_COUNT]={L"Open",L"Screenshot",L"Cheats",L"Settings",L"Backup",L"RestartGame",L"QuitGame",L"RestartPC",L"ShutdownPC",L"PhotoMode",L"Search"};
+const wchar_t *binding_names[BIND_COUNT]={L"Open overlay",L"Take screenshot",L"Cheats",L"Settings",L"Savegame backup",L"Restart game",L"Quit game",L"Restart PC",L"Shut down PC",L"Photo Mode",L"Search features",L"Fight speed",L"Live camera",L"Hide game HUD",L"Photo: next page",L"HUD panel style",L"HUD glass level"};
+static const wchar_t *binding_ids[BIND_COUNT]={L"Open",L"Screenshot",L"Cheats",L"Settings",L"Backup",L"RestartGame",L"QuitGame",L"RestartPC",L"ShutdownPC",L"PhotoMode",L"Search",L"FightSpeed",L"LiveCamera",L"HideGameHud",L"PhotoPage",L"HudStyle",L"HudGlass"};
+static const uint32_t binding_defaults[BIND_COUNT]={[BIND_PHOTO]=VK_F9,[BIND_SEARCH]=KEY_CTRL|'F',[BIND_FIGHT_SPEED]=VK_F2,[BIND_CAMERA]=VK_F3,[BIND_HIDE_HUD]=VK_F8,[BIND_PHOTO_PAGE]=VK_F8,[BIND_HUD_STYLE]=KEY_SHIFT|VK_F4,[BIND_HUD_GLASS]=VK_F4};
+int binding_scope(int action){return action==BIND_FIGHT_SPEED||action==BIND_CAMERA||action==BIND_HIDE_HUD?BIND_IN_FIGHT:action==BIND_PHOTO_PAGE?BIND_IN_PHOTO:BIND_EVERYWHERE;}
 const wchar_t *theme_choices[8]={L"From config",L"Green",L"Blue",L"Red",L"Purple",L"Amber",L"Parsectagon",L"Back"};
 const wchar_t *master_preset_names[PRESET_COUNT]={L"Custom",L"Parsectagon Apex",L"Octagon Pill",L"Championship Solid",L"Stealth Island",L"Classic Box",L"Side Blade",L"Bottom Dock",L"Bento Deck",L"Broadcast Card",L"Octagon Hub",L"Top Drop Ribbon",L"Top Bar + Flyout",L"Top Bento Deck",L"★ Dynamic Octagon"};
 const wchar_t *layout_style_names[LAYOUT_COUNT]={L"Classic Box",L"Top Bar",L"Floating Island",L"Side Blade",L"Bottom Dock",L"Bento Deck",L"Broadcast Card",L"Octagon Hub",L"Top Drop Ribbon",L"Top Bar + Flyout",L"Top Bento Deck",L"Dynamic Octagon"};
@@ -16,7 +18,7 @@ int binding_key_valid(uint32_t key){
 static int pad_valid(uint32_t pad){unsigned n=0;for(uint32_t b=pad;b;b&=b-1)++n;return !pad||(!(pad&~0xfcfeu)&&n>=2&&n<=4);}
 int binding_set(OverlayPreferences *p,int action,int keyboard,uint32_t value){
     if(action<0||action>=BIND_COUNT||(keyboard?!binding_key_valid(value):!pad_valid(value))||(!keyboard&&action==BIND_OPEN&&!value))return 0;
-    for(int i=0;i<BIND_COUNT;++i)if(i!=action&&value){uint32_t other=keyboard?p->actions[i].key:p->actions[i].pad;
+    for(int i=0;i<BIND_COUNT;++i)if(i!=action&&value&&(binding_scope(i)&binding_scope(action))){uint32_t other=keyboard?p->actions[i].key:p->actions[i].pad;
         if(other&&(keyboard?other==value:((other&value)==other||(other&value)==value)))return 0;}
     if(keyboard)p->actions[action].key=value;else p->actions[action].pad=value;return 1;
 }
@@ -48,6 +50,12 @@ void binding_key_label(uint32_t key,wchar_t *out,size_t count){
     if(!GetKeyNameTextW(code,name,80))swprintf(name,80,L"Key %u",vk);
     swprintf(full,128,L"%ls%ls%ls%ls",key&KEY_CTRL?L"Ctrl + ":L"",key&KEY_ALT?L"Alt + ":L"",key&KEY_SHIFT?L"Shift + ":L"",name);lstrcpynW(out,full,(int)count);
 }
+void binding_key_hint(uint32_t key,wchar_t *out,size_t count){
+    if(!count)return;out[0]=0;if(!key)return;
+    wchar_t full[128];binding_key_label(key,full,128);size_t n=0;
+    for(const wchar_t *c=full;*c&&n+1<count;++c){if(!wcsncmp(c,L" + ",3)){out[n++]=L'+';c+=2;}else out[n++]=*c;}
+    out[n]=0;
+}
 void preferences_seed_appearance(const wchar_t *ini){
     wchar_t cfg[MAX_PATH],value[32],existing[64];lstrcpynW(cfg,ini,MAX_PATH);wchar_t *slash=wcsrchr(cfg,L'\\');if(slash)lstrcpyW(slash+1,L"ufc6-overlay-theme.cfg");else return;
     int font=(int)GetPrivateProfileIntW(L"Appearance",L"FontSize",18,cfg);if(font!=16&&font!=18&&font!=20)font=18;
@@ -70,10 +78,13 @@ void preferences_load(OverlayPreferences *p,const wchar_t *ini,uint32_t open_pad
     p->scrim_mode=(int)GetPrivateProfileIntW(L"Menu",L"ScrimMode",1,ini);if(p->scrim_mode<0||p->scrim_mode>2)p->scrim_mode=1;
     p->scrim_opacity=(int)GetPrivateProfileIntW(L"Menu",L"ScrimOpacity",20,ini);if(p->scrim_opacity<0||p->scrim_opacity>85)p->scrim_opacity=20;
     p->scrim_preset=(int)GetPrivateProfileIntW(L"Menu",L"ScrimPreset",0,ini);if(p->scrim_preset<0||p->scrim_preset>4)p->scrim_preset=0;
+    /* Saved keys win over defaults, so a default never displaces a user's choice. */
+    int missing[BIND_COUNT]={0};
     for(int i=0;i<BIND_COUNT;++i){wchar_t name[64],value[64],*end;
-        swprintf(name,64,L"%lsKey",binding_ids[i]);GetPrivateProfileStringW(L"Keybinds",name,i==BIND_PHOTO?L"0x78":i==BIND_SEARCH?L"0x0146":L"0",value,64,ini);unsigned long v=wcstoul(value,&end,0);if(!*end)binding_set(p,i,1,(uint32_t)v);
+        swprintf(name,64,L"%lsKey",binding_ids[i]);GetPrivateProfileStringW(L"Keybinds",name,L"",value,64,ini);missing[i]=!value[0];unsigned long v=wcstoul(value,&end,0);if(value[0]&&!*end)binding_set(p,i,1,(uint32_t)v);
         if(!i)continue;swprintf(name,64,L"%lsPad",binding_ids[i]);GetPrivateProfileStringW(L"Keybinds",name,L"0",value,64,ini);v=wcstoul(value,&end,0);if(!*end)binding_set(p,i,0,(uint32_t)v);
     }
+    for(int i=0;i<BIND_COUNT;++i)if(missing[i]&&binding_defaults[i]&&!binding_set(p,i,1,binding_defaults[i])&&i==BIND_PHOTO_PAGE)binding_set(p,i,1,KEY_SHIFT|VK_F8);
 }
 int preferences_save(const OverlayPreferences *p,const wchar_t *ini){
     int ok=1;wchar_t name[64],value[32];

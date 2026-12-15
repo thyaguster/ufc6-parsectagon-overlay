@@ -931,6 +931,15 @@ static void save_binding(int id,int keyboard,uint32_t value){
     LeaveCriticalSection(&lock);
     if(ok){save_settings();status(L"Keybind saved.");}else status(L"Not saved: reserved, overlapping or invalid shortcut.");
 }
+static void binding_hint(int id,wchar_t *out,size_t count){
+    EnterCriticalSection(&lock);uint32_t key=preferences.actions[id].key;LeaveCriticalSection(&lock);
+    binding_key_hint(key,out,count);
+}
+static const wchar_t *hide_hud_description(wchar_t *out,size_t count){
+    wchar_t key[40];binding_hint(BIND_HIDE_HUD,key,40);
+    swprintf(out,count,key[0]?L"Hide health bars & clock during live fights for cinematic/FPV mode. Press %ls anytime to toggle.":L"Hide health bars & clock during live fights for cinematic/FPV mode.",key);
+    return out;
+}
 static void rounded_box(HDC dc,RECT box,int radius,COLORREF fill,COLORREF edge){
     overlay_rounded_box(dc,box,radius,fill,edge);
 }
@@ -1933,7 +1942,7 @@ static void draw_inline_cheats_body(HDC dc, RECT drawer, int body_top, const Men
 }
 static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, int conflict, int ui_box, int is_pill_ui) {
     static const wchar_t *stabs[4] = { L"Appearance", L"Controls", L"Game & Replay", L"System & Tools" };
-    static const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items",L"UI style",L"Background",L"Background opacity",L"Background preset",L"Auto-detect input icons",L"Assist prompt speed",L"Blood & Gore level",L"No doctor stoppages",L"Hide game HUD (F8)",L"Fight speed",L"Ref stoppage",L"Fight ruleset",L"AI fight style",L"Camera FOV",L"Hide referee",L"Assist timing test preset",L"Custom assist speed",L"Assist event duration cap",L"Remove gloves (new fights)"};
+    static const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items",L"UI style",L"Background",L"Background opacity",L"Background preset",L"Auto-detect input icons",L"Assist prompt speed",L"Blood & Gore level",L"No doctor stoppages",L"Hide game HUD",L"Fight speed",L"Ref stoppage",L"Fight ruleset",L"AI fight style",L"Camera FOV",L"Hide referee",L"Assist timing test preset",L"Custom assist speed",L"Assist event duration cap",L"Remove gloves (new fights)"};
     int stab = (state->settings_subtab >= 0 && state->settings_subtab < 4) ? state->settings_subtab : 0;
     int spage = topbar_settings_page(state);
     int cnt = topbar_settings_count(state);
@@ -1944,6 +1953,7 @@ static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const M
     int cw = (drawer.right - drawer.left - 32 - col_gap) / 2;
     int ctrl_w = 152;
     int cur_y = subbar.bottom + 8, sec_col = 0, input_top = 0;
+    wchar_t hud_desc[160];
     const wchar_t *foc_desc = L"Stick / D-Pad Up-Down to move · D-Pad ◄► to adjust · LT/RT for sub-tabs.";
 
     for (int i = 0; i < cnt; ++i) {
@@ -2012,7 +2022,7 @@ static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const M
             case SETTING_ASSIST_TEST_PRESET: case SETTING_ASSIST_SPEED_PERCENT: case SETTING_ASSIST_DURATION_PERCENT: case SETTING_NO_SLOWMO_ASSISTS: val=assist_setting_value(state,id,tmp,48);arrows=1;if(focused)foc_desc=assist_setting_description(id);break;
             case SETTING_BLOOD_GORE: { static const wchar_t *gl[] = { L"Off (Clean)", L"Low", L"Normal", L"Heavy", L"Brutal" }; val = gl[(state->blood_gore_level >= 0 && state->blood_gore_level <= 4) ? state->blood_gore_level : 2]; arrows = 1; if (focused) foc_desc = L"Scale blood spray, cuts, bruising, cloth soak, drip transfer and octagon canvas splatter live in fights."; break; }
             case SETTING_NO_DOCTOR_STOPPAGE: toggle = state->no_doctor_stoppage; if (focused) foc_desc = L"Prevent doctor checks and cut stoppages even with heavy facial cuts (great with Heavy/Brutal gore)."; break;
-            case SETTING_HIDE_GAME_HUD: toggle = state->hide_game_hud; if (focused) foc_desc = L"Hide UFC 6 health bars & clock during live fights for cinematic/FPV mode. Press F8 anytime to toggle."; break;
+            case SETTING_HIDE_GAME_HUD: toggle = state->hide_game_hud; if (focused) foc_desc = hide_hud_description(hud_desc, 160); break;
             case SETTING_FIGHT_SPEED: { static const wchar_t *fs[] = { L"0.50x Slow-Mo", L"0.75x Tactical", L"1.0x Normal", L"1.25x Fast", L"1.50x Turbo" }; val = fs[(state->fight_speed >= 0 && state->fight_speed <= 4) ? state->fight_speed : 2]; arrows = 1; if (focused) foc_desc = L"Scale live fight simulation speed from 0.50x slow-mo up to 1.50x turbo (auto-restores on menus/pause)."; break; }
             case SETTING_REF_STOPPAGE: { static const wchar_t *rs[] = { L"Normal", L"Late (Yamasaki)", L"Disabled (No Stop)" }; val = rs[(state->ref_stoppage_mode >= 0 && state->ref_stoppage_mode <= 2) ? state->ref_stoppage_mode : 0]; arrows = 1; if (focused) foc_desc = L"Mario Yamasaki mode: delay ref stoppages for extra follow-up shots, or disable ref stoppages completely."; break; }
             case SETTING_FIGHT_RULESET: { static const wchar_t *fr[] = { L"Normal", L"Bare-Knuckle", L"Glass Cannon", L"Iron Chin", L"Rampage Slams" }; val = fr[(state->fight_ruleset >= 0 && state->fight_ruleset <= 4) ? state->fight_ruleset : 0]; arrows = 1; if (focused) foc_desc = L"Bare-Knuckle also enables glove removal for new fights. Use Remove gloves to override it; wait at the main menu until ready."; break; }
@@ -2974,20 +2984,21 @@ static void draw_menu(HDC dc, RECT r) {
 #endif
     startup_state=startup_assets_status(startup_reason,512);
     RECT title = {36, 10, r.right - 36, 57};
-    text(dc,font_title,state.page==PAGE_LOBBY_ACCOUNT?L"Parsectagon account":state.page==PAGE_LOBBY?L"Parsectagon":state.page==PAGE_AVATAR_REPAIR?L"Fix career avatar":state.page==PAGE_AVATAR_ALWAYS?L"Image readback always on":state.page==PAGE_WELCOME?OVERLAY_APP_TITLE:state.page==PAGE_STARTUP?L"Startup screens":state.page==PAGE_STARTUP_CONFIRM?(state.startup_patch_enable?L"Enable startup bypass?":L"Restore startup screens?"):state.page==PAGE_PERFORMANCE?L"Performance":state.page==PAGE_PERFORMANCE_RESTART?L"Save and restart?":state.page==PAGE_PERFORMANCE_DISCARD?L"Discard edits?":state.page==PAGE_PHOTO_EFFECTS?L"Filters & effects":state.page==PAGE_PHOTO_WATERMARK?L"Photo watermark":state.page==PAGE_PHOTO?L"Photo Mode":state.page==PAGE_PHOTO_CONTROLS?L"Photo controls":state.page==PAGE_KEYBINDS?L"Keybinds":state.page==PAGE_BINDING?binding_names[state.binding_action]:state.page==PAGE_THEME?L"Theme":state.page==PAGE_QUIT?L"Quit game?":state.page==PAGE_BACKUPS?L"Savegame backups":state.page==PAGE_GAME_ICONS?L"Game input icons":state.page==PAGE_GAME_ICONS_CONFIRM?(state.game_icons_style==0?L"Apply Xbox icons?":state.game_icons_style==1?L"Apply keyboard icons?":L"Restore PS icons?"):state.page==PAGE_CAREER_ADD?(state.career_kind==CAREER_MOVES?L"Max all learned moves?":state.career_kind==CAREER_GRADES?L"Set all grades to A?":state.career_kind==CAREER_DAYS?L"Refill training days?":state.career_kind==CAREER_FITNESS?L"Restore fitness?":state.career_kind==0?L"Add money?":L"Add skill points?"):state.page==PAGE_CHEATS?L"Cheats":state.page==PAGE_SETTINGS_HOME?L"Settings":state.page==PAGE_APPEARANCE?L"Appearance":state.page==PAGE_CONTROLS?L"Controls":state.page==PAGE_GAME_SETTINGS?L"Game & launcher":state.page==PAGE_EXPERIMENTAL?L"Experimental":state.page==PAGE_TOOLS?L"Files & support":state.page==PAGE_SETTINGS?L"Settings":state.page==PAGE_SCREENSHOT?L"Screenshot saved":state.page==PAGE_RESET?L"Reset settings?":state.page==PAGE_RESTART?L"Restart game?":menu_power_page(&state)?(state.shutdown_countdown?(state.page==PAGE_REBOOT?L"Restarting PC":L"Shutting down PC"):(state.page==PAGE_REBOOT?L"Restart PC?":L"Shut down PC?")):OVERLAY_GAME_NAME,title,RGB(246,247,250),DT_LEFT|DT_SINGLELINE);
+    int own_header=menu_modern_settings_page(&state); /* These pages draw their own title below. */
+    if(!own_header)text(dc,font_title,state.page==PAGE_LOBBY_ACCOUNT?L"Parsectagon account":state.page==PAGE_LOBBY?L"Parsectagon":state.page==PAGE_AVATAR_REPAIR?L"Fix career avatar":state.page==PAGE_AVATAR_ALWAYS?L"Image readback always on":state.page==PAGE_WELCOME?OVERLAY_APP_TITLE:state.page==PAGE_STARTUP?L"Startup screens":state.page==PAGE_STARTUP_CONFIRM?(state.startup_patch_enable?L"Enable startup bypass?":L"Restore startup screens?"):state.page==PAGE_PERFORMANCE?L"Performance":state.page==PAGE_PERFORMANCE_RESTART?L"Save and restart?":state.page==PAGE_PERFORMANCE_DISCARD?L"Discard edits?":state.page==PAGE_PHOTO_EFFECTS?L"Filters & effects":state.page==PAGE_PHOTO_WATERMARK?L"Photo watermark":state.page==PAGE_PHOTO?L"Photo Mode":state.page==PAGE_PHOTO_CONTROLS?L"Photo controls":state.page==PAGE_KEYBINDS?L"Keybinds":state.page==PAGE_BINDING?binding_names[state.binding_action]:state.page==PAGE_THEME?L"Theme":state.page==PAGE_QUIT?L"Quit game?":state.page==PAGE_BACKUPS?L"Savegame backups":state.page==PAGE_GAME_ICONS?L"Game input icons":state.page==PAGE_GAME_ICONS_CONFIRM?(state.game_icons_style==0?L"Apply Xbox icons?":state.game_icons_style==1?L"Apply keyboard icons?":L"Restore PS icons?"):state.page==PAGE_CAREER_ADD?(state.career_kind==CAREER_MOVES?L"Max all learned moves?":state.career_kind==CAREER_GRADES?L"Set all grades to A?":state.career_kind==CAREER_DAYS?L"Refill training days?":state.career_kind==CAREER_FITNESS?L"Restore fitness?":state.career_kind==0?L"Add money?":L"Add skill points?"):state.page==PAGE_CHEATS?L"Cheats":state.page==PAGE_SETTINGS_HOME?L"Settings":state.page==PAGE_APPEARANCE?L"Appearance":state.page==PAGE_CONTROLS?L"Controls":state.page==PAGE_GAME_SETTINGS?L"Game & launcher":state.page==PAGE_EXPERIMENTAL?L"Experimental":state.page==PAGE_TOOLS?L"Files & support":state.page==PAGE_SETTINGS?L"Settings":state.page==PAGE_SCREENSHOT?L"Screenshot saved":state.page==PAGE_RESET?L"Reset settings?":state.page==PAGE_RESTART?L"Restart game?":menu_power_page(&state)?(state.shutdown_countdown?(state.page==PAGE_REBOOT?L"Restarting PC":L"Shutting down PC"):(state.page==PAGE_REBOOT?L"Restart PC?":L"Shut down PC?")):OVERLAY_GAME_NAME,title,RGB(246,247,250),DT_LEFT|DT_SINGLELINE);
     wchar_t owner_label[64];
     if(owner_player>0)swprintf(owner_label,64,L"Player %d",owner_player);
     else wcscpy(owner_label,has_owner?L"Controller":state.first_player_only?L"Waiting for Player 1":L"Waiting for controller");
     RECT owner_rect={330,25,r.right-36,48};if(state.page==PAGE_MAIN||state.page==PAGE_CHEATS||state.page==PAGE_SETTINGS_HOME)text(dc,font_small,owner_label,owner_rect,paint_theme.muted,DT_RIGHT|DT_SINGLELINE);
     RECT sub = {38, 57, r.right - 36, 84};
     wchar_t lobby_detail[128]=L"Browse open rooms, then sign in and request to join in your browser.";
-    text(dc,font_small,conflict?L"Game Bar is using your controller.":state.page==PAGE_LOBBY_ACCOUNT?L"Link in your browser. Only fight reports can be uploaded.":state.page==PAGE_LOBBY?lobby_detail:state.page==PAGE_AVATAR_REPAIR?L"Rebuild a striped Saved Careers portrait.":state.page==PAGE_AVATAR_ALWAYS?L"Experimental: may affect performance. Restart required.":state.page==PAGE_WELCOME?L"Welcome. Review your settings and compatibility.":state.page==PAGE_STARTUP?L"Skip title input and known offline network warnings.":state.page==PAGE_STARTUP_CONFIRM?L"Save progress first. The game will close and relaunch.":state.page==PAGE_PERFORMANCE?L"PORTHEON settings. Restart the game to apply.":state.page==PAGE_PERFORMANCE_RESTART?L"Save these settings and relaunch through PORTHEON.":state.page==PAGE_PERFORMANCE_DISCARD?L"Your performance edits have not been saved.":state.page==PAGE_PHOTO_EFFECTS?L"Live preview in Photo Mode. Left/right adjusts.":state.page==PAGE_PHOTO_WATERMARK?L"Uses your PORTHEON player name. Saved in photos.":state.page==PAGE_PHOTO?L"Free camera, zoom and freeze during a fight.":state.page==PAGE_PHOTO_CONTROLS?L"Close the overlay to control the camera. Esc exits.":state.page==PAGE_KEYBINDS?L"Assign keyboard keys and controller combinations.":state.page==PAGE_BINDING?L"Choose an input to record or clear.":state.page==PAGE_THEME?L"From config follows the launcher theme file.":state.page==PAGE_QUIT?L"Close " OVERLAY_GAME_NAME L" normally through your launcher.":state.page==PAGE_BACKUPS?L"Save in " OVERLAY_GAME_NAME L" first; wait for autosave to finish.":state.page==PAGE_GAME_ICONS?L"Choose game prompts; edit keyboard and controller mappings.":state.page==PAGE_GAME_ICONS_CONFIRM?L"Your game will close and restart through your launcher.":state.page==PAGE_CAREER_ADD?L"Career changes are included in normal game saves.":state.page==PAGE_CHEATS?L"Stamina and health apply to Player 1.":state.page==PAGE_SCREENSHOT?(state.screenshot_overlay?L"Game and overlay saved together.":L"Clean game frame saved. The overlay is excluded."):state.page==PAGE_RESET?L"Restore overlay and launcher defaults?":state.page==PAGE_SETTINGS_HOME?L"Choose a category.":state.page==PAGE_APPEARANCE?L"Theme, size and menu style.":state.page==PAGE_CONTROLS?L"Shortcuts and controller access.":state.page==PAGE_GAME_SETTINGS?L"Launcher, startup screens and game controller icons.":state.page==PAGE_EXPERIMENTAL?L"Experimental game controls and image readback.":state.page==PAGE_TOOLS?L"Screenshots, updates, support and reset.":state.page==PAGE_SETTINGS?L"Customize your overlay":state.page==PAGE_RESTART?L"Close this session and use the saved launcher settings.":menu_power_page(&state)?(state.shutdown_countdown?L"You can still cancel before the countdown ends.":(state.page==PAGE_REBOOT?(menu_auto_launch(&state)?L"Game auto-launch: On. Change in Settings.":L"Game auto-launch: Off. Change in Settings."):L"Close the game and turn off this PC.")):L"What would you like to do?",sub,conflict?RGB(255,196,94):paint_theme.muted,DT_LEFT);
+    if(!own_header)text(dc,font_small,conflict?L"Game Bar is using your controller.":state.page==PAGE_LOBBY_ACCOUNT?L"Link in your browser. Only fight reports can be uploaded.":state.page==PAGE_LOBBY?lobby_detail:state.page==PAGE_AVATAR_REPAIR?L"Rebuild a striped Saved Careers portrait.":state.page==PAGE_AVATAR_ALWAYS?L"Experimental: may affect performance. Restart required.":state.page==PAGE_WELCOME?L"Welcome. Review your settings and compatibility.":state.page==PAGE_STARTUP?L"Skip title input and known offline network warnings.":state.page==PAGE_STARTUP_CONFIRM?L"Save progress first. The game will close and relaunch.":state.page==PAGE_PERFORMANCE?L"PORTHEON settings. Restart the game to apply.":state.page==PAGE_PERFORMANCE_RESTART?L"Save these settings and relaunch through PORTHEON.":state.page==PAGE_PERFORMANCE_DISCARD?L"Your performance edits have not been saved.":state.page==PAGE_PHOTO_EFFECTS?L"Live preview in Photo Mode. Left/right adjusts.":state.page==PAGE_PHOTO_WATERMARK?L"Uses your PORTHEON player name. Saved in photos.":state.page==PAGE_PHOTO?L"Free camera, zoom and freeze during a fight.":state.page==PAGE_PHOTO_CONTROLS?L"Close the overlay to control the camera. Esc exits.":state.page==PAGE_KEYBINDS?L"Assign keyboard keys and controller combinations.":state.page==PAGE_BINDING?L"Choose an input to record or clear.":state.page==PAGE_THEME?L"From config follows the launcher theme file.":state.page==PAGE_QUIT?L"Close " OVERLAY_GAME_NAME L" normally through your launcher.":state.page==PAGE_BACKUPS?L"Save in " OVERLAY_GAME_NAME L" first; wait for autosave to finish.":state.page==PAGE_GAME_ICONS?L"Choose game prompts; edit keyboard and controller mappings.":state.page==PAGE_GAME_ICONS_CONFIRM?L"Your game will close and restart through your launcher.":state.page==PAGE_CAREER_ADD?L"Career changes are included in normal game saves.":state.page==PAGE_CHEATS?L"Stamina and health apply to Player 1.":state.page==PAGE_SCREENSHOT?(state.screenshot_overlay?L"Game and overlay saved together.":L"Clean game frame saved. The overlay is excluded."):state.page==PAGE_RESET?L"Restore overlay and launcher defaults?":state.page==PAGE_SETTINGS_HOME?L"Choose a category.":state.page==PAGE_APPEARANCE?L"Theme, size and menu style.":state.page==PAGE_CONTROLS?L"Shortcuts and controller access.":state.page==PAGE_GAME_SETTINGS?L"Launcher, startup screens and game controller icons.":state.page==PAGE_EXPERIMENTAL?L"Experimental game controls and image readback.":state.page==PAGE_TOOLS?L"Screenshots, updates, support and reset.":state.page==PAGE_SETTINGS?L"Customize your overlay":state.page==PAGE_RESTART?L"Close this session and use the saved launcher settings.":menu_power_page(&state)?(state.shutdown_countdown?L"You can still cancel before the countdown ends.":(state.page==PAGE_REBOOT?(menu_auto_launch(&state)?L"Game auto-launch: On. Change in Settings.":L"Game auto-launch: Off. Change in Settings."):L"Close the game and turn off this PC.")):L"What would you like to do?",sub,conflict?RGB(255,196,94):paint_theme.muted,DT_LEFT);
     const wchar_t *welcome_labels[]={L"Continue to overlay"};
     const wchar_t *avatar_repair_labels[]={state.avatar_mode==1?L"Finish repair and restart":state.avatar_mode==2?L"Already enabled":L"Start repair and restart",L"Back"};
     const wchar_t *avatar_always_labels[]={L"Cancel",state.avatar_mode==2?L"Turn Off and restart":L"Turn On and restart"};
     const wchar_t *lobby_account_labels[]={L"Link or change account",L"Unlink this PC",L"Back"};
     const wchar_t *main_labels[]={L"Resume",L"Take screenshot",L"Restart game",L"Cheats",L"Photo Mode",L"Parsectagon",L"Settings",L"Quit game",L"Restart PC",L"Shut down PC"};
-    const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items",L"UI style",L"Background",L"Background opacity",L"Background preset",L"Auto-detect input icons",L"Assist prompt speed",L"Blood & Gore level",L"No doctor stoppages",L"Hide game HUD (F8)",L"Fight speed",L"Ref stoppage",L"Fight ruleset",L"AI fight style",L"Camera FOV",L"Hide referee",L"Assist timing test preset",L"Custom assist speed",L"Assist event duration cap",L"Remove gloves (new fights)"};
+    const wchar_t *setting_labels[]={L"Overlay button icons",L"Opening shortcut",L"UI scale",L"Launch " OVERLAY_GAME_NAME L" after PC restart",L"Xbox / Guide button",L"Windows Game Bar shortcut",L"Launcher setup...",L"Controller access",L"Screenshots folder",L"Reset overlay settings...",L"Patch in-game controller icons...",L"Check for updates...",L"Export support report...",L"Keybinds...",L"Theme...",L"Back",L"Font size",L"Box style",L"Window size",L"Visual auto-confirm fallback",L"Skip intros",L"Suppress online notices",L"Include overlay in screenshots",L"Skip title & network warnings...",L"Mute when unfocused",L"Replay after decisions",L"Experimental...",L"Instant Replay in fights",L"Fix career avatar...",L"Image readback always on",L"Master preset",L"Menu layout",L"Backdrop style",L"Replace Online tab with Parsectagon",L"Open Favorites tab first",L"Parsectagon website...",L"Discord community...",L"GitHub repository...",L"Unlock DLC & vanity items",L"UI style",L"Background",L"Background opacity",L"Background preset",L"Auto-detect input icons",L"Assist prompt speed",L"Blood & Gore level",L"No doctor stoppages",L"Hide game HUD",L"Fight speed",L"Ref stoppage",L"Fight ruleset",L"AI fight style",L"Camera FOV",L"Hide referee",L"Assist timing test preset",L"Custom assist speed",L"Assist event duration cap",L"Remove gloves (new fights)"};
     const wchar_t *photo_labels[]={state.photo_active?L"Continue camera":L"Enter Photo Mode",L"Freeze action",L"Hide HUD",L"Keep cage visible",L"Show controls panel",L"Reset camera",L"Take screenshot",L"Exit Photo Mode",L"Controls...",L"Filters & effects...",L"Watermark...",L"Camera speed",L"Back"};
     const wchar_t *effect_labels[]={L"Filter",L"Filter strength",L"Exposure",L"Contrast",L"Saturation",L"Warmth",L"Vignette",L"Film grain",L"Cinematic bars",L"Reset effects",L"Back"};
     const wchar_t *mark_labels[]={L"Show watermark",L"Player name",L"Corner",L"Opacity",L"Size",L"Style",L"Font",L"Text color",L"Back"};
@@ -3268,6 +3279,7 @@ static void draw_menu(HDC dc, RECT r) {
             int cw = (drawer.right - drawer.left - 32 - col_gap) / 2;
             int ctrl_w = 152;
             int cur_y = drawer.top + 10, sec_col = 0, input_top = 0;
+            wchar_t hud_desc[160];
             const wchar_t *foc_desc = L"Use Left Stick to navigate, D-Pad ◄► to adjust values, LB/RB to switch tabs.";
 
             for (int i = 0; i < cnt; ++i) {
@@ -3336,7 +3348,7 @@ static void draw_menu(HDC dc, RECT r) {
                     case SETTING_ASSIST_TEST_PRESET: case SETTING_ASSIST_SPEED_PERCENT: case SETTING_ASSIST_DURATION_PERCENT: case SETTING_NO_SLOWMO_ASSISTS: val=assist_setting_value(&state,id,tmp,48);arrows=1;if(focused)foc_desc=assist_setting_description(id);break;
                     case SETTING_BLOOD_GORE: { static const wchar_t *gl[] = { L"Off (Clean)", L"Low", L"Normal", L"Heavy", L"Brutal" }; val = gl[(state.blood_gore_level >= 0 && state.blood_gore_level <= 4) ? state.blood_gore_level : 2]; arrows = 1; if (focused) foc_desc = L"Scale blood spray, cuts, bruising, cloth soak, drip transfer and octagon canvas splatter live in fights."; break; }
                     case SETTING_NO_DOCTOR_STOPPAGE: toggle = state.no_doctor_stoppage; if (focused) foc_desc = L"Prevent doctor checks and cut stoppages even with heavy facial cuts (great with Heavy/Brutal gore)."; break;
-                    case SETTING_HIDE_GAME_HUD: toggle = state.hide_game_hud; if (focused) foc_desc = L"Hide UFC 6 health bars & clock during live fights for cinematic/FPV mode. Press F8 anytime to toggle."; break;
+                    case SETTING_HIDE_GAME_HUD: toggle = state.hide_game_hud; if (focused) foc_desc = hide_hud_description(hud_desc, 160); break;
                     case SETTING_FIGHT_SPEED: { static const wchar_t *fs[] = { L"0.50x Slow-Mo", L"0.75x Tactical", L"1.0x Normal", L"1.25x Fast", L"1.50x Turbo" }; val = fs[(state.fight_speed >= 0 && state.fight_speed <= 4) ? state.fight_speed : 2]; arrows = 1; if (focused) foc_desc = L"Scale live fight simulation speed from 0.50x slow-mo up to 1.50x turbo (auto-restores on menus/pause)."; break; }
                     case SETTING_REF_STOPPAGE: { static const wchar_t *rs[] = { L"Normal", L"Late (Yamasaki)", L"Disabled (No Stop)" }; val = rs[(state.ref_stoppage_mode >= 0 && state.ref_stoppage_mode <= 2) ? state.ref_stoppage_mode : 0]; arrows = 1; if (focused) foc_desc = L"Mario Yamasaki mode: delay ref stoppages for extra follow-up shots, or disable ref stoppages completely."; break; }
                     case SETTING_FIGHT_RULESET: { static const wchar_t *fr[] = { L"Normal", L"Bare-Knuckle", L"Glass Cannon", L"Iron Chin", L"Rampage Slams" }; val = fr[(state.fight_ruleset >= 0 && state.fight_ruleset <= 4) ? state.fight_ruleset : 0]; arrows = 1; if (focused) foc_desc = L"Bare-Knuckle also enables glove removal for new fights. Use Remove gloves to override it; wait at the main menu until ready."; break; }
@@ -3406,11 +3418,11 @@ static void draw_menu(HDC dc, RECT r) {
             panel = (RECT){ 16, 58, r.right - 16, r.bottom - 8 };
             row_surface(dc, panel, ui_box, is_pill_ui ? 18 : 10, paint_theme.surface, paint_theme.border);
             list_top = 88; row_h = 36; row_step = 42;
-            RECT info={panel.left+18,panel.top+8,rows>visible?panel.right-190:panel.right-18,panel.top+28};
+            RECT info={panel.left+18,panel.top+5,rows>visible?panel.right-190:panel.right-18,panel.top+29};
             text(dc,font_small,page_description,info,paint_theme.muted,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);
             if(rows>visible){
                 wchar_t range[48];swprintf(range,48,L"Items %d–%d of %d  ↕",first+1,first+visible,rows);
-                RECT range_box={panel.right-186,panel.top+8,panel.right-18,panel.top+28};
+                RECT range_box={panel.right-186,panel.top+5,panel.right-18,panel.top+29};
                 text(dc,font_small,range,range_box,paint_theme.accent,DT_RIGHT|DT_SINGLELINE);
             }
         } else {
@@ -3945,7 +3957,7 @@ static void draw_menu(HDC dc, RECT r) {
             if(selection==SETTING_NO_SLOWMO_ASSISTS||selection==SETTING_ASSIST_TEST_PRESET||selection==SETTING_ASSIST_SPEED_PERCENT||selection==SETTING_ASSIST_DURATION_PERCENT)swprintf(line,130,L"%ls",assist_setting_description(selection));
             if(selection==SETTING_BLOOD_GORE)wcscpy(line,L"Adjust blood spray, cuts, bruising, cloth soak and canvas splatter live.");
             if(selection==SETTING_NO_DOCTOR_STOPPAGE)wcscpy(line,L"Disable doctor checks and cut stoppages during fights.");
-            if(selection==SETTING_HIDE_GAME_HUD)wcscpy(line,L"Hide in-game health bars & clock during live fights (F8 toggles live).");
+            if(selection==SETTING_HIDE_GAME_HUD){wchar_t key[40];binding_hint(BIND_HIDE_HUD,key,40);swprintf(line,130,key[0]?L"Hide in-game health bars & clock during live fights (%ls toggles live).":L"Hide in-game health bars & clock during live fights.",key);}
             if(selection==SETTING_FIGHT_SPEED)wcscpy(line,L"Scale live fight simulation speed (0.50x Slow-Mo to 1.50x Turbo).");
             if(selection==SETTING_REF_STOPPAGE)wcscpy(line,L"Mario Yamasaki mode: late ref stoppages or disable stoppages completely.");
             if(selection==SETTING_FIGHT_RULESET)wcscpy(line,L"Bare-Knuckle enables glove removal for new fights; leaving it restores gloves. Other presets change combat values.");
@@ -4484,13 +4496,62 @@ static uint32_t raw_menu_buttons(int slot){
 }
 static void start_photo(void);
 static void poll_photo(int active);
-static int photo_shortcut_entry_queued;
+static int photo_shortcut_entry_queued,photo_page_request;
+static int photo_help_visible(void);
+static int fpv_hud_visible(void);
+static void status_with_key(const wchar_t *message,int id){
+    wchar_t key[40],line[120];binding_hint(id,key,40);
+    swprintf(line,120,key[0]?L"%ls (%ls).":L"%ls.",message,key);status(line);
+}
+/* Shortcuts that change one option without opening the menu. */
+static int run_quick_binding(int id){
+    int changed=0,value=0;
+    if(id==BIND_FIGHT_SPEED){
+        static const wchar_t *names[]={L"Fight speed: 0.50x Slow-Mo",L"Fight speed: 0.75x Tactical",L"Fight speed: 1.0x Normal",L"Fight speed: 1.25x Fast",L"Fight speed: 1.50x Turbo"};
+        if(!live_cheats_fight_ready())return 1;
+        EnterCriticalSection(&lock);if(!menu.visible&&!menu.photo_active){value=menu.fight_speed=(menu.fight_speed+1)%5;changed=1;}LeaveCriticalSection(&lock);
+        if(changed){photo_mode_set_fight_speed(value,1);save_settings();status_with_key(names[value],id);}
+        return 1;
+    }
+    if(id==BIND_CAMERA){
+        static const wchar_t *names[]={L"Camera: Off",L"Camera: Fighter 1 FPV",L"Camera: Fighter 2 FPV",L"Camera: Ref-Cam",L"Camera: Ringside"};
+        if(!live_cheats_fight_ready())return 1;
+        EnterCriticalSection(&lock);if(!menu.visible&&!menu.photo_active){value=menu.fpv_mode=(menu.fpv_mode+1)%5;changed=1;}LeaveCriticalSection(&lock);
+        if(changed){photo_mode_fpv_set(value);status_with_key(names[value],id);}
+        return 1;
+    }
+    if(id==BIND_HIDE_HUD){
+        EnterCriticalSection(&lock);if(!menu.photo_active){value=menu.hide_game_hud=!menu.hide_game_hud;changed=1;}LeaveCriticalSection(&lock);
+        if(changed){
+            photo_mode_set_live_hide_hud(value,live_cheats_fight_ready());save_settings();
+            if(!value){wchar_t key[40],line[120];binding_hint(id,key,40);swprintf(line,120,key[0]?L"Game HUD restored (%ls to hide).":L"Game HUD restored.",key);status(line);}
+        }
+        return 1;
+    }
+    if(id==BIND_HUD_STYLE){
+        EnterCriticalSection(&lock);
+        if(photo_help_visible()){menu.photo_hud_style=(menu.photo_hud_style+1)%5;changed=1;}
+        else if(!menu.visible&&photo_mode_fpv_active()){menu.fpv_hud_style=(menu.fpv_hud_style+1)%4;menu.fpv_hud_ghost=0;changed=1;}
+        LeaveCriticalSection(&lock);
+        if(changed)save_settings();
+        return 1;
+    }
+    if(id==BIND_HUD_GLASS){
+        EnterCriticalSection(&lock);
+        if(photo_help_visible()||fpv_hud_visible()){int opacity=menu_hud_opacity(&menu)+10;menu.hud_opacity=opacity>85?25:opacity;changed=1;}
+        LeaveCriticalSection(&lock);
+        if(changed)save_settings();
+        return 1;
+    }
+    return id==BIND_PHOTO_PAGE; /* Consumed by the photo input poll. */
+}
 static void run_binding(int id){
     if(id<0||id>=BIND_COUNT||(!test_mode&&!foreground())||input_redirected()||launcher_setup_active)return;
     EnterCriticalSection(&lock);int blocked=menu.capturing||menu.draining||menu.shutdown_holding||menu.shutdown_countdown;LeaveCriticalSection(&lock);if(blocked)return;
     if(id==BIND_OPEN){toggle_menu();return;}
     if(id==BIND_SCREENSHOT){request_screenshot();return;}
     if(id==BIND_PHOTO){start_photo();return;}
+    if(run_quick_binding(id))return;
     if(photo_mode_blocks_input())photo_mode_command(PHOTO_STOP);
     EnterCriticalSection(&lock);
     if(!menu.visible){menu_show(&menu);reset_menu_owner();neutralize();}
@@ -4549,7 +4610,8 @@ static void poll_action_bindings(uint64_t now,int active,int controller_active){
                 log_line("Photo Mode shortcut entry requested.");
                 if(!PostThreadMessageW(ui_thread,WM_BINDING_ACTION,id,0))photo_shortcut_entry_queued=0;
             }
-        }else if(fired)PostThreadMessageW(ui_thread,WM_BINDING_ACTION,id,0);
+        }else if(fired&&id==BIND_PHOTO_PAGE)photo_page_request=menu.photo_active&&!menu.visible;
+        else if(fired&&(binding_scope(id)&(menu.photo_active?BIND_IN_PHOTO:BIND_IN_FIGHT)))PostThreadMessageW(ui_thread,WM_BINDING_ACTION,id,0);
     }
 }
 /* Photo controls are polled from one controller only; never combine pads. */
@@ -4583,12 +4645,12 @@ static void photo_freeze_action(void){
 }
 static int photo_key(int key){
     /* User shortcuts take priority over built-in photo controls. */
-    for(int i=0;i<BIND_COUNT;++i)if(preferences.actions[i].key&&(preferences.actions[i].key&255)==(unsigned)key)return 0;
+    for(int i=0;i<BIND_COUNT;++i)if((binding_scope(i)&BIND_IN_PHOTO)&&preferences.actions[i].key&&(preferences.actions[i].key&255)==(unsigned)key)return 0;
     return !!(GetAsyncKeyState(key)&0x8000);
 }
 static void poll_photo(int active){
 #ifdef QUIT_MENU_TEST
-    if(test_photo_help_override)return;
+    if(test_photo_help_override){if(photo_page_request){uint32_t pad=0;photo_page_request=0;photo_panel_controls(&menu,&pad,PHOTO_PANEL_PAGE_KEY);}return;}
 #endif
     PhotoSnapshot snap;photo_mode_snapshot(&snap);
     replay_offer_decisions(menu.decision_replays);
@@ -4624,9 +4686,9 @@ static void poll_photo(int active){
         in.right+=photo_key('L')-photo_key('J');in.forward+=photo_key('I')-photo_key('K');in.up+=photo_key('U')-photo_key('O');
         in.yaw+=photo_key(VK_LEFT)-photo_key(VK_RIGHT);in.pitch+=photo_key(VK_UP)-photo_key(VK_DOWN);
         in.zoom+=photo_key(VK_NEXT)-photo_key(VK_PRIOR);in.fast=photo_key(VK_SHIFT);
-        keys=(photo_key('P')?1u:0)|(photo_key(VK_HOME)?2u:0)|(photo_key(VK_ESCAPE)?4u:0)|(photo_key('H')?8u:0)|(photo_key(VK_TAB)?16u:0)|(photo_key('C')?32u:0)|((photo_key(VK_F8)||photo_key(VK_F4))?PHOTO_PANEL_PAGE_KEY:0)|(photo_key('W')?PHOTO_PANEL_UP_KEY:0)|(photo_key('S')?PHOTO_PANEL_DOWN_KEY:0)|(photo_key('A')?PHOTO_PANEL_LEFT_KEY:0)|(photo_key('D')?PHOTO_PANEL_RIGHT_KEY:0);
-        unsigned pressed=keys&~photo_previous_keys;uint32_t pad=photo_armed?buttons&~photo_previous:0;
-        for(int id=0;id<BIND_COUNT;++id)if(preferences.actions[id].pad&&(buttons&preferences.actions[id].pad)==preferences.actions[id].pad){pad=0;memset(&in,0,sizeof(in));break;}
+        keys=(photo_key('P')?1u:0)|(photo_key(VK_HOME)?2u:0)|(photo_key(VK_ESCAPE)?4u:0)|(photo_key('H')?8u:0)|(photo_key(VK_TAB)?16u:0)|(photo_key('C')?32u:0)|(photo_key('W')?PHOTO_PANEL_UP_KEY:0)|(photo_key('S')?PHOTO_PANEL_DOWN_KEY:0)|(photo_key('A')?PHOTO_PANEL_LEFT_KEY:0)|(photo_key('D')?PHOTO_PANEL_RIGHT_KEY:0);
+        unsigned pressed=(keys&~photo_previous_keys)|(photo_page_request?PHOTO_PANEL_PAGE_KEY:0);photo_page_request=0;uint32_t pad=photo_armed?buttons&~photo_previous:0;
+        for(int id=0;id<BIND_COUNT;++id)if((binding_scope(id)&BIND_IN_PHOTO)&&preferences.actions[id].pad&&(buttons&preferences.actions[id].pad)==preferences.actions[id].pad){pad=0;memset(&in,0,sizeof(in));break;}
         if((pressed&16)||((pad&PAD_DOWN)&&!photo_panel_editing(&menu))){menu.photo_help_hidden=!menu.photo_help_hidden;pad&=~PAD_DOWN;}
         if(photo_panel_editing(&menu)&&menu.photo_panel_page==3)in.up=photo_key('U')-photo_key('O');
         int panel_action=photo_panel_controls(&menu,&pad,pressed);
@@ -4705,67 +4767,6 @@ static void tick(void) {
     int controller_active=active&&!input_redirected();
     if(GetTickCount64()>=next_gamebar_read){refresh_gamebar();next_gamebar_read=GetTickCount64()+1000;}
     int f10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
-    static int f2_was_down, f3_was_down, f8_was_down, f9_was_down, f4_was_down;
-    int f2_down = !test_mode && active && ((GetAsyncKeyState(VK_F2) & 0x8000) != 0);
-    int f3_down = !test_mode && active && ((GetAsyncKeyState(VK_F3) & 0x8000) != 0);
-    int f8_down = !test_mode && active && ((GetAsyncKeyState(VK_F8) & 0x8000) != 0);
-    int f9_down = !test_mode && active && ((GetAsyncKeyState(VK_F9) & 0x8000) != 0);
-    int f4_down = !test_mode && active && ((GetAsyncKeyState(VK_F4) & 0x8000) != 0);
-    if (f2_down && !f2_was_down && live_cheats_fight_ready()) {
-        int changed = 0, spd = 2;
-        EnterCriticalSection(&lock);
-        if (!menu.visible && !menu.photo_active) { menu.fight_speed = (menu.fight_speed + 1) % 5; spd = menu.fight_speed; changed = 1; }
-        LeaveCriticalSection(&lock);
-        if (changed) {
-            static const wchar_t *fs[] = { L"Fight speed: 0.50x Slow-Mo (F2).", L"Fight speed: 0.75x Tactical (F2).", L"Fight speed: 1.0x Normal (F2).", L"Fight speed: 1.25x Fast (F2).", L"Fight speed: 1.50x Turbo (F2)." };
-            photo_mode_set_fight_speed(spd, 1);
-            save_settings();
-            status(fs[(spd >= 0 && spd <= 4) ? spd : 2]);
-        }
-    }
-    if (f3_down && !f3_was_down && live_cheats_fight_ready()) {
-        int changed = 0, cm = 0;
-        EnterCriticalSection(&lock);
-        if (!menu.visible && !menu.photo_active) { menu.fpv_mode = (menu.fpv_mode + 1) % 5; cm = menu.fpv_mode; changed = 1; }
-        LeaveCriticalSection(&lock);
-        if (changed) {
-            static const wchar_t *cn[] = { L"Camera: Off (F3).", L"Camera: Fighter 1 FPV (F3).", L"Camera: Fighter 2 FPV (F3).", L"Camera: Ref-Cam (F3).", L"Camera: Ringside (F3)." };
-            photo_mode_fpv_set(cm);
-            status(cn[(cm >= 0 && cm < 5) ? cm : 0]);
-        }
-    }
-    if (f8_down && !f8_was_down) {
-        int toggled = 0, hidden_now = 0;
-        EnterCriticalSection(&lock);
-        if (!menu.photo_active) { menu.hide_game_hud = !menu.hide_game_hud; hidden_now = menu.hide_game_hud; toggled = 1; }
-        LeaveCriticalSection(&lock);
-        if (toggled) {
-            photo_mode_set_live_hide_hud(hidden_now, live_cheats_fight_ready());
-            save_settings();
-            if (!hidden_now) status(L"Game HUD restored (F8 to hide).");
-        }
-    }
-    if (f9_down && !f9_was_down) {
-        int changed = 0;
-        EnterCriticalSection(&lock);
-        if (photo_help_visible()) { menu.photo_hud_style = (menu.photo_hud_style + 1) % 5; changed = 1; }
-        else if (!menu.visible && photo_mode_fpv_active()) { menu.fpv_hud_style = (menu.fpv_hud_style + 1) % 4; menu.fpv_hud_ghost = 0; changed = 1; }
-        LeaveCriticalSection(&lock);
-        if (changed) save_settings();
-    }
-    if (f4_down && !f4_was_down) {
-        int changed = 0;
-        EnterCriticalSection(&lock);
-        if (photo_help_visible() || fpv_hud_visible()) {
-            int op = menu_hud_opacity(&menu) + 10;
-            if (op > 85) op = 25;
-            menu.hud_opacity = op;
-            changed = 1;
-        }
-        LeaveCriticalSection(&lock);
-        if (changed) save_settings();
-    }
-    f2_was_down = f2_down; f3_was_down = f3_down; f8_was_down = f8_down; f9_was_down = f9_down; f4_was_down = f4_down;
     uint32_t keyboard_held=0;
     const int navigation_keys[]={VK_UP,VK_DOWN,VK_LEFT,VK_RIGHT,VK_RETURN,VK_ESCAPE,VK_BACK,VK_PRIOR,VK_NEXT};
     const uint32_t navigation_buttons[]={PAD_UP,PAD_DOWN,PAD_LEFT,PAD_RIGHT,PAD_A,PAD_B,PAD_B,PAD_LT,PAD_RT};
@@ -5450,7 +5451,7 @@ static DWORD WINAPI worker(void *unused) {
             }
             else if(msg.wParam==MENU_BLOOD_GORE_CHANGED){static const wchar_t *gl[]={L"Blood & Gore: Off (Clean).",L"Blood & Gore: Low.",L"Blood & Gore: Normal (stock).",L"Blood & Gore: Heavy.",L"Blood & Gore: Brutal."};blood_gore_set(menu.blood_gore_level,menu.no_doctor_stoppage,menu.ref_stoppage_mode,menu.fight_ruleset,menu.ai_fight_style,menu.hide_referee);save_settings();status(gl[(menu.blood_gore_level>=0&&menu.blood_gore_level<=4)?menu.blood_gore_level:2]);}
             else if(msg.wParam==MENU_NO_DOCTOR_STOPPAGE_CHANGED){blood_gore_set(menu.blood_gore_level,menu.no_doctor_stoppage,menu.ref_stoppage_mode,menu.fight_ruleset,menu.ai_fight_style,menu.hide_referee);save_settings();status(menu.no_doctor_stoppage?L"No doctor stoppages: On (cut stoppages disabled).":L"No doctor stoppages: Off (game default).");}
-            else if(msg.wParam==MENU_HIDE_GAME_HUD_CHANGED){photo_mode_set_live_hide_hud(menu.hide_game_hud,live_cheats_fight_ready());save_settings();status(menu.hide_game_hud?L"Hide game HUD: On (press F8 anytime to restore).":L"Hide game HUD: Off.");}
+            else if(msg.wParam==MENU_HIDE_GAME_HUD_CHANGED){photo_mode_set_live_hide_hud(menu.hide_game_hud,live_cheats_fight_ready());save_settings();wchar_t key[40],line[120];binding_hint(BIND_HIDE_HUD,key,40);swprintf(line,120,key[0]?L"Hide game HUD: On (press %ls anytime to restore).":L"Hide game HUD: On.",key);status(menu.hide_game_hud?line:L"Hide game HUD: Off.");}
             else if(msg.wParam==MENU_FIGHT_SPEED_CHANGED){static const wchar_t *fs[]={L"Fight speed: 0.50x Slow-Mo.",L"Fight speed: 0.75x Tactical.",L"Fight speed: 1.0x Normal.",L"Fight speed: 1.25x Fast.",L"Fight speed: 1.50x Turbo."};photo_mode_set_fight_speed(menu.fight_speed,live_cheats_fight_ready());save_settings();status(fs[(menu.fight_speed>=0&&menu.fight_speed<=4)?menu.fight_speed:2]);}
             else if(msg.wParam==MENU_REF_STOPPAGE_CHANGED){static const wchar_t *rs[]={L"Ref stoppage: Normal (game default).",L"Ref stoppage: Late (Mario Yamasaki mode).",L"Ref stoppage: Disabled (no ref stoppages)."};blood_gore_set(menu.blood_gore_level,menu.no_doctor_stoppage,menu.ref_stoppage_mode,menu.fight_ruleset,menu.ai_fight_style,menu.hide_referee);save_settings();status(rs[(menu.ref_stoppage_mode>=0&&menu.ref_stoppage_mode<=2)?menu.ref_stoppage_mode:0]);}
             else if(msg.wParam==MENU_REMOVE_GLOVES_CHANGED){bare_knuckle_tick(menu.remove_gloves,live_cheats_fight_ready());save_settings();status(menu.remove_gloves?L"Remove gloves: On. Wait at the main menu until ready, then load a fresh fight.":L"Remove gloves: Off. Return to the main menu, then load a fresh fight to restore gloves.");}

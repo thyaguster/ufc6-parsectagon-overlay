@@ -6,6 +6,7 @@ from pathlib import Path
 import time
 
 from menu_pages import P,S
+from overlay_ini import ini_text
 
 parser=argparse.ArgumentParser()
 parser.add_argument("folder",type=Path)
@@ -152,6 +153,29 @@ try:
         assert panel(8,0)==2;render("photo-live-watermark-ps.png" if ps else "photo-live-watermark-xbox.png")
         assert panel(8,0)==4;render("photo-live-presets-ps.png" if ps else "photo-live-presets-xbox.png")
         assert panel(8,0)==0
+
+    # Panel shortcuts: one key, one effect. F8 pages in Photo Mode and hides the fight HUD outside it.
+    dll.MenuTestKey.argtypes=[c.c_int,c.c_int]
+    def tap(vk,shift=False):
+        if shift:dll.MenuTestKey(0x10,1)
+        dll.MenuTestKey(vk,1);pump(.1);dll.MenuTestKey(vk,0);dll.MenuTestKey(0x10,0);pump(.15)
+    def saved(name):
+        found=[line.split("=",1)[1] for line in ini_text(folder/"ufc6-quit-menu.test.ini").splitlines() if line.startswith(name+"=")]
+        return int(found[0]) if found else None
+    help_panel(1,0,0);pump(.1);assert panel(0,0)==0
+    tap(0x77);assert panel(0,0)==1 and not saved("HideGameHudInFight"),"F8 must only change the page in Photo Mode"
+    for _ in range(3):tap(0x77)
+    assert panel(0,0)==0
+    tap(0x73);glass=saved("HudOpacity");style=saved("PhotoHudStyle")
+    assert style==4 and glass and panel(0,0)==0,"F4 must only change the glass level"
+    tap(0x73,True);assert saved("PhotoHudStyle")==0 and saved("HudOpacity")==glass,"Shift+F4 must only change the panel style"
+    dll.MenuTestPhotoHudStyle(4);help_panel(0,0,0);pump(.1)
+    tap(0x77);assert saved("HideGameHudInFight")==1 and panel(0,0)==0
+    tap(0x77);assert saved("HideGameHudInFight")==0
+
+    dll.MenuTestCapturePage.argtypes=[c.c_int]*4
+    dll.MenuTestLayoutStyle(11);dll.MenuTestCapturePage(P.KEYBINDS,4,1,0);pump(.2);render("keybinds-modern.png")
+    press(0x2000);press(0x2000);dll.MenuTestLayoutStyle(0)
 
     replay_help=dll.MenuTestReplayHelp;replay_help.argtypes=[c.c_int,c.c_int]
     replay_coverage=dll.MenuTestReplayCoverage;replay_coverage.argtypes=[c.c_int]

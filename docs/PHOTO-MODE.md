@@ -48,7 +48,7 @@ Live testing confirmed camera movement/look, field-of-view zoom, freezing while 
 
 ## Replay controls
 
-Open the game's **View Replay**, then enter Photo Mode with **F9**. Cycle the translucent panel using **Menu / Options**, **F8**, or **F4**. Assigned action bindings take priority; if F8 is your screenshot key, use F4.
+Open the game's **View Replay**, then enter Photo Mode with **F9**. Cycle the translucent panel using **Menu / Options** or **F8**. If F8 already belongs to another action, the page key starts as Shift+F8. Change it in **Settings > Keybinds > Photo: next page**.
 
 The fourth **Replay** page offers **Pause replay**, **Position**, **Step size**, **Range** and **Speed**:
 

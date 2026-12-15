@@ -154,6 +154,11 @@ static void hud_draw_preview_bar(HDC dc,RECT bar,int is_fpv,int style,int opacit
  RECT br={bx,bar.top,bar.right-10,bar.bottom};
  text(dc,font_small,wide?L"Back to Menu":L"Back",br,RGB(235,235,245),DT_LEFT|DT_VCENTER|DT_SINGLELINE);
 }
+/* "Shift+F4 Style · F4 Glass 45%", leaving out unassigned keys. */
+static void hud_key_footer(wchar_t *out,size_t count,const wchar_t *style_word,int opacity,int photo){
+ wchar_t style[40],glass[40];binding_hint(BIND_HUD_STYLE,style,40);binding_hint(BIND_HUD_GLASS,glass,38);
+ swprintf(out,count,L"%ls%ls%ls%ls%lsGlass %d%%%ls",style,style[0]?L" ":L"",style[0]?style_word:L"",style[0]?L" \x00B7 ":L"",glass[0]?wcscat(glass,L" "):L"",opacity,photo?L" \x00B7 Tab Hide":L"");
+}
 static void hud_draw_chip_ex(HDC dc,RECT rc,const wchar_t *k,const wchar_t *v,uint32_t pad_bit,const wchar_t *kb_lbl,int ps,int accent,int green){
  rounded_box(dc,rc,9,accent?RGB(48,20,28):hud_chip_fill(),accent?paint_theme.accent:paint_theme.border);
  int pad_r=10;
@@ -327,13 +332,15 @@ static void draw_fpv_hud(HDC dc,RECT r){
  RECT s3={card.left+16,y,card.right-16,y+38};hud_draw_slider_row(dc,s3,L"Field of View",fov_lbl,L"+ / -",(fov-60.f)/50.f);y+=44;
  RECT s4={card.left+16,y,card.right-16,y+38};hud_draw_slider_row(dc,s4,L"Pitch Angle",pt_lbl,L"PgU/D",(pitch+45.f)/90.f);
  RECT ftr={card.left+16,card.bottom-29,card.right-16,card.bottom-5};
- wchar_t ftr_t[96];swprintf(ftr_t,96,L"F9 Pos \x00B7 F4 Glass %d%%",menu_hud_opacity(&s));
+ wchar_t ftr_t[96];hud_key_footer(ftr_t,96,L"Pos",menu_hud_opacity(&s),0);
  text(dc,font_small,ftr_t,ftr,paint_theme.muted,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
 }
 static void draw_photo_help(HDC dc,RECT r){
  EnterCriticalSection(&lock);MenuState s=menu;OverlayPreferences prefs=preferences;paint_theme=current_theme;frame_font_index=(prefs.font_size-16)/2;wchar_t message[120];message[0]=0;if(!screenshot_capturing()&&GetTickCount64()<toast_until)lstrcpynW(message,status_text,120);LeaveCriticalSection(&lock);
  int ps_hud=menu_display_icons(&s),preview=(s.visible&&s.hud_preview_mode==1);
  int pstyle=s.photo_hud_style;
+ wchar_t page_hint[40],shot_hint[40];binding_key_hint(prefs.actions[BIND_PHOTO_PAGE].key,page_hint,40);binding_key_hint(prefs.actions[BIND_SCREENSHOT].key,shot_hint,40);
+ const wchar_t *page_cap=page_hint[0]?page_hint:L"-",*shot_cap=shot_hint[0]?shot_hint:L"-";
  RECT preview_bar={4,r.bottom-38,r.right-4,r.bottom-4};
  if(preview){
   HBRUSH pbg=CreateSolidBrush(paint_theme.background);FillRect(dc,&r,pbg);DeleteObject(pbg);SetBkMode(dc,TRANSPARENT);
@@ -353,13 +360,13 @@ static void draw_photo_help(HDC dc,RECT r){
    HBRUSH ab=CreateSolidBrush(paint_theme.accent);FillRect(dc,&dot,ab);DeleteObject(ab);
    RECT hdr={card.left+32,card.top+5,card.left+360,card.top+29};
    text(dc,font_small,message[0]?message:L"PHOTO MODE  \x00B7  CAMERA",hdr,message[0]?paint_theme.accent:RGB(255,255,255),DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
-   wchar_t phint[96];swprintf(phint,96,L"F9 Style  \x00B7  F4 Glass %d%%  \x00B7  Tab Hide",menu_hud_opacity(&s));
+   wchar_t phint[96];hud_key_footer(phint,96,L"Style",menu_hud_opacity(&s),1);
    RECT keys={card.left+360,card.top+5,card.right-16,card.top+29};
    text(dc,font_small,phint,keys,paint_theme.muted,DT_RIGHT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
    int gap=8,cw=(card.right-card.left-28-4*gap)/5,y0=card.top+36,y1=card.bottom-12;
    const wchar_t *ks[5]={L"ACTION",L"LENS FOV",L"FIGHT HUD",L"CAGE MESH",L"FX / MARK"};
    const uint32_t pbits[5]={PAD_A,PAD_LT,PAD_UP,PAD_RIGHT,PAD_MENU};
-   const wchar_t *kbs[5]={L"P",L"PgUp",L"H",L"C",L"F8"};
+   const wchar_t *kbs[5]={L"P",L"PgUp",L"H",L"C",page_cap};
    const wchar_t *vs[5]={act_s,fov_s,hud_s,cag_s,L"Next Page"};
    for(int i=0;i<5;++i){
     int cx=card.left+14+i*(cw+gap);
@@ -383,23 +390,23 @@ static void draw_photo_help(HDC dc,RECT r){
    {L"Action",act_s,L"P",PAD_A},
    {L"Fight HUD",hud_s,L"H",PAD_UP},
    {L"Cage Mesh",cag_s,L"C",PAD_RIGHT},
-   {L"Screenshot",L"Snap",L"F12",0x8000},
+   {L"Screenshot",L"Snap",shot_cap,0x8000},
    {L"Up / Down",L"Elev",L"U/O",PAD_LB},
-   {L"FX & Mark",L"Page",L"F8",PAD_MENU},
+   {L"FX & Mark",L"Page",page_cap,PAD_MENU},
    {L"Exit Photo",L"Back",L"Esc",PAD_B}
   };
   for(int i=0;i<7;++i){
    int bw=hud_draw_prompt(dc,card.left+14,y+4,20,rows[i].bit,rows[i].kb,ps_hud);
    RECT lr={card.left+20+bw,y,card.right-96,y+28};
    RECT vr={card.right-96,y,card.right-16,y+28};
-   text(dc,font_small,rows[i].l,lr,paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+   text(dc,font_small,rows[i].l,lr,paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
    text(dc,font_small,rows[i].v,vr,i==0&&s.photo_frozen?RGB(255,215,120):RGB(255,255,255),DT_RIGHT|DT_VCENTER|DT_SINGLELINE);
    y+=34;
   }
   RECT fr={card.left+16,y+4,card.right-16,y+42};
   hud_draw_slider_row(dc,fr,L"Lens FOV",fov_s,ps_hud==OVERLAY_ICONS_KEYBOARD?L"PgUp":(ps_hud==OVERLAY_ICONS_PLAYSTATION?L"L2/R2":L"LT/RT"),(s.photo_fov-20.f)/100.f);
   RECT ftr={card.left+16,card.bottom-30,card.right-16,card.bottom-6};
-  wchar_t pftr[96];swprintf(pftr,96,L"F9 Style \x00B7 F4 Glass %d%% \x00B7 Tab Hide",menu_hud_opacity(&s));
+  wchar_t pftr[96];hud_key_footer(pftr,96,L"Style",menu_hud_opacity(&s),1);
   text(dc,font_small,message[0]?message:pftr,ftr,message[0]?paint_theme.accent:paint_theme.muted,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
   if(preview)hud_draw_preview_bar(dc,preview_bar,0,pstyle,menu_hud_opacity(&s),ps_hud);
   return;
@@ -415,9 +422,8 @@ static void draw_photo_help(HDC dc,RECT r){
  wchar_t info[100];swprintf(info,100,L"%ls  |  FOV %d%lc  |  Cage %ls",s.photo_frozen?L"Frozen":L"Live",s.photo_fov,0x00b0,s.photo_cage?L"visible":L"native");
  RECT state_line={18,43,r.right-16,71};text(dc,font_small,info,state_line,paint_theme.accent,DT_LEFT|DT_VCENTER);
  RECT hud_line={18,71,r.right-16,99};text(dc,font_small,message[0]?message:s.screenshot_include_ui?(s.photo_hud?L"HUD hidden  |  Screenshots include overlay":L"HUD visible  |  Screenshots include overlay"):(s.photo_hud?L"HUD hidden  |  Clean screenshots":L"HUD visible  |  Clean screenshots"),hud_line,message[0]?paint_theme.accent:paint_theme.muted,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
- int ps=menu_display_icons(&s),page_key_f8=1,page_key_f4=1;
- for(int i=0;i<BIND_COUNT;++i){unsigned key=prefs.actions[i].key&255;if(key==VK_F8)page_key_f8=0;if(key==VK_F4)page_key_f4=0;}
- const wchar_t *page_key=page_key_f8?L"F8":page_key_f4?L"F4":L"Use controller Menu";
+ int ps=menu_display_icons(&s);
+ const wchar_t *page_key=page_hint[0]?page_hint:L"Use controller Menu";
  if(s.photo_panel_page==3){
 #ifdef UFC4_OVERLAY
   draw_replay_bar(dc,r,&s,message,ps,page_key);return;

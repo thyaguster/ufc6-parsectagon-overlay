@@ -39,5 +39,15 @@ int wmain(int argc,wchar_t **argv){
  assert(WritePrivateProfileStringW(L"Keybinds",L"PhotoModeKey",L"0",ini));preferences_load(&loaded,ini,0xc08);assert(!loaded.actions[BIND_PHOTO].key);
  assert(WritePrivateProfileStringW(L"Keybinds",L"ScreenshotKey",L"0x78",ini));assert(WritePrivateProfileStringW(L"Keybinds",L"PhotoModeKey",NULL,ini));preferences_load(&loaded,ini,0xc08);assert(loaded.actions[BIND_SCREENSHOT].key==VK_F9&&!loaded.actions[BIND_PHOTO].key);
  assert(WritePrivateProfileStringW(L"Keybinds",L"ScreenshotOverlayKey",L"0x57b",ini));preferences_load(&loaded,ini,0xc08);for(int i=0;i<BIND_COUNT;++i)assert(loaded.actions[i].key!=(KEY_CTRL|KEY_SHIFT|VK_F12));
+ /* Fight-only and photo-only actions may share a key; a saved key always beats a default. */
+ assert(DeleteFileW(ini));preferences_load(&loaded,ini,0xc08);
+ assert(loaded.actions[BIND_FIGHT_SPEED].key==VK_F2&&loaded.actions[BIND_CAMERA].key==VK_F3&&loaded.actions[BIND_HIDE_HUD].key==VK_F8&&loaded.actions[BIND_PHOTO_PAGE].key==VK_F8);
+ assert(loaded.actions[BIND_HUD_STYLE].key==(KEY_SHIFT|VK_F4)&&loaded.actions[BIND_HUD_GLASS].key==VK_F4&&loaded.actions[BIND_PHOTO].key==VK_F9);
+ assert(!binding_set(&loaded,BIND_CAMERA,1,VK_F2));assert(!binding_set(&loaded,BIND_PHOTO_PAGE,1,VK_F4));assert(binding_set(&loaded,BIND_PHOTO_PAGE,1,VK_F2));
+ assert(WritePrivateProfileStringW(L"Keybinds",L"LiveCameraKey",L"0x71",ini));assert(WritePrivateProfileStringW(L"Keybinds",L"ScreenshotKey",L"0x77",ini));preferences_load(&loaded,ini,0xc08);
+ assert(loaded.actions[BIND_CAMERA].key==VK_F2&&!loaded.actions[BIND_FIGHT_SPEED].key);
+ assert(loaded.actions[BIND_SCREENSHOT].key==VK_F8&&!loaded.actions[BIND_HIDE_HUD].key&&loaded.actions[BIND_PHOTO_PAGE].key==(KEY_SHIFT|VK_F8));
+ assert(WritePrivateProfileStringW(L"Keybinds",L"HudGlassKey",L"0",ini));preferences_load(&loaded,ini,0xc08);assert(!loaded.actions[BIND_HUD_GLASS].key);
+ wchar_t hint[40];binding_key_hint(KEY_SHIFT|VK_F4,hint,40);assert(!wcscmp(hint,L"Shift+F4"));binding_key_hint(0,hint,40);assert(!hint[0]);
  DeleteFileW(ini);DeleteFileW(cfg);puts("PASS: key/chord conflicts, modifiers, once-per-hold activation, focus loss, persistence/clear, config theme override, preset independence, invalid colors and launcher-file preservation.");return 0;
 }

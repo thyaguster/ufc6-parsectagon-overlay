@@ -24,13 +24,29 @@ namespace UFC6OverlaySetup {
         public static readonly string[] BindingNames = {
             "Open overlay", "Take screenshot", "Cheats", "Settings",
             "Savegame backup", "Restart game", "Quit game", "Restart PC",
-            "Shut down PC", "Photo Mode", "Search features"
+            "Shut down PC", "Photo Mode", "Search features",
+            "Fight speed", "Live camera", "Hide game HUD", "Photo: next page",
+            "HUD panel style", "HUD glass level"
         };
         public static readonly string[] BindingIds = {
             "Open", "Screenshot", "Cheats", "Settings",
             "Backup", "RestartGame", "QuitGame", "RestartPC",
-            "ShutdownPC", "PhotoMode", "Search"
+            "ShutdownPC", "PhotoMode", "Search",
+            "FightSpeed", "LiveCamera", "HideGameHud", "PhotoPage",
+            "HudStyle", "HudGlass"
         };
+        // Same defaults and order as src/overlay_preferences.c.
+        static readonly uint[] BindingDefaults = {
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0x78, 0x0146,
+            0x71, 0x72, 0x77, 0x77, KeyShift | 0x73, 0x73
+        };
+        // 1 = in a fight, 2 = in Photo Mode. Actions that never overlap may share a key.
+        static int BindingScope(int i) { return i >= 11 && i <= 13 ? 1 : i == 14 ? 2 : 3; }
+        int KeyConflict(int action, uint key) {
+            for (int i = 0; i < Keybinds.Length; i++)
+                if (i != action && key != 0 && Keybinds[i] == key && (BindingScope(i) & BindingScope(action)) != 0) return i;
+            return -1;
+        }
         public static readonly string[] MasterPresetNames = {
             "Custom", "Parsectagon Apex", "Octagon Pill", "Championship Solid",
             "Stealth Island", "Classic Box", "Side Blade", "Bottom Dock",
@@ -112,8 +128,7 @@ namespace UFC6OverlaySetup {
         }
 
         public OverlayConfig() {
-            Keybinds[9] = 0x78;   // F9 -> Photo Mode
-            Keybinds[10] = 0x0146; // Ctrl+F -> Search features
+            Array.Copy(BindingDefaults, Keybinds, Keybinds.Length);
         }
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
@@ -226,10 +241,20 @@ namespace UFC6OverlaySetup {
                 string access = ReadStr(ini, "Menu", "ControllerAccess", "Either");
                 cfg.FirstPlayerOnly = string.Equals(access, "Player1", StringComparison.OrdinalIgnoreCase);
 
+                // Saved keys first, so a default never displaces a user's choice.
+                Array.Clear(cfg.Keybinds, 0, cfg.Keybinds.Length);
+                var missing = new bool[BindingIds.Length];
                 for (int i = 0; i < BindingIds.Length; i++) {
-                    string def = i == 9 ? "0x78" : i == 10 ? "0x0146" : "0";
-                    uint k = ParseHexOrDec(ReadStr(ini, "Keybinds", BindingIds[i] + "Key", def), 0);
-                    cfg.Keybinds[i] = IsKeyValid(k) ? k : 0;
+                    string saved = ReadStr(ini, "Keybinds", BindingIds[i] + "Key", "");
+                    missing[i] = saved.Length == 0;
+                    uint k = ParseHexOrDec(saved, 0);
+                    if (IsKeyValid(k) && cfg.KeyConflict(i, k) < 0) cfg.Keybinds[i] = k;
+                }
+                for (int i = 0; i < BindingIds.Length; i++) {
+                    if (!missing[i]) continue;
+                    uint k = BindingDefaults[i];
+                    if (cfg.KeyConflict(i, k) >= 0) k = i == 14 ? KeyShift | 0x77 : 0;
+                    if (cfg.KeyConflict(i, k) < 0) cfg.Keybinds[i] = k;
                 }
 
                 cfg.MasterPreset = Clamp(GetPrivateProfileIntW("Menu", "MasterPreset", 14, ini), 0, MasterPresetNames.Length - 1);
@@ -303,8 +328,8 @@ namespace UFC6OverlaySetup {
             for (int i = 0; i < Keybinds.Length; i++) {
                 if (!IsKeyValid(Keybinds[i])) throw new InvalidDataException("Invalid keybind for " + BindingNames[i]);
                 if (Keybinds[i] == 0) continue;
-                for (int j = i + 1; j < Keybinds.Length; j++)
-                    if (Keybinds[j] == Keybinds[i]) throw new InvalidDataException("Duplicate keybind between " + BindingNames[i] + " and " + BindingNames[j]);
+                int other = KeyConflict(i, Keybinds[i]);
+                if (other >= 0) throw new InvalidDataException("Duplicate keybind between " + BindingNames[i] + " and " + BindingNames[other]);
             }
 
             string ini = Path.Combine(folder, IsUfc4Folder(folder) ? "ufc4-quit-menu.ini" : "ufc6-quit-menu.ini");
@@ -392,6 +417,7 @@ namespace UFC6OverlaySetup {
                 };
                 cfg.FpvPresets.Add(new FpvPreset { Name = "My Cam", FovDeg = 98, PitchDeg = -3f, HeightM = 0.05f, FwdM = 0.10f, GrappleDist = 0.55f });
                 cfg.Keybinds[0] = 0x76; // F7
+                cfg.Keybinds[11] = 0x72; cfg.Keybinds[12] = 0x71; // swap fight speed and live camera
                 foreach (string target in OverlayConfig.TargetFolders(root)) cfg.SaveToFolder(target);
 
                 var loadedBin = OverlayConfig.Load(bin);
@@ -400,6 +426,15 @@ namespace UFC6OverlaySetup {
                     throw new InvalidOperationException("Switch round-trip failed.");
                 if (loadedNovo.ButtonIcons != "PlayStation" || loadedNovo.OpeningShortcut != cfg.OpeningShortcut || loadedNovo.Keybinds[0] != 0x76)
                     throw new InvalidOperationException("Sibling novo sync failed.");
+                if (loadedNovo.Keybinds[11] != 0x72 || loadedNovo.Keybinds[12] != 0x71 || loadedNovo.Keybinds[13] != 0x77 || loadedNovo.Keybinds[14] != 0x77)
+                    throw new InvalidOperationException("Fight and photo keybind round-trip failed.");
+                // An older file where the user already took F8 keeps that key and must still save.
+                string oldIni = Path.Combine(novo, "ufc6-quit-menu.ini");
+                File.WriteAllText(oldIni, "[Keybinds]\r\nScreenshotKey=0x77\r\n");
+                var upgraded = OverlayConfig.Load(novo);
+                if (upgraded.Keybinds[1] != 0x77 || upgraded.Keybinds[13] != 0 || upgraded.Keybinds[14] != (OverlayConfig.KeyShift | 0x77))
+                    throw new InvalidOperationException("Existing keybind was displaced by a default.");
+                upgraded.SaveToFolder(novo);
                 if (loadedBin.FpvFovDeg != 105 || Math.Abs(loadedBin.FpvPitchDeg - (-4.5f)) > 0.05f)
                     throw new InvalidOperationException("FPV INI round-trip failed.");
                 if (loadedNovo.FpvPresets.Count != 1 || loadedNovo.FpvPresets[0].Name != "My Cam" || loadedNovo.FpvPresets[0].FovDeg != 98)

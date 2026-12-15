@@ -336,13 +336,13 @@ namespace UFC6OverlaySetup {
             for (int i = 0; i < OverlayConfig.BindingNames.Length; i++) {
                 int idx = i;
                 int col = i % 2, rowIdx = i / 2;
-                int rx = col == 0 ? 10 : 454, ry = y + rowIdx * 46;
-                var row = new RowCard(ry, 432) { Left = rx };
-                var nameLbl = new Label { Text = OverlayConfig.BindingNames[i], UseMnemonic = false, Bounds = new Rectangle(12, 0, 140, 40), Font = new Font("Segoe UI", 9.2f), ForeColor = ModernUi.Text, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft };
-                var kl = new Label { UseMnemonic = false, Bounds = new Rectangle(154, 0, 134, 40), Font = new Font("Segoe UI", 9f), ForeColor = ModernUi.Muted, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft };
+                int rx = col == 0 ? 10 : 454, ry = y + rowIdx * 32; // nine rows fit without scrolling
+                var row = new RowCard(ry, 432) { Left = rx, Height = 30 };
+                var nameLbl = new Label { Text = OverlayConfig.BindingNames[i], UseMnemonic = false, Bounds = new Rectangle(12, 0, 140, 30), Font = new Font("Segoe UI", 9.2f), ForeColor = ModernUi.Text, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft };
+                var kl = new Label { UseMnemonic = false, Bounds = new Rectangle(154, 0, 134, 30), Font = new Font("Segoe UI", 9f), ForeColor = ModernUi.Muted, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft };
                 keyLabels[i] = kl;
-                var bind = new ModernButton { Text = "Bind", Bounds = new Rectangle(292, 7, 64, 26), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), UseMnemonic = false };
-                var clr = new ModernButton { Text = "Clear", Bounds = new Rectangle(360, 7, 62, 26), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), UseMnemonic = false };
+                var bind = new ModernButton { Text = "Bind", Bounds = new Rectangle(292, 3, 64, 24), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), UseMnemonic = false };
+                var clr = new ModernButton { Text = "Clear", Bounds = new Rectangle(360, 3, 62, 24), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), UseMnemonic = false };
                 bind.Click += delegate { capturingIndex = idx; kl.Text = "Press key..."; kl.ForeColor = ModernUi.Accent; };
                 clr.Click += delegate { config.Keybinds[idx] = 0; UpdateKeyLabels(); };
                 row.Controls.AddRange(new Control[] { nameLbl, kl, bind, clr });
