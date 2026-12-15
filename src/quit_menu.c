@@ -164,6 +164,23 @@ static const wchar_t *remove_gloves_description(int enabled){
     return L"Gloves return on freshly loaded fighters after restoration at the main menu. Separate from combat rules; hand blood/cuts remain limited.";
 }
 
+/* Prefix a setting's help text with what the memory tuner really achieved. */
+static int tuning_group(int id){
+    return id==SETTING_BLOOD_GORE?BLOOD_GROUP_GORE:id==SETTING_NO_DOCTOR_STOPPAGE?BLOOD_GROUP_DOCTOR:
+        id==SETTING_REF_STOPPAGE?BLOOD_GROUP_REF_STOP:id==SETTING_HIDE_REFEREE?BLOOD_GROUP_HIDE_REF:
+        id==SETTING_FIGHT_RULESET?BLOOD_GROUP_RULESET:id==SETTING_AI_STYLE?BLOOD_GROUP_AI:-1;
+}
+static const wchar_t *tuning_description(int id,const wchar_t *base,wchar_t *buf,size_t count){
+    BloodGoreTargets t=blood_gore_targets();int group=tuning_group(id);
+    int active=group==BLOOD_GROUP_GORE?t.level!=BLOOD_GORE_NORMAL:group==BLOOD_GROUP_DOCTOR?t.no_doc:group==BLOOD_GROUP_REF_STOP?t.ref_stop:
+        group==BLOOD_GROUP_HIDE_REF?t.hide_ref:group==BLOOD_GROUP_RULESET?t.ruleset:group==BLOOD_GROUP_AI?t.ai_style:0;
+    if(!active)return base;
+    int applied=(int)InterlockedCompareExchange(&blood_gore_applied[group],0,0),total=blood_gore_group_total(group);
+    int n=applied?swprintf(buf,count,L"%d/%d values applied at last check. %ls",applied,total,base):
+        swprintf(buf,count,L"Not applied yet; waiting for a live fight. %ls",base);
+    return n<0?base:buf;
+}
+
 static FightReportSummary latest_report;
 static int test_fight_report_override;
 static void refresh_fight_report_summary(void){
@@ -1982,7 +1999,7 @@ static void draw_inline_settings_body(HDC dc, RECT drawer, int body_top, const M
     RECT info_r = { drawer.left + 16, drawer.bottom - 68, drawer.right - 16, drawer.bottom - 42 };
     row_surface(dc, info_r, ui_box, is_pill_ui ? 10 : 6, RGB(12, 16, 24), theme->border);
     RECT info_t = { info_r.left + 12, info_r.top, info_r.right - 12, info_r.bottom };
-    text(dc, font_small, foc_desc, info_t, RGB(220, 228, 240), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    wchar_t tuned_desc[320];text(dc, font_small, tuning_description(menu_setting_id(spage,state->selection), foc_desc, tuned_desc, 320), info_t, RGB(220, 228, 240), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
 static void draw_modern_tab_rows_ex(HDC dc, RECT panel, int start_y, int item_h, int gap, int columns, const MenuState *state, const OverlayPreferences *bindings, const OverlayTheme *theme, const int *cheat_states, const int *cheat_enabled, int ko_state) {
     int style = bindings->box_style;
@@ -3309,7 +3326,7 @@ static void draw_menu(HDC dc, RECT r) {
             RECT info_r = { drawer.left + 16, drawer.bottom - 66, drawer.right - 16, drawer.bottom - 40 };
             row_surface(dc, info_r, ui_box, is_pill_ui ? 10 : 6, RGB(12, 16, 24), paint_theme.border);
             RECT info_t = { info_r.left + 12, info_r.top, info_r.right - 12, info_r.bottom };
-            text(dc, font_small, foc_desc, info_t, RGB(220, 228, 240), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            wchar_t tuned_desc[320];text(dc, font_small, tuning_description(menu_setting_id(state.page,state.selection), foc_desc, tuned_desc, 320), info_t, RGB(220, 228, 240), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
             RECT foot = { drawer.left + 14, drawer.bottom - 34, drawer.right - 14, drawer.bottom - 6 };
             draw_modern_footer(dc, foot, &state, &paint_theme, ui_box, ps, message[0] ? message : (conflict ? L"Game Bar active" : L"L-Stick: Move · D-Pad ◄►: Change · LB/RB: Tabs"), 0);
@@ -3887,6 +3904,7 @@ static void draw_menu(HDC dc, RECT r) {
             if(selection==SETTING_AI_STYLE)wcscpy(line,L"CPU tendencies: Stand & Bang, Brawler, Dagestani wrestling or Sub Hunter.");
             if(selection==SETTING_BROADCAST_FOV)wcscpy(line,L"Adjust live fight camera FOV across all broadcast/gameplay angles.");
             if(selection==SETTING_HIDE_REFEREE)wcscpy(line,L"Turn the referee invisible during fights (great for FPV/Ref-Cam/Photo).");
+            if(tuning_group(selection)>=0){wchar_t tuned[130];if(tuning_description(selection,L"",tuned,130)==tuned)wcscpy(line,tuned);}
             if(selection==SETTING_AVATAR_REPAIR)wcscpy(line,L"Restart, save Edit Appearance, then restore settings.");
             if(selection==SETTING_AVATAR_ALWAYS)wcscpy(line,L"Untested long-term. Extra GPU readback may lower FPS.");
             if(selection==SETTING_AUDIO_FOCUS)wcscpy(line,engine_profile==3?L"Mute only " OVERLAY_GAME_NAME L" through its Windows audio session.":L"Silence only " OVERLAY_GAME_NAME L" while minimized or in the background.");
@@ -4215,6 +4233,7 @@ static uint64_t menu_raster_signature(void){
     EnterCriticalSection(&lock);
     hash=raster_hash(hash,&menu,sizeof(menu));hash=raster_hash(hash,&preferences,sizeof(preferences));hash=raster_hash(hash,&current_theme,sizeof(current_theme));hash=raster_hash(hash,&career,sizeof(career));
     if(menu.page==PAGE_LOBBY||menu.page==PAGE_LOBBY_HOME||menu.page==PAGE_LOBBY_ACCOUNT||menu.page==PAGE_STREAM_PRESETS||menu.page==PAGE_HOST_FIGHT){hash=raster_hash(hash,&lobby_view,sizeof(lobby_view));unsigned long long age_second=GetTickCount64()/1000;hash=raster_hash(hash,&age_second,sizeof(age_second));}
+    LONG tuned[BLOOD_GROUP_COUNT];for(int g=0;g<BLOOD_GROUP_COUNT;++g)tuned[g]=InterlockedCompareExchange(&blood_gore_applied[g],0,0);hash=raster_hash(hash,tuned,sizeof(tuned));
     hash=raster_hash(hash,live_status,sizeof(live_status));hash=raster_hash(hash,live_enabled,sizeof(live_enabled));
     int fpv_live=fpv_hud_visible(),capturing=screenshot_capturing();
     int owner[]={raw_navigation,raw_owner,menu_device,gamebar_conflict,settings_save_failed,!capturing&&GetTickCount64()<status_until,!capturing&&GetTickCount64()<toast_until,

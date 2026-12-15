@@ -89,14 +89,48 @@ static const FightRulesetRule ai_style_rules[] = {
 #define AI_STYLE_RULE_COUNT ((int)(sizeof(ai_style_rules) / sizeof(ai_style_rules[0])))
 #define BLOOD_GORE_MAX_SLOTS 96
 
+/* rule_idx: >=200 ai_style_rules, >=100 fight_ruleset_rules, >=0 blood_gore_rules,
+ * <0 one of the integer/special fields below. */
+static const struct { const char *name; int rule_idx, elem_count; } blood_gore_specials[] = {
+    { "Global_DoctorStoppages_Disabled",          -1, 1 },
+    { "Global_DoctorStoppages_Disabled_Override", -2, 1 },
+    { "Fighter_Cut_Stoppage_Required",            -3, 3 },
+    { "Fighter_Cut_Stoppage_Is_Doctor_Check",     -3, 3 },
+    { "Referee_DisableStoppage",                  -4, 1 },
+    { "Referee_Stop_Delay",                       -5, 1 },
+    { "Referee_Disable_Idle_Seperation",          -6, 1 },
+    { "Global_RefTransparency",                   -7, 1 },
+    { "Global_RefTransparencyOffScreen",          -8, 1 },
+    { "Global_RefTransparencyReAppear",           -9, 1 },
+};
+#define BLOOD_GORE_SPECIAL_COUNT ((int)(sizeof(blood_gore_specials) / sizeof(blood_gore_specials[0])))
+#define BLOOD_GORE_FIELD_COUNT (BLOOD_GORE_RULE_COUNT + FIGHT_RULESET_RULE_COUNT + AI_STYLE_RULE_COUNT + BLOOD_GORE_SPECIAL_COUNT)
+
+enum { BLOOD_GROUP_GORE, BLOOD_GROUP_DOCTOR, BLOOD_GROUP_REF_STOP, BLOOD_GROUP_HIDE_REF,
+       BLOOD_GROUP_RULESET, BLOOD_GROUP_AI, BLOOD_GROUP_COUNT };
+
+#ifndef BLOOD_GORE_SCAN_BEGIN
+#define BLOOD_GORE_SCAN_BEGIN 0x1000000000ULL
+#define BLOOD_GORE_SCAN_END   0x1400000000ULL
+#endif
+#define BLOOD_GORE_CHUNK (1024u * 1024u)
+#define BLOOD_GORE_MAX_RETRIES 4
+static const uintptr_t blood_gore_field_vtable = 0x909c227f0ULL;
+
 typedef struct {
     uintptr_t obj;
+    uintptr_t name_addr;
     uintptr_t value_addr;
-    int rule_idx; /* >=0: float blood_gore_rules index; -1: doc_disabled; -2: doc_override; -3: cut_stop_req/check; -4: ref_disable_stoppage; -5: ref_stop_delay; -6: ref_disable_idle_sep */
+    int field; /* unique per field name */
+    int rule_idx;
     int elem_count;
     uint32_t stock_bits[3];
+    uint32_t written_bits[3];
     int modified;
+    int lost; /* Object went away; kept until the next scan so stock values survive. */
 } BloodGoreSlot;
+
+typedef struct { int level, no_doc, ref_stop, ruleset, ai_style, hide_ref; } BloodGoreTargets;
 
 static SRWLOCK blood_gore_lock = SRWLOCK_INIT;
 static BloodGoreSlot blood_gore_slots[BLOOD_GORE_MAX_SLOTS];
@@ -109,9 +143,35 @@ static volatile LONG blood_gore_ai_style_target = 0;
 static volatile LONG blood_gore_hide_ref_target = 0;
 static volatile LONG blood_gore_scanning;
 static volatile LONG blood_gore_ever_modified;
-static ULONGLONG blood_gore_last_scan_tick;
+/* Distinct fields currently overridden, per BLOOD_GROUP_*. Read by the menu. */
+static volatile LONG blood_gore_applied[BLOOD_GROUP_COUNT];
 
-static int blood_gore_readable_rw(uintptr_t addr, size_t n) {
+static int blood_gore_group(int rule_idx) {
+    return rule_idx >= 200 ? BLOOD_GROUP_AI : rule_idx >= 100 ? BLOOD_GROUP_RULESET :
+           rule_idx >= 0 ? BLOOD_GROUP_GORE : rule_idx >= -3 ? BLOOD_GROUP_DOCTOR :
+           rule_idx >= -6 ? BLOOD_GROUP_REF_STOP : BLOOD_GROUP_HIDE_REF;
+}
+
+static int blood_gore_group_total(int group) {
+    static const int special[] = { 0, 4, 3, 3 };
+    return group == BLOOD_GROUP_GORE ? BLOOD_GORE_RULE_COUNT : group == BLOOD_GROUP_RULESET ? FIGHT_RULESET_RULE_COUNT :
+           group == BLOOD_GROUP_AI ? AI_STYLE_RULE_COUNT : special[group];
+}
+
+/* The game can free or decommit a page at any time, so a VirtualQuery check
+ * followed by a direct access can still fault. These calls fail instead. */
+static int blood_gore_read(uintptr_t addr, void *out, size_t n) {
+    SIZE_T got = 0;
+    return addr >= 0x10000ULL && addr <= UINTPTR_MAX - n &&
+           ReadProcessMemory(GetCurrentProcess(), (const void*)addr, out, n, &got) && got == n;
+}
+
+static int blood_gore_write(uintptr_t addr, const void *in, size_t n) {
+    SIZE_T put = 0;
+    return WriteProcessMemory(GetCurrentProcess(), (void*)addr, in, n, &put) && put == n;
+}
+
+static int blood_gore_writable(uintptr_t addr, size_t n) {
     MEMORY_BASIC_INFORMATION m;
     if (addr < 0x10000ULL || !VirtualQuery((void*)addr, &m, sizeof(m))) return 0;
     return m.State == MEM_COMMIT && (m.Protect & 0xff) == PAGE_READWRITE &&
@@ -119,312 +179,272 @@ static int blood_gore_readable_rw(uintptr_t addr, size_t n) {
            addr + n >= addr && addr + n <= (uintptr_t)m.BaseAddress + m.RegionSize;
 }
 
-static int blood_gore_readable_any(uintptr_t addr, size_t n) {
-    MEMORY_BASIC_INFORMATION m;
-    if (addr < 0x10000ULL || !VirtualQuery((void*)addr, &m, sizeof(m))) return 0;
-    DWORD p = m.Protect & 0xff;
-    return m.State == MEM_COMMIT && !(m.Protect & (PAGE_GUARD | PAGE_NOACCESS)) &&
-           (p == PAGE_READONLY || p == PAGE_READWRITE || p == PAGE_WRITECOPY ||
-            p == PAGE_EXECUTE_READ || p == PAGE_EXECUTE_READWRITE || p == PAGE_EXECUTE_WRITECOPY) &&
-           addr + n >= addr && addr + n <= (uintptr_t)m.BaseAddress + m.RegionSize;
+/* Resolve a field object header to its value address; 0 when it is not usable. */
+static uintptr_t blood_gore_value_addr(const unsigned char *header, int elem_count) {
+    uintptr_t vtable, buf;
+    uint32_t elem_size;
+    uint16_t offset;
+    memcpy(&vtable, header, 8);
+    memcpy(&elem_size, header + 0x58, 4);
+    memcpy(&buf, header + 0x60, 8);
+    if (vtable != blood_gore_field_vtable || elem_size != 4 || buf > UINTPTR_MAX - 0x100) return 0;
+    if (!blood_gore_read(buf + 0x1c, &offset, 2) || offset < 0x18 || offset > 0x40) return 0;
+    return blood_gore_writable(buf + offset, (size_t)elem_count * 4) ? buf + offset : 0;
 }
 
 static int blood_gore_slot_valid(const BloodGoreSlot *s) {
-    static const uintptr_t field_vtable = 0x909c227f0ULL;
-    if (!s->obj || !s->value_addr || !blood_gore_readable_rw(s->obj, 0x68)) return 0;
-    if (*(uintptr_t*)s->obj != field_vtable) return 0;
-    if (*(uint32_t*)(s->obj + 0x58) != 4) return 0;
-    uintptr_t buf = *(uintptr_t*)(s->obj + 0x60);
-    if (!blood_gore_readable_rw(buf, 0x24)) return 0;
-    uint16_t doff = *(uint16_t*)(buf + 0x1c);
-    if (doff < 0x18 || doff > 0x40 || buf + doff != s->value_addr) return 0;
-    return blood_gore_readable_rw(s->value_addr, (size_t)(s->elem_count > 0 ? s->elem_count : 1) * 4);
+    unsigned char header[0x68];
+    uintptr_t name;
+    if (s->lost || !blood_gore_read(s->obj, header, sizeof(header))) return 0;
+    memcpy(&name, header + 8, 8);
+    return name == s->name_addr && blood_gore_value_addr(header, s->elem_count) == s->value_addr;
 }
 
-static void blood_gore_apply_locked(int level, int no_doc, int ref_stop, int ruleset, int ai_style, int hide_ref) {
-    if (level < 0 || level >= BLOOD_GORE_COUNT) level = BLOOD_GORE_NORMAL;
-    if (ref_stop < 0 || ref_stop > 2) ref_stop = 0;
-    if (ruleset < 0 || ruleset > 4) ruleset = 0;
-    if (ai_style < 0 || ai_style > 4) ai_style = 0;
-    hide_ref = hide_ref ? 1 : 0;
-    int valid_count = 0;
+/* Returns 1 and the wanted bits when the slot's feature is active. */
+static int blood_gore_desired(const BloodGoreSlot *s, int e, const BloodGoreTargets *t, uint32_t *bits) {
+    float v = 0.f;
+    int r = s->rule_idx;
+    if (r >= 200) {
+        if (!t->ai_style) return 0;
+        v = ai_style_rules[r - 200].values[t->ai_style];
+    } else if (r >= 100) {
+        if (!t->ruleset) return 0;
+        v = fight_ruleset_rules[r - 100].values[t->ruleset];
+    } else if (r >= 0) {
+        if (t->level == BLOOD_GORE_NORMAL) return 0;
+        v = blood_gore_rules[r].values[t->level];
+    } else if (r >= -3) {
+        if (!t->no_doc) return 0;
+        *bits = r == -3 ? 0u : 1u;
+        return 1;
+    } else if (r >= -6) {
+        if (r == -4 ? t->ref_stop != 2 : t->ref_stop < 1) return 0;
+        if (r != -5) { *bits = 1u; return 1; }
+        v = t->ref_stop == 2 ? 10.0f : 5.0f;
+    } else {
+        if (!t->hide_ref) return 0;
+        /* Global_RefTransparency inverts stock; OffScreen is 1; ReAppear is 0. */
+        *bits = r == -7 ? (s->stock_bits[e] == 0u) : r == -8 ? 1u : 0u;
+        return 1;
+    }
+    memcpy(bits, &v, 4);
+    return 1;
+}
+
+static BloodGoreTargets blood_gore_targets(void) {
+    BloodGoreTargets t = {
+        (int)InterlockedCompareExchange(&blood_gore_target, 0, 0),
+        (int)InterlockedCompareExchange(&blood_gore_no_doc_target, 0, 0),
+        (int)InterlockedCompareExchange(&blood_gore_ref_stop_target, 0, 0),
+        (int)InterlockedCompareExchange(&blood_gore_ruleset_target, 0, 0),
+        (int)InterlockedCompareExchange(&blood_gore_ai_style_target, 0, 0),
+        (int)InterlockedCompareExchange(&blood_gore_hide_ref_target, 0, 0)
+    };
+    return t;
+}
+
+/* Applies the current targets. Returns how many distinct fields are live and
+ * adds the number of objects that disappeared since the last call to *lost. */
+static int blood_gore_apply_locked(int *lost) {
+    BloodGoreTargets t = blood_gore_targets();
+    unsigned char live[BLOOD_GORE_FIELD_COUNT] = {0}, applied[BLOOD_GORE_FIELD_COUNT] = {0};
+    LONG groups[BLOOD_GROUP_COUNT] = {0};
+    int live_count = 0;
     for (int i = 0; i < blood_gore_slot_count; ++i) {
         BloodGoreSlot *s = &blood_gore_slots[i];
-        if (!blood_gore_slot_valid(s)) {
-            s->obj = 0;
-            s->value_addr = 0;
+        uint32_t current[3] = {0}, wanted[3] = {0};
+        size_t bytes = (size_t)s->elem_count * 4;
+        if (s->lost) continue;
+        if (!blood_gore_slot_valid(s) || !blood_gore_read(s->value_addr, current, bytes)) {
+            s->lost = 1;
+            ++*lost;
             continue;
         }
-        ++valid_count;
-        int n = (s->elem_count >= 1 && s->elem_count <= 3) ? s->elem_count : 1;
-        uint32_t *udst = (uint32_t*)s->value_addr;
-        if (s->rule_idx >= 200) {
-            int ai = s->rule_idx - 200;
-            if (ai_style != 0 || s->modified) {
-                for (int e = 0; e < n; ++e) {
-                    if (ai_style == 0) {
-                        udst[e] = s->stock_bits[e];
-                    } else {
-                        float v = ai_style_rules[ai].values[ai_style];
-                        memcpy(&udst[e], &v, 4);
-                    }
-                }
-                s->modified = (ai_style != 0);
-                if (ai_style != 0) InterlockedExchange(&blood_gore_ever_modified, 1);
-            }
-        } else if (s->rule_idx >= 100) {
-            int ri = s->rule_idx - 100;
-            if (ruleset != 0 || s->modified) {
-                for (int e = 0; e < n; ++e) {
-                    if (ruleset == 0) {
-                        udst[e] = s->stock_bits[e];
-                    } else {
-                        float v = fight_ruleset_rules[ri].values[ruleset];
-                        memcpy(&udst[e], &v, 4);
-                    }
-                }
-                s->modified = (ruleset != 0);
-                if (ruleset != 0) InterlockedExchange(&blood_gore_ever_modified, 1);
-            }
-        } else if (s->rule_idx >= 0) {
-            if (level != BLOOD_GORE_NORMAL || s->modified) {
-                for (int e = 0; e < n; ++e) {
-                    if (level == BLOOD_GORE_NORMAL) {
-                        udst[e] = s->stock_bits[e];
-                    } else {
-                        float v = blood_gore_rules[s->rule_idx].values[level];
-                        memcpy(&udst[e], &v, 4);
-                    }
-                }
-                s->modified = (level != BLOOD_GORE_NORMAL);
-                if (level != BLOOD_GORE_NORMAL) InterlockedExchange(&blood_gore_ever_modified, 1);
-            }
-        } else if (s->rule_idx >= -3) {
-            if (no_doc || s->modified) {
-                for (int e = 0; e < n; ++e) {
-                    if (!no_doc) udst[e] = s->stock_bits[e];
-                    else if (s->rule_idx == -1 || s->rule_idx == -2) udst[e] = 1u;
-                    else udst[e] = 0u;
-                }
-                s->modified = no_doc ? 1 : 0;
-                if (no_doc) InterlockedExchange(&blood_gore_ever_modified, 1);
-            }
-        } else if (s->rule_idx <= -7) {
-            if (hide_ref || s->modified) {
-                for (int e = 0; e < n; ++e) {
-                    if (!hide_ref) {
-                        udst[e] = s->stock_bits[e];
-                    } else if (s->rule_idx == -7) {
-                        /* Global_RefTransparency: if stock is 1.0f or 1, set 0; if stock is 0, set 1 */
-                        udst[e] = (s->stock_bits[e] == 0u) ? 1u : 0u;
-                    } else if (s->rule_idx == -8) {
-                        udst[e] = 1u; /* Global_RefTransparencyOffScreen */
-                    } else {
-                        udst[e] = 0u; /* Global_RefTransparencyReAppear */
-                    }
-                }
-                s->modified = hide_ref ? 1 : 0;
-                if (hide_ref) InterlockedExchange(&blood_gore_ever_modified, 1);
-            }
-        } else {
-            int want = (s->rule_idx == -4) ? (ref_stop == 2) : (ref_stop >= 1);
-            if (want || s->modified) {
-                for (int e = 0; e < n; ++e) {
-                    if (!want) {
-                        udst[e] = s->stock_bits[e];
-                    } else if (s->rule_idx == -5) {
-                        float d = (ref_stop == 2) ? 10.0f : 5.0f;
-                        memcpy(&udst[e], &d, 4);
-                    } else {
-                        udst[e] = 1u;
-                    }
-                }
-                s->modified = want ? 1 : 0;
-                if (want) InterlockedExchange(&blood_gore_ever_modified, 1);
-            }
+        if (!live[s->field]) { live[s->field] = 1; ++live_count; }
+        uint32_t probe;
+        int active = blood_gore_desired(s, 0, &t, &probe);
+        if (!active && !s->modified) continue;
+        if (active && !s->modified) memcpy(s->stock_bits, current, bytes);
+        for (int e = 0; e < s->elem_count; ++e)
+            if (!active) wanted[e] = s->stock_bits[e];
+            else blood_gore_desired(s, e, &t, &wanted[e]);
+        if (memcmp(current, wanted, bytes) && !blood_gore_write(s->value_addr, wanted, bytes)) continue;
+        memcpy(s->written_bits, wanted, bytes);
+        s->modified = active;
+        if (active) {
+            InterlockedExchange(&blood_gore_ever_modified, 1);
+            if (!applied[s->field]) { applied[s->field] = 1; ++groups[blood_gore_group(s->rule_idx)]; }
         }
     }
-    if (valid_count == 0) blood_gore_slot_count = 0;
+    for (int g = 0; g < BLOOD_GROUP_COUNT; ++g) InterlockedExchange(&blood_gore_applied[g], groups[g]);
+    return live_count;
+}
+
+static int blood_gore_match(const char *name, BloodGoreSlot *out) {
+    int field = 0;
+    for (int r = 0; r < BLOOD_GORE_RULE_COUNT; ++r, ++field)
+        if (!strcmp(name, blood_gore_rules[r].name)) {
+            out->field = field; out->rule_idx = r; out->elem_count = name[0] == 'G' ? 3 : 1; return 1;
+        }
+    for (int r = 0; r < FIGHT_RULESET_RULE_COUNT; ++r, ++field)
+        if (!strcmp(name, fight_ruleset_rules[r].name)) {
+            out->field = field; out->rule_idx = 100 + r; out->elem_count = 1; return 1;
+        }
+    for (int r = 0; r < AI_STYLE_RULE_COUNT; ++r, ++field)
+        if (!strcmp(name, ai_style_rules[r].name)) {
+            out->field = field; out->rule_idx = 200 + r; out->elem_count = 3; return 1;
+        }
+    for (int r = 0; r < BLOOD_GORE_SPECIAL_COUNT; ++r, ++field)
+        if (!strcmp(name, blood_gore_specials[r].name)) {
+            out->field = field; out->rule_idx = blood_gore_specials[r].rule_idx;
+            out->elem_count = blood_gore_specials[r].elem_count; return 1;
+        }
+    return 0;
+}
+
+static int blood_gore_read_name(uintptr_t addr, char *out, size_t size) {
+    size_t n = size - 1;
+    memset(out, 0, size);
+    /* A short name can sit at the very end of a readable region. */
+    size_t page = 0x1000 - (addr & 0xfff);
+    if (blood_gore_read(addr, out, n)) return 1;
+    return page < n && blood_gore_read(addr, out, page) && memchr(out, 0, page) != NULL;
+}
+
+static int blood_gore_identify(uintptr_t obj, const unsigned char *header, BloodGoreSlot *out) {
+    char name[80];
+    memset(out, 0, sizeof(*out));
+    memcpy(&out->name_addr, header + 8, 8);
+    if (!blood_gore_read_name(out->name_addr, name, sizeof(name)) || !blood_gore_match(name, out)) return 0;
+    out->obj = obj;
+    out->value_addr = blood_gore_value_addr(header, out->elem_count);
+    if (!out->value_addr || !blood_gore_read(out->value_addr, out->stock_bits, (size_t)out->elem_count * 4)) return 0;
+    if (out->rule_idx >= 0) {
+        float first;
+        memcpy(&first, out->stock_bits, 4);
+        if (!isfinite(first)) return 0;
+    }
+    return 1;
+}
+
+static void blood_gore_publish(BloodGoreSlot *found, int count) {
+    int lost = 0;
+    AcquireSRWLockExclusive(&blood_gore_lock);
+    for (int j = 0; j < blood_gore_slot_count; ++j) {
+        const BloodGoreSlot *old = &blood_gore_slots[j];
+        int i = 0;
+        while (i < count && !(found[i].obj == old->obj && found[i].value_addr == old->value_addr &&
+                              found[i].field == old->field)) ++i;
+        if (i == count) {
+            /* A concurrent heap change can hide a field from one scan. */
+            if (count < BLOOD_GORE_MAX_SLOTS && blood_gore_slot_valid(old)) found[count++] = *old;
+            continue;
+        }
+        /* Same address but a value we did not write: a fresh object, so its
+         * current value is the stock one. */
+        if (old->lost && (!old->modified ||
+            memcmp(found[i].stock_bits, old->written_bits, (size_t)old->elem_count * 4))) continue;
+        found[i] = *old;
+        found[i].lost = 0;
+    }
+    memcpy(blood_gore_slots, found, (size_t)count * sizeof(*found));
+    blood_gore_slot_count = count;
+    blood_gore_apply_locked(&lost);
+    ReleaseSRWLockExclusive(&blood_gore_lock);
 }
 
 static DWORD WINAPI blood_gore_scan_worker(void *unused) {
     (void)unused;
-    static const uintptr_t field_vtable = 0x909c227f0ULL;
     BloodGoreSlot found[BLOOD_GORE_MAX_SLOTS];
     int count = 0;
-    uintptr_t addr = 0x1000000000ULL, end = 0x1400000000ULL;
-    MEMORY_BASIC_INFORMATION mbi;
-    while (addr < end && count < BLOOD_GORE_MAX_SLOTS && VirtualQuery((void*)addr, &mbi, sizeof(mbi))) {
-        uintptr_t base = (uintptr_t)mbi.BaseAddress;
-        size_t size = mbi.RegionSize;
-        if (mbi.State == MEM_COMMIT && (mbi.Protect & 0xff) == PAGE_READWRITE &&
-            !(mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) && size <= 128u * 1024u * 1024u) {
-            for (size_t off = 0; off + 0x68 <= size && count < BLOOD_GORE_MAX_SLOTS; off += 8) {
-                if (*(uintptr_t*)(base + off) != field_vtable) continue;
-                uint32_t esz = *(uint32_t*)(base + off + 0x58);
-                if (esz != 4) continue;
-                uintptr_t name_p = *(uintptr_t*)(base + off + 8);
-                if (!blood_gore_readable_any(name_p, 32)) continue;
-                const char *ns = (const char*)name_p;
-                if (ns[0] != 'T' && ns[0] != 'G' && ns[0] != 'F' && ns[0] != 'R') continue;
-                int matched = -99, ec = 1;
-                if (ns[0] == 'R' && blood_gore_readable_any(name_p, 24) && memcmp(ns, "Referee_DisableStoppage", 24) == 0) {
-                    matched = -4; ec = 1;
-                } else if (ns[0] == 'R' && blood_gore_readable_any(name_p, 19) && memcmp(ns, "Referee_Stop_Delay", 19) == 0) {
-                    matched = -5; ec = 1;
-                } else if (ns[0] == 'R' && blood_gore_readable_any(name_p, 32) && memcmp(ns, "Referee_Disable_Idle_Seperation", 32) == 0) {
-                    matched = -6; ec = 1;
-                } else if (ns[0] == 'G' && blood_gore_readable_any(name_p, 23) && memcmp(ns, "Global_RefTransparency", 23) == 0) {
-                    matched = -7; ec = 1;
-                } else if (ns[0] == 'G' && blood_gore_readable_any(name_p, 32) && memcmp(ns, "Global_RefTransparencyOffScreen", 32) == 0) {
-                    matched = -8; ec = 1;
-                } else if (ns[0] == 'G' && blood_gore_readable_any(name_p, 31) && memcmp(ns, "Global_RefTransparencyReAppear", 31) == 0) {
-                    matched = -9; ec = 1;
-                } else if (ns[0] == 'G' && blood_gore_readable_any(name_p, 41) && memcmp(ns, "Global_DoctorStoppages_Disabled_Override", 41) == 0) {
-                    matched = -2; ec = 1;
-                } else if (ns[0] == 'G' && blood_gore_readable_any(name_p, 32) && memcmp(ns, "Global_DoctorStoppages_Disabled", 32) == 0) {
-                    matched = -1; ec = 1;
-                } else if (ns[0] == 'F' && blood_gore_readable_any(name_p, 30) && memcmp(ns, "Fighter_Cut_Stoppage_Required", 30) == 0) {
-                    matched = -3; ec = 3;
-                } else if (ns[0] == 'F' && blood_gore_readable_any(name_p, 37) && memcmp(ns, "Fighter_Cut_Stoppage_Is_Doctor_Check", 37) == 0) {
-                    matched = -3; ec = 3;
-                } else {
-                    for (int r = 0; r < BLOOD_GORE_RULE_COUNT; ++r) {
-                        size_t len = strlen(blood_gore_rules[r].name);
-                        if (blood_gore_readable_any(name_p, len + 1) && memcmp(ns, blood_gore_rules[r].name, len + 1) == 0) {
-                            matched = r;
-                            ec = (ns[0] == 'G') ? 3 : 1;
-                            break;
-                        }
-                    }
-                    if (matched == -99 && ns[0] == 'T') {
-                        for (int r = 0; r < FIGHT_RULESET_RULE_COUNT; ++r) {
-                            size_t len = strlen(fight_ruleset_rules[r].name);
-                            if (blood_gore_readable_any(name_p, len + 1) && memcmp(ns, fight_ruleset_rules[r].name, len + 1) == 0) {
-                                matched = 100 + r;
-                                ec = 1;
-                                break;
-                            }
-                        }
-                    }
-                    if (matched == -99 && ns[0] == 'G') {
-                        for (int r = 0; r < AI_STYLE_RULE_COUNT; ++r) {
-                            size_t len = strlen(ai_style_rules[r].name);
-                            if (blood_gore_readable_any(name_p, len + 1) && memcmp(ns, ai_style_rules[r].name, len + 1) == 0) {
-                                matched = 200 + r;
-                                ec = 3;
-                                break;
-                            }
-                        }
-                    }
+    const size_t overlap = 0x68;
+    unsigned char *buffer = HeapAlloc(GetProcessHeap(), 0, BLOOD_GORE_CHUNK + overlap);
+    uintptr_t addr = BLOOD_GORE_SCAN_BEGIN;
+    MEMORY_BASIC_INFORMATION m;
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    while (buffer && addr < BLOOD_GORE_SCAN_END && count < BLOOD_GORE_MAX_SLOTS &&
+           VirtualQuery((void*)addr, &m, sizeof(m))) {
+        uintptr_t end = (uintptr_t)m.BaseAddress + m.RegionSize;
+        if (end <= addr) break;
+        if (m.State == MEM_COMMIT && (m.Protect & 0xff) == PAGE_READWRITE &&
+            !(m.Protect & (PAGE_GUARD | PAGE_NOACCESS)) && m.RegionSize <= 128u * 1024u * 1024u) {
+            for (uintptr_t start = addr; start < end && count < BLOOD_GORE_MAX_SLOTS; start += BLOOD_GORE_CHUNK) {
+                size_t step = end - start < BLOOD_GORE_CHUNK ? (size_t)(end - start) : BLOOD_GORE_CHUNK;
+                size_t bytes = end - start < BLOOD_GORE_CHUNK + overlap ? (size_t)(end - start) : BLOOD_GORE_CHUNK + overlap;
+                if (!blood_gore_read(start, buffer, bytes)) continue;
+                for (size_t i = 0; i < step && i + overlap <= bytes && count < BLOOD_GORE_MAX_SLOTS; i += 8) {
+                    uintptr_t vtable;
+                    if (start + i - (uintptr_t)buffer < BLOOD_GORE_CHUNK + overlap) continue; /* Our own copy. */
+                    memcpy(&vtable, buffer + i, 8);
+                    if (vtable == blood_gore_field_vtable && blood_gore_identify(start + i, buffer + i, &found[count])) ++count;
                 }
-                if (matched == -99) continue;
-                uintptr_t buf = *(uintptr_t*)(base + off + 0x60);
-                if (!blood_gore_readable_rw(buf, 0x24)) continue;
-                uint16_t doff = *(uint16_t*)(buf + 0x1c);
-                if (doff < 0x18 || doff > 0x40 || !blood_gore_readable_rw(buf + doff, (size_t)ec * 4)) continue;
-                uint32_t *usrc = (uint32_t*)(buf + doff);
-                if (matched >= 0) {
-                    float cur0 = *(float*)usrc;
-                    if (!isfinite(cur0)) continue;
-                }
-                BloodGoreSlot slot = {
-                    .obj = base + off,
-                    .value_addr = buf + doff,
-                    .rule_idx = matched,
-                    .elem_count = ec,
-                    .stock_bits = { usrc[0], ec > 1 ? usrc[1] : 0u, ec > 2 ? usrc[2] : 0u },
-                    .modified = 0
-                };
-                found[count++] = slot;
             }
         }
-        addr = base + size;
+        addr = end;
     }
-    AcquireSRWLockExclusive(&blood_gore_lock);
-    /* Preserve previously captured stock values if re-scanning the same addresses */
-    for (int i = 0; i < count; ++i) {
-        for (int j = 0; j < blood_gore_slot_count; ++j) {
-            if (blood_gore_slots[j].value_addr == found[i].value_addr && blood_gore_slots[j].obj == found[i].obj) {
-                memcpy(found[i].stock_bits, blood_gore_slots[j].stock_bits, sizeof(found[i].stock_bits));
-                found[i].modified = blood_gore_slots[j].modified;
-                break;
-            }
-        }
+    if (buffer) {
+        HeapFree(GetProcessHeap(), 0, buffer);
+        blood_gore_publish(found, count);
     }
-    memcpy(blood_gore_slots, found, (size_t)count * sizeof(BloodGoreSlot));
-    blood_gore_slot_count = count;
-    blood_gore_apply_locked((int)InterlockedCompareExchange(&blood_gore_target, 0, 0),
-                            (int)InterlockedCompareExchange(&blood_gore_no_doc_target, 0, 0),
-                            (int)InterlockedCompareExchange(&blood_gore_ref_stop_target, 0, 0),
-                            (int)InterlockedCompareExchange(&blood_gore_ruleset_target, 0, 0),
-                            (int)InterlockedCompareExchange(&blood_gore_ai_style_target, 0, 0),
-                            (int)InterlockedCompareExchange(&blood_gore_hide_ref_target, 0, 0));
-    ReleaseSRWLockExclusive(&blood_gore_lock);
-    blood_gore_last_scan_tick = GetTickCount64();
     InterlockedExchange(&blood_gore_scanning, 0);
     return 0;
 }
 
-static void blood_gore_set(int level, int no_doc, int ref_stop, int ruleset, int ai_style, int hide_ref) {
+/* Scan scheduling; UI thread only. A field that this game build never creates
+ * must not cause endless scans, so the goal drops to what retries could find. */
+static int blood_gore_goal = BLOOD_GORE_FIELD_COUNT;
+static int blood_gore_retries, blood_gore_was_ready;
+static ULONGLONG blood_gore_next_scan;
+
+static int blood_gore_scan_due(int live, int lost, ULONGLONG now) {
+    if (lost) { blood_gore_retries = 0; blood_gore_next_scan = now; }
+    if (live > blood_gore_goal) blood_gore_goal = live;
+    if (live >= blood_gore_goal || now < blood_gore_next_scan) return 0;
+    if (live && blood_gore_retries > BLOOD_GORE_MAX_RETRIES) { blood_gore_goal = live; return 0; }
+    blood_gore_next_scan = now + (2000ULL << (blood_gore_retries < 4 ? blood_gore_retries : 4));
+    ++blood_gore_retries;
+    return 1;
+}
+
+static void blood_gore_update(int level, int no_doc, int ref_stop, int ruleset, int ai_style, int hide_ref, int write, int scan) {
     if (level < 0 || level >= BLOOD_GORE_COUNT) level = BLOOD_GORE_NORMAL;
-    no_doc = no_doc ? 1 : 0;
     if (ref_stop < 0 || ref_stop > 2) ref_stop = 0;
     if (ruleset < 0 || ruleset > 4) ruleset = 0;
     if (ai_style < 0 || ai_style > 4) ai_style = 0;
-    hide_ref = hide_ref ? 1 : 0;
     InterlockedExchange(&blood_gore_target, level);
-    InterlockedExchange(&blood_gore_no_doc_target, no_doc);
+    InterlockedExchange(&blood_gore_no_doc_target, no_doc != 0);
     InterlockedExchange(&blood_gore_ref_stop_target, ref_stop);
     InterlockedExchange(&blood_gore_ruleset_target, ruleset);
     InterlockedExchange(&blood_gore_ai_style_target, ai_style);
-    InterlockedExchange(&blood_gore_hide_ref_target, hide_ref);
+    InterlockedExchange(&blood_gore_hide_ref_target, hide_ref != 0);
 #if !defined(UFC4_OVERLAY) && !defined(QUIT_MENU_TEST)
-    int active = (level != BLOOD_GORE_NORMAL) || no_doc || (ref_stop > 0) || (ruleset > 0) || (ai_style > 0) || hide_ref;
-    if (!active && !InterlockedCompareExchange(&blood_gore_ever_modified, 0, 0)) return;
+    int active = level != BLOOD_GORE_NORMAL || no_doc || ref_stop || ruleset || ai_style || hide_ref, lost = 0;
+    if (!write || (!active && !InterlockedCompareExchange(&blood_gore_ever_modified, 0, 0))) return;
     AcquireSRWLockExclusive(&blood_gore_lock);
-    blood_gore_apply_locked(level, no_doc, ref_stop, ruleset, ai_style, hide_ref);
-    int have = blood_gore_slot_count;
+    int live = blood_gore_apply_locked(&lost);
     ReleaseSRWLockExclusive(&blood_gore_lock);
-    if (have == 0 && active && InterlockedCompareExchange(&blood_gore_scanning, 1, 0) == 0) {
+    /* While a scan runs, leave any loss recorded in the table for the next pass. */
+    if (lost) { blood_gore_retries = 0; blood_gore_next_scan = 0; }
+    if (!active || !(scan || !live) || InterlockedCompareExchange(&blood_gore_scanning, 0, 0)) return;
+    if (blood_gore_scan_due(live, 0, GetTickCount64())) {
+        InterlockedExchange(&blood_gore_scanning, 1);
         HANDLE t = CreateThread(NULL, 0, blood_gore_scan_worker, NULL, 0, NULL);
         if (t) CloseHandle(t); else InterlockedExchange(&blood_gore_scanning, 0);
     }
+#else
+    (void)write; (void)scan; (void)blood_gore_scan_due; (void)blood_gore_apply_locked;
+    (void)blood_gore_scan_worker; /* Worker is intentionally disabled in fixture/UFC4 builds. */
 #endif
 }
 
+static void blood_gore_set(int level, int no_doc, int ref_stop, int ruleset, int ai_style, int hide_ref) {
+    blood_gore_update(level, no_doc, ref_stop, ruleset, ai_style, hide_ref, 1, 0);
+}
+
 static void blood_gore_tick(int level, int no_doc, int ref_stop, int ruleset, int ai_style, int hide_ref, int fight_ready) {
-    if (level < 0 || level >= BLOOD_GORE_COUNT) level = BLOOD_GORE_NORMAL;
-    no_doc = no_doc ? 1 : 0;
-    if (ref_stop < 0 || ref_stop > 2) ref_stop = 0;
-    if (ruleset < 0 || ruleset > 4) ruleset = 0;
-    if (ai_style < 0 || ai_style > 4) ai_style = 0;
-    hide_ref = hide_ref ? 1 : 0;
-    InterlockedExchange(&blood_gore_target, level);
-    InterlockedExchange(&blood_gore_no_doc_target, no_doc);
-    InterlockedExchange(&blood_gore_ref_stop_target, ref_stop);
-    InterlockedExchange(&blood_gore_ruleset_target, ruleset);
-    InterlockedExchange(&blood_gore_ai_style_target, ai_style);
-    InterlockedExchange(&blood_gore_hide_ref_target, hide_ref);
-#if !defined(UFC4_OVERLAY) && !defined(QUIT_MENU_TEST)
-    int active = (level != BLOOD_GORE_NORMAL) || no_doc || (ref_stop > 0) || (ruleset > 0) || (ai_style > 0) || hide_ref;
-    if (!active && !InterlockedCompareExchange(&blood_gore_ever_modified, 0, 0)) return;
-    if (!fight_ready) return;
-    AcquireSRWLockExclusive(&blood_gore_lock);
-    blood_gore_apply_locked(level, no_doc, ref_stop, ruleset, ai_style, hide_ref);
-    int have = blood_gore_slot_count;
-    ReleaseSRWLockExclusive(&blood_gore_lock);
-    if (have == 0 && active) {
-        ULONGLONG now = GetTickCount64();
-        if (now - blood_gore_last_scan_tick >= 2000 && InterlockedCompareExchange(&blood_gore_scanning, 1, 0) == 0) {
-            HANDLE t = CreateThread(NULL, 0, blood_gore_scan_worker, NULL, 0, NULL);
-            if (t) CloseHandle(t); else InterlockedExchange(&blood_gore_scanning, 0);
-        }
-    }
-#else
-    (void)fight_ready;
-    (void)blood_gore_scan_worker; /* Worker is intentionally disabled in fixture/UFC4 builds. */
-#endif
+    if (fight_ready && !blood_gore_was_ready) { blood_gore_retries = 0; blood_gore_next_scan = 0; }
+    blood_gore_was_ready = fight_ready != 0;
+    blood_gore_update(level, no_doc, ref_stop, ruleset, ai_style, hide_ref, fight_ready, 1);
 }
 
 #endif

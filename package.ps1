@@ -79,3 +79,13 @@ foreach ($relative in @('ufc4\src\ufc4_xbox_gnf.zip','ufc3\src\ufc23_xbox_gnf.zi
 }
 Compress-Archive -LiteralPath $package -DestinationPath $archive -Force
 Get-Item -LiteralPath $archive | Select-Object FullName,Length | Format-List
+# The in-app updater rejects a release without this exact asset name. Upload it
+# together with the setup EXE and ZIP.
+$setup = Join-Path $PSScriptRoot "release\UFC6-Parsectagon-Overlay-Setup-$version.exe"
+$sums = foreach ($asset in @($setup, $archive)) {
+    '{0}  {1}' -f (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant(), (Split-Path -Leaf $asset)
+}
+$checksums = Join-Path $PSScriptRoot 'release\SHA256SUMS.txt'
+[IO.File]::WriteAllText($checksums, ($sums -join "`n") + "`n")
+Get-Content -LiteralPath $checksums
+Write-Host "Release assets to upload: $(Split-Path -Leaf $setup), $(Split-Path -Leaf $archive), SHA256SUMS.txt"

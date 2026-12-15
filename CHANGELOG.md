@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Live tuning reliability & release checksums
+
+### Fixed
+- Blood & Gore, ruleset, AI style, doctor/referee stoppage and Hide Referee now rescan when only some game fields are recreated. Rescans are bounded when a field never appears.
+- The tuning scanner no longer reads or writes game memory directly, so memory freed during a scan cannot crash the game.
+- `package.ps1` writes `release/SHA256SUMS.txt`, which the in-app updater requires. Upload it with every release.
+
+### Added
+- Help text for these settings shows how many values were applied at the last check.
+
 ## Unreleased — 16-Color Uniform Keyboard + Mouse Icon Packs
 
 ### Added

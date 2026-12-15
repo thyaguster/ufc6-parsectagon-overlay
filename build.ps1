@@ -223,6 +223,10 @@ if ($Test) {
     if ($LASTEXITCODE) { throw 'Bare-knuckle runtime fixture compilation failed' }
     & .build/bare_knuckle_runtime_test.exe
     if ($LASTEXITCODE) { throw 'Bare-knuckle runtime fixture failed' }
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Isrc tests/blood_gore_test.c -o .build/blood_gore_test.exe
+    if ($LASTEXITCODE) { throw 'Blood/gore tuning fixture compilation failed' }
+    & .build/blood_gore_test.exe
+    if ($LASTEXITCODE) { throw 'Blood/gore tuning fixture failed' }
     & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -Isrc tests/bare_knuckle_test.c -o .build/bare_knuckle_test.exe
     if ($LASTEXITCODE) { throw 'Bare-knuckle fixture compilation failed' }
     & .build/bare_knuckle_test.exe
