@@ -39,7 +39,7 @@ int progression_notice_prime_engine(void){
     /* Controller hooks replace the new engine's verified signature. Cache the
        fingerprint in this translation unit before those hooks are installed. */
     int profile=engine_fingerprint();
-    return profile==1||profile==2||profile==3||southpaw_input_is_host();
+    return profile==1||profile==2||profile==3||profile==4||southpaw_input_is_host();
 }
 
 static void __attribute__((sysv_abi)) progression_status(uintptr_t service,uintptr_t response){
@@ -62,7 +62,7 @@ int progression_notice_prepare(void){
     if(InterlockedCompareExchange(&progression_state,0,0)<0)return 0;
     if(InterlockedCompareExchange(&progression_state,0,0)>0)return 1;
     int profile=engine_fingerprint();int southpaw=southpaw_input_is_host();
-    if(profile!=1&&profile!=2&&profile!=3&&!southpaw){InterlockedExchange(&progression_state,-1);return 0;}
+    if(profile!=1&&profile!=2&&profile!=3&&profile!=4&&!southpaw){InterlockedExchange(&progression_state,-1);return 0;}
     static const unsigned char head[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x54,0x53,0x48,0x83,0xec,0x10};
     MEMORY_BASIC_INFORMATION memory;
     void *target=(void*)(GUEST_BASE+PROGRESSION_STATUS_RVA);

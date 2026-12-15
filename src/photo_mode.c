@@ -830,7 +830,7 @@ static void ensure_td_hook(void){
 #if !defined(NATIVE_CAMERA_TEST) && !defined(QUIT_MENU_TEST)
  if(InterlockedCompareExchange(&td_hook_installed,0,0))return;
  int profile=engine_fingerprint();
- if(profile!=1&&profile!=2&&profile!=3&&!southpaw_input_is_host())return;
+ if(profile!=1&&profile!=2&&profile!=3&&profile!=4&&!southpaw_input_is_host())return;
  const unsigned char expected[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x83,0xec,0x18};
  if(!readable(0x900663260ULL,sizeof(expected)))return;
  ExactHook hooks[]={{(unsigned char*)0x900663260ULL,(void*)hooked_td_begin,(void**)&orig_td_begin,expected,sizeof(expected)}};
@@ -877,7 +877,7 @@ void photo_mode_fpv_get_tune(float *pitch_deg,float *height_offset_m,float *fwd_
 static void ensure_fpv_hooks(void){
 #if !defined(NATIVE_CAMERA_TEST) && !defined(QUIT_MENU_TEST)
  int profile=engine_fingerprint();
- if(profile!=1&&profile!=2&&profile!=3&&!southpaw_input_is_host())return;
+ if(profile!=1&&profile!=2&&profile!=3&&profile!=4&&!southpaw_input_is_host())return;
  if(!InterlockedCompareExchange(&skel_installed,0,0)){
   set_mode=(Mode)0x902a84520ULL;set_pose=(Pose)0x902b85580ULL;
   const unsigned char expected[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x81,0xec,0x18,0x03,0,0};
@@ -905,7 +905,7 @@ static void ensure_fpv_hooks(void){
 static int ensure_hud_hooks(void){
 #if !defined(NATIVE_CAMERA_TEST) && !defined(QUIT_MENU_TEST)
  if(InterlockedCompareExchange(&installed,0,0))return 1;
- int profile=engine_fingerprint();if(profile!=1&&profile!=2&&profile!=3&&!southpaw_input_is_host())return PHOTO_START_BUILD;
+ int profile=engine_fingerprint();if(profile!=1&&profile!=2&&profile!=3&&profile!=4&&!southpaw_input_is_host())return PHOTO_START_BUILD;
  set_mode=(Mode)0x902a84520ULL;set_pose=(Pose)0x902b85580ULL;
  const unsigned char draw_a[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x83,0xec,0x68};
  const unsigned char draw_b[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x83,0xec,0x78};

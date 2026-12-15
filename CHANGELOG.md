@@ -21,11 +21,15 @@
 - The Configurator can save when a key you chose earlier is also a default for another action.
 
 ### Added
+- **KytyPS5-UFC6 support:** setup recognizes the copy of the overlay that this Kyty version includes, replaces it with the current one and keeps a backup. It never replaces a newer copy or another mod's files. Run setup again if a launcher update brings the older copy back.
+- In KytyPS5-UFC6 the overlay follows the launcher's Online mode switch, and Fight speed is F12 because F2 is the launcher's performance overlay. These changes come from the KytyPS5-UFC6 project.
+- Controller navigation now finds the engine's controller functions in KytyPS5-UFC6 v1.3 and later, including who is player 1 and player 2.
 - **Change the quick keys:** Settings > Keybinds and the Configurator now include Fight speed (F2), Live camera (F3), Hide game HUD (F8), Photo: next page (F8), HUD panel style (Shift+F4), HUD glass level (F4), FPV head feel (F5), FPV hide head (F6) and FPV switch fighter (F7). In the overlay they also accept controller combos. On-screen hints show the keys you choose.
 - Keys you already assigned are kept. If one was also a quick key, that quick action starts unassigned.
 - Fight reports saved on this PC list the overlay options that were active during the fight, such as infinite stamina or a changed speed. With a linked account the list is uploaded too, and Parsectagon marks the fight as modified.
 
 ### Changed
+- The build tests no longer leave a Vulkan layer registered in Windows.
 - The menu is drawn on its own thread. Moving through it no longer holds up the game's frames.
 - An open menu that has not changed is no longer converted and uploaded again on every frame.
 - UFC 6, UFC 4 and UFC 3 share one Vulkan layer source. UFC 4 and UFC 3 can now show the menu on displays that use 10-bit color.

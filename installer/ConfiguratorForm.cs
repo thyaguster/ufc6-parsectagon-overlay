@@ -234,7 +234,7 @@ namespace UFC6OverlaySetup {
                 catch (Exception ex) { feedback.ForeColor = Color.FromArgb(242, 161, 171); feedback.Text = ex.Message; }
             };
             saveBtn.Click += delegate { Save(); };
-            resetBtn.Click += delegate { config = new OverlayConfig(); Populate(); feedback.ForeColor = ModernUi.Muted; feedback.Text = "Defaults loaded. Click Save & Apply to write."; };
+            resetBtn.Click += delegate { config = OverlayConfig.Defaults(targets[0]); Populate(); feedback.ForeColor = ModernUi.Muted; feedback.Text = "Defaults loaded. Click Save & Apply to write."; };
             closeBtn.Click += delegate { Close(); };
 
             Controls.AddRange(new Control[] { ModernUi.Logo(32, 60, 64), title, sub, folderLabel, bodyCard, feedback, supportBtn, updateBtn, resetBtn, saveBtn, closeBtn });

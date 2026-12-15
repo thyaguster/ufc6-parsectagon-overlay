@@ -195,7 +195,7 @@ void bare_knuckle_tick(int enable,int fight_ready){
     int was_fighting=previous_fight;previous_fight=fight_ready;
     if(fight_ready||InterlockedCompareExchange(&busy,0,0))return;
     int profile=engine_fingerprint();
-    if(profile!=1&&profile!=2&&profile!=3&&!southpaw_input_is_host()){
+    if(profile!=1&&profile!=2&&profile!=3&&profile!=4&&!southpaw_input_is_host()){
         InterlockedExchange(&state,enable?BARE_UNSUPPORTED:BARE_OFF);return;
     }
     ULONGLONG now=GetTickCount64();

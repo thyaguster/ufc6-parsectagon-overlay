@@ -43,6 +43,14 @@ namespace UFC6OverlaySetup {
             0x71, 0x72, 0x77, 0x77, KeyShift | 0x73, 0x73,
             0x74, 0x75, 0x76
         };
+        // KytyPS5-UFC6 shows its own performance overlay with F2.
+        static uint BindingDefault(int i, bool kytyFork) { return i == 11 && kytyFork ? 0x7Bu : BindingDefaults[i]; }
+        static bool IsKytyFork(string folder) { return File.Exists(Path.Combine(folder, "kyty_emulator.exe")) && File.Exists(Path.Combine(folder, "UFC6-Launcher.exe")); }
+        public static OverlayConfig Defaults(string folder) {
+            var cfg = new OverlayConfig();
+            cfg.Keybinds[11] = BindingDefault(11, IsKytyFork(folder));
+            return cfg;
+        }
         // 1 = in a fight, 2 = in Photo Mode. Actions that never overlap may share a key.
         static int BindingScope(int i) { return i >= 11 && i <= 13 || i >= 17 ? 1 : i == 14 ? 2 : 3; }
         int KeyConflict(int action, uint key) {
@@ -218,7 +226,7 @@ namespace UFC6OverlaySetup {
         }
 
         public static OverlayConfig Load(string folder) {
-            var cfg = new OverlayConfig();
+            var cfg = Defaults(folder);
             string ini = ConfigIniPath(folder);
             if (File.Exists(ini)) {
                 cfg.SkipStartupSplashes = GetPrivateProfileIntW("Menu", "SkipStartupSplashes", 1, ini) != 0;
@@ -255,7 +263,7 @@ namespace UFC6OverlaySetup {
                 }
                 for (int i = 0; i < BindingIds.Length; i++) {
                     if (!missing[i]) continue;
-                    uint k = BindingDefaults[i];
+                    uint k = BindingDefault(i, IsKytyFork(folder));
                     if (cfg.KeyConflict(i, k) >= 0) k = i == 14 ? KeyShift | 0x77 : 0;
                     if (cfg.KeyConflict(i, k) < 0) cfg.Keybinds[i] = k;
                 }
@@ -437,6 +445,12 @@ namespace UFC6OverlaySetup {
                 var upgraded = OverlayConfig.Load(novo);
                 if (upgraded.Keybinds[1] != 0x77 || upgraded.Keybinds[13] != 0 || upgraded.Keybinds[14] != (OverlayConfig.KeyShift | 0x77))
                     throw new InvalidOperationException("Existing keybind was displaced by a default.");
+                string fork = Path.Combine(root, "kyty-fork");
+                Directory.CreateDirectory(fork);
+                File.WriteAllText(Path.Combine(fork, "kyty_emulator.exe"), "fixture");
+                if (OverlayConfig.Load(fork).Keybinds[11] != 0x71) throw new InvalidOperationException("Plain Kyty must keep F2 for fight speed.");
+                File.WriteAllText(Path.Combine(fork, "UFC6-Launcher.exe"), "fixture");
+                if (OverlayConfig.Load(fork).Keybinds[11] != 0x7B) throw new InvalidOperationException("KytyPS5-UFC6 must use F12 for fight speed.");
                 upgraded.SaveToFolder(novo);
                 if (loadedBin.FpvFovDeg != 105 || Math.Abs(loadedBin.FpvPitchDeg - (-4.5f)) > 0.05f)
                     throw new InvalidOperationException("FPV INI round-trip failed.");

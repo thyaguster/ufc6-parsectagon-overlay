@@ -49,6 +49,11 @@ namespace UFC6OverlaySetup {
         public string EngineLabel;
         public string SiblingEngineNotice;
         public bool CleanKyty;
+        public bool KytyFork;
+        // The overlay files KytyPS5-UFC6 ships itself. Setup replaces them and keeps a backup.
+        public readonly List<string> Bundled = new List<string>();
+        public string BundledVersion;
+        public bool BundledNewer;
         public static string DescribeEngine(string folderPath,string engineLabel) {
             string leaf = string.IsNullOrEmpty(folderPath) ? "" : Path.GetFileName(folderPath.TrimEnd('\\','/'));
             if (engineLabel != null && engineLabel.StartsWith("Clean Kyty",StringComparison.OrdinalIgnoreCase)) return string.IsNullOrEmpty(leaf) ? engineLabel : engineLabel + " (" + leaf + ")";
@@ -60,14 +65,19 @@ namespace UFC6OverlaySetup {
             var lines = new List<string>();
             string engineDisplay = DescribeEngine(Folder,EngineLabel);
             lines.Add(Supported ? "Compatible " + engineDisplay + " engine." : "Unsupported engine (" + engineDisplay + "). Installation is disabled.");
-            if (CleanKyty && Supported) lines.Add("Clean Kyty mode: installs version.dll and the Vulkan overlay layer without modifying libwinpthread-1.dll. UFC 6 hooks activate automatically when a supported UFC 6 image is loaded.");
+            if (KytyFork) {
+                if (Bundled.Count != 0) lines.Add("This Kyty version includes its own copy of the overlay" + (BundledVersion == null ? "" : " (based on v" + BundledVersion + ")") + "." +
+                    (BundledNewer ? " It is newer than this setup. Download the latest setup; nothing will be replaced." : " Install / Update replaces it with v" + manager.Version + " and keeps a backup."));
+                lines.Add(Manager.ForkInstructions);
+            }
+            else if (CleanKyty && Supported) lines.Add("Clean Kyty mode: installs version.dll and the Vulkan overlay layer without modifying libwinpthread-1.dll. UFC 6 hooks activate automatically when a supported UFC 6 image is loaded.");
             if (ParsecStatus != null) lines.Add(ParsecStatus);
             if (PortheonReplaced) {
                 lines.Add("PORTHEON update detected: a game update replaced overlay file(s) (" + string.Join(", ",ReplacedFiles) + ") in " + engineDisplay + ".");
                 if (Supported && RuntimeAvailable) lines.Add("Action needed: click Repair / Reinstall to back up the replaced files and reinstall the overlay for " + engineDisplay + ".");
                 else if (!Supported) lines.Add("This engine (" + engineDisplay + ") was updated to an unrecognized build. Wait for an overlay update or switch to the other engine.");
             } else {
-                lines.Add(Installed == 0 ? "Overlay is not installed." : Current == TotalFiles ? "Overlay v" + manager.Version + " is already installed." : "An existing overlay installation was found for " + engineDisplay + "; it can be updated or removed.");
+                lines.Add(Installed == 0 ? "Overlay is not installed." : Bundled.Count != 0 ? "The included overlay can be updated or removed." : Current == TotalFiles ? "Overlay v" + manager.Version + " is already installed." : "An existing overlay installation was found for " + engineDisplay + "; it can be updated or removed.");
             }
             if (!RuntimeAvailable) lines.Add("Original threading runtime is missing. Restore libwinpthread-1.dll from your matching PORTHEON installation; do not delete the saved ufc6_pthread_original.dll.");
             if (HardConflicts.Count != 0) lines.Add("Linked or directory conflicts: " + string.Join(", ",HardConflicts) + ". These items cannot be replaced automatically.");
@@ -147,6 +157,36 @@ namespace UFC6OverlaySetup {
         static bool IsCleanKytyFolder(string folder) {
             return File.Exists(Path.Combine(folder,"kyty_emulator.exe")) && !File.Exists(Path.Combine(folder,"UFC 6.exe")) && !File.Exists(Path.Combine(folder,"UFC 6 novo.exe"));
         }
+        public const string ForkInstructions = "In UFC6-Launcher, turn on Settings > Game > Online mode (Parsectagon), then press F10 in the game. Fight speed is F12 there, because F2 is the launcher's own performance overlay.";
+        // KytyPS5-UFC6 (github.com/Womack1127/KytyPS5-UFC6): Kyty with its own launcher and a bundled copy of this overlay.
+        public static bool IsKytyFork(string folder) {
+            return File.Exists(Path.Combine(folder,"kyty_emulator.exe")) && File.Exists(Path.Combine(folder,"UFC6-Launcher.exe"));
+        }
+        // The fork rebuilds the overlay for its releases, so its file hashes are never known in advance.
+        // Each file must identify itself as this overlay; another mod's DLL stays a conflict.
+        static bool IsOverlayFile(string path,string name) {
+            string marker; bool wide = true;
+            switch (name.ToLowerInvariant()) {
+                case "version.dll": case "winmm.dll": marker = "ufc6_menu_layer.dll"; break;
+                case "ufc6_menu_restart.exe": case "ufc6_menu_config.exe": marker = "ufc6-quit-menu.ini"; break;
+                case "ufc6_menu_layer.dll": marker = "Ufc6ScreenshotRequest"; wide = false; break;
+                case "ufc6_menu_layer.json": marker = "VK_LAYER_UFC6_quit_menu"; wide = false; break;
+                case "ufc6_menu_icons.exe": marker = "game_icons_helper"; wide = false; break;
+                default: return false;
+            }
+            if (new FileInfo(path).Length > 128L * 1024 * 1024) return false;
+            Encoding latin = Encoding.GetEncoding(28591);
+            string wanted = wide ? latin.GetString(Encoding.Unicode.GetBytes(marker)) : marker;
+            return latin.GetString(File.ReadAllBytes(path)).IndexOf(wanted,StringComparison.Ordinal) >= 0;
+        }
+        static string ReadBundledVersion(string folder) {
+            try {
+                string notes = Path.Combine(folder,"CHANGES-Parsectagon-Overlay.txt");
+                if (!File.Exists(notes) || new FileInfo(notes).Length > 1024 * 1024) return null;
+                var match = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(notes),@"Parsectagon overlay v?(\d{1,5}\.\d{1,5}\.\d{1,5})\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                return match.Success ? match.Groups[1].Value : null;
+            } catch (IOException) { return null; } catch (UnauthorizedAccessException) { return null; }
+        }
         static bool HasOverlayMarkers(string folder) {
             return File.Exists(Path.Combine(folder,"ufc6-quit-menu.ini")) || File.Exists(Path.Combine(folder,"ufc6-quit-menu.log")) || File.Exists(Path.Combine(folder,"ufc6_pthread_original.dll")) || File.Exists(Path.Combine(folder,"ufc4-quit-menu.ini")) || File.Exists(Path.Combine(folder,"ufc4_actions.ini")) || File.Exists(Path.Combine(folder,"ufc4-quit-menu.log"));
         }
@@ -188,6 +228,7 @@ namespace UFC6OverlaySetup {
             string executable=Path.Combine(folder,engineFile);
             bool isKyty = engineFile.Equals("kyty_emulator.exe",StringComparison.OrdinalIgnoreCase);
             var result = new Inspection { Folder = folder, CleanKyty = isKyty, Supported = File.Exists(executable) && (isKyty || isUfc4 || HashFile(executable) == engineHash || EngineCompatibility.Matches(executable,engineFile)), TotalFiles=Order.Count, EngineLabel=engineLabel };
+            if (isKyty && IsKytyFork(folder)) { result.KytyFork = true; result.EngineLabel = "KytyPS5-UFC6"; }
             string parsec = Path.Combine(folder,"UFC 6 Parsec.exe");
             if (parsecHash != null && File.Exists(parsec)) result.ParsecStatus = !Linked(parsec) && (HashFile(parsec) == parsecHash || EngineCompatibility.Matches(parsec,"UFC 6 Parsec.exe")) ? "Verified Parsec / two-player engine is supported." : "Unrecognized Parsec engine: that mode will not load the overlay.";
             foreach (string name in Order) {
@@ -196,12 +237,18 @@ namespace UFC6OverlaySetup {
                 string hash = File.Exists(path) ? HashFile(path) : null;
                 result.Hashes[name] = hash;
                 if (hash == null) continue;
-                if (!known[name].Contains(hash)) { result.Conflicts.Add(name); result.ReplacedFiles.Add(name); }
+                if (result.KytyFork && !known[name].Contains(hash) && IsOverlayFile(path,name)) { result.Bundled.Add(name); ++result.Installed; }
+                else if (!known[name].Contains(hash)) { result.Conflicts.Add(name); result.ReplacedFiles.Add(name); }
                 else {
                     bool original = runtime != null && (name == runtime.original_name || (name == runtime.target && hash == runtime.original_sha256));
                     if (!original) ++result.Installed;
                     if (hash == expected[name]) ++result.Current;
                 }
+            }
+            if (result.Bundled.Count != 0) {
+                result.BundledVersion = ReadBundledVersion(folder);
+                Version bundled, offered;
+                result.BundledNewer = System.Version.TryParse(result.BundledVersion,out bundled) && System.Version.TryParse(Version,out offered) && bundled > offered;
             }
             if (runtime != null) result.RuntimeAvailable = (result.Hashes.ContainsKey(runtime.target) && result.Hashes[runtime.target] == runtime.original_sha256) || (result.Hashes.ContainsKey(runtime.original_name) && result.Hashes[runtime.original_name] == runtime.original_sha256);
             result.PortheonReplaced = result.ReplacedFiles.Count > 0 && result.HardConflicts.Count == 0 && (result.Installed > 0 || HasOverlayMarkers(folder));
@@ -212,7 +259,7 @@ namespace UFC6OverlaySetup {
             foreach (var process in Process.GetProcesses()) using (process) {
                 string name;
                 try { name = process.ProcessName; } catch { continue; }
-                if (!string.Equals(name,"UFC 6",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"UFC 6 novo",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"UFC 6 Parsec",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"UFC6",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"kyty_emulator",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"kyty_launcher",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_restart",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_icons",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_config",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_update",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"sacredfire-game",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc4_actions_restart",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc4_fight_report_watcher",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc4_keycap_sync",StringComparison.OrdinalIgnoreCase)) continue;
+                if (!string.Equals(name,"UFC 6",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"UFC 6 novo",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"UFC 6 Parsec",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"UFC6",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"kyty_emulator",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"kyty_launcher",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"UFC6-Launcher",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_restart",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_icons",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_config",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_update",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"sacredfire-game",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc4_actions_restart",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc4_fight_report_watcher",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc4_keycap_sync",StringComparison.OrdinalIgnoreCase)) continue;
                 try {
                     string path = process.MainModule.FileName;
                     if (string.Equals(Path.GetDirectoryName(path),folder,StringComparison.OrdinalIgnoreCase) || string.Equals(path,Path.Combine(Directory.GetParent(folder).FullName,"UFC6.exe"),StringComparison.OrdinalIgnoreCase))
@@ -265,6 +312,7 @@ namespace UFC6OverlaySetup {
             if (state.HardConflicts.Count != 0) throw new IOException("Linked or directory conflicts were found: " + string.Join(", ",state.HardConflicts) + ". Nothing was changed.");
             if (state.Conflicts.Count != 0 && (remove || !repair)) throw new IOException("Unknown or linked files were found: " + string.Join(", ",state.Conflicts) + ". Nothing was changed.");
             if (!remove && !state.Supported) throw new IOException("This is not the verified " + engineLabel + " build. Nothing was changed.");
+            if (!remove && !repair && state.BundledNewer) throw new IOException("This Kyty version includes overlay v" + state.BundledVersion + ", which is newer than this setup (v" + Version + "). Nothing was changed. Download the latest setup instead.");
             RequireClosed(folder);
             byte[] originalRuntime = null;
             if (runtime != null) {
@@ -290,7 +338,7 @@ namespace UFC6OverlaySetup {
                         using (var file = new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) { staged.Add(name,temp); byte[] bytes = remove ? originalRuntime : Payload[name]; file.Write(bytes,0,bytes.Length); file.Flush(true); }
                         if (HashFile(temp) != desired[name]) throw new IOException("Temporary payload verification failed.");
                     }
-                    if (old != null) backups[name] = Path.Combine(folder,"ufc6-quit-menu." + (remove ? "removed-" : state.ReplacedFiles.Contains(name) ? "repaired-" : "previous-") + name + "-" + old.Substring(0,16) + "-" + token + ".bak");
+                    if (old != null) backups[name] = Path.Combine(folder,"ufc6-quit-menu." + (remove ? "removed-" : state.ReplacedFiles.Contains(name) ? "repaired-" : state.Bundled.Contains(name) ? "bundled-" : "previous-") + name + "-" + old.Substring(0,16) + "-" + token + ".bak");
                 }
                 foreach (string name in order) {
                     if (!staged.ContainsKey(name) && !backups.ContainsKey(name)) continue;
@@ -314,7 +362,8 @@ namespace UFC6OverlaySetup {
                 if (failures.Count != 0) throw new IOException(error.Message + "\r\nAutomatic rollback needs attention for: " + string.Join(", ",failures) + ". Original files remain in the adjacent backup files.",error);
                 throw;
             } finally { foreach (string path in staged.Values) { try { if (File.Exists(path)) File.Delete(path); } catch { } } }
-            if (remove) foreach (string path in backups.Values) { try { File.Delete(path); } catch { /* The mod is removed; leave any locked backup in place. */ } }
+            // Files that came with the Kyty release cannot be reinstalled from here, so their backups stay.
+            if (remove) foreach (string path in backups.Where(p => !state.Bundled.Contains(p.Key)).Select(p => p.Value)) { try { File.Delete(path); } catch { /* The mod is removed; leave any locked backup in place. */ } }
             try { string legacy = Path.Combine(folder, "ufc6_menu_update.exe"); if (File.Exists(legacy) && !Linked(legacy)) File.Delete(legacy); } catch { }
             if (isUfc4 && !remove) {
                 try {
@@ -325,25 +374,30 @@ namespace UFC6OverlaySetup {
             }
             try {
                 string manifest = Path.Combine(folder, layerManifest);
+                // The fork starts the overlay only in Online mode, so the layer must not load for every Vulkan program.
+                bool unregister = remove || state.KytyFork;
                 bool hklmOk = false;
                 try {
                     using (var key = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Khronos\Vulkan\ImplicitLayers",true)) {
                         if (key != null) {
-                            if (remove) key.DeleteValue(manifest,false);
+                            if (unregister) key.DeleteValue(manifest,false);
                             else key.SetValue(manifest,0,Microsoft.Win32.RegistryValueKind.DWord);
                             hklmOk = true;
                         }
                     }
                 } catch { }
-                if (!hklmOk || remove) {
+                if (!hklmOk || unregister) {
                     using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"SOFTWARE\Khronos\Vulkan\ImplicitLayers",true)) {
                         if (key != null) {
-                            if (remove) key.DeleteValue(manifest,false);
+                            if (unregister) key.DeleteValue(manifest,false);
                             else key.SetValue(manifest,0,Microsoft.Win32.RegistryValueKind.DWord);
                         }
                     }
                 }
             } catch { /* Best-effort; version.dll also sets VK_ADD_IMPLICIT_LAYER_PATH and HKCU at runtime. */ }
+            if (state.KytyFork) return remove ? "Overlay removed. Settings, screenshots, and backups were kept. Your Kyty release also works without the overlay." :
+                "Overlay v" + Version + " installed" + (state.Bundled.Count != 0 ? " in place of the copy included with this Kyty version" : "") + ".\r\n" + ForkInstructions +
+                "\r\n\r\nSettings and screenshots were kept, and the replaced files were backed up. A later UFC6-Launcher update can bring its own copy back; run this setup again if that happens.";
             return remove ? "Overlay removed. Settings, screenshots, and upgrade backups were kept." :
                 isUfc4 ? "UFC 4 Overlay v" + Version + " installed.\r\nLaunch UFC 4 normally, then hold LB + RB + Menu for about one second, or press F10.\r\n\r\nSettings and screenshots were kept. Recognized older files were backed up." :
                 "Overlay v" + Version + " installed.\r\nLaunch UFC 6 normally, then hold LB + RB + Menu for about one second, or press F10.\r\n\r\nSettings and screenshots were kept. Recognized older files were backed up.";
@@ -493,7 +547,7 @@ namespace UFC6OverlaySetup {
                     bool rep4 = state4 != null && state4.PortheonReplaced && state4.HardConflicts.Count == 0;
                     repairMode = rep6 || rep4;
                     install.Text = repairMode ? "Repair / Reinstall" : "Install / Update";
-                    bool canInstall6 = state6 == null || (state6.Supported && state6.RuntimeAvailable && (state6.Conflicts.Count == 0 || state6.PortheonReplaced));
+                    bool canInstall6 = state6 == null || (state6.Supported && state6.RuntimeAvailable && !state6.BundledNewer && (state6.Conflicts.Count == 0 || state6.PortheonReplaced));
                     bool canInstall4 = state4 == null || (state4.Supported && (state4.Conflicts.Count == 0 || state4.PortheonReplaced));
                     install.Enabled = (state6 != null || state4 != null) && canInstall6 && canInstall4;
                     bool hasInstalled6 = state6 != null && (state6.Installed > 0 || state6.SiblingInstalled > 0) && state6.Conflicts.Count == 0;

@@ -1,8 +1,10 @@
 #ifndef UFC6_ENGINE_COMPAT_H
 #define UFC6_ENGINE_COMPAT_H
+#include "kyty_fork.h"
 #if defined(UFC6_ENGINE_COMPAT_SHARED) && !defined(UFC6_ENGINE_COMPAT_IMPL)
 int engine_fingerprint(void);
 uintptr_t engine_new_button_rva(void);
+EngineKytyLayout engine_kyty_layout(void);
 #else
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -15,6 +17,46 @@ uintptr_t engine_new_button_rva(void);
 static INIT_ONCE engine_identity_once=INIT_ONCE_STATIC_INIT;
 static int engine_identity_profile;
 static uintptr_t engine_identity_button_rva;
+static EngineKytyLayout engine_identity_kyty;
+
+/* Finds the one disconnect / button / axis group in a block of code. Offsets are relative to it.
+ * Returns the number of groups, so anything but 1 means "not recognized". */
+static unsigned engine_kyty_scan(const BYTE *code,size_t size,EngineKytyLayout *out){
+    static const BYTE button[]={0x55,0x41,0x57,0x41,0x56,0x56,0x57,0x53,0x48,0x81,0xec,0xd8,0,0,0,0x48,0x8d,0xac,0x24,0x80,0,0,0};
+    static const BYTE axis[]={0x55,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x53,0x48,0x81,0xec,0xd8,0,0,0,0x48,0x8d,0xac,0x24,0x80,0,0,0};
+    static const BYTE disconnect[]={0x55,0x56,0x57,0x48,0x83,0xec,0x30,0x48,0x8d,0x6c,0x24,0x30,0x48,0xc7,0x45,0xf8,0xfe,0xff,0xff,0xff};
+    unsigned groups=0;
+    if(size<0x1000)return 0;
+    for(size_t b=0x400;b+0x400+sizeof(axis)<=size;++b){
+        if(code[b]!=0x55||memcmp(code+b,button,sizeof(button)))continue;
+        for(size_t a=b+1;a<=b+0x400;++a){
+            if(code[a]!=0x55||memcmp(code+a,axis,sizeof(axis)))continue;
+            for(size_t d=b-0x400;d<b;++d){
+                if(code[d]!=0x55||memcmp(code+d,disconnect,sizeof(disconnect)))continue;
+                out->button=b;out->axis=a;out->disconnect=d;if(++groups>1)return groups;
+            }
+        }
+    }
+    return groups;
+}
+/* SetButton(id,button,down) sends player 2's pad to the second controller object and everything else
+ * to the first. Its two jumps must both reach the button function; its operands name the objects.
+ * "code_rva" is where the block is loaded, so the results are image addresses. */
+static void engine_kyty_players(const BYTE *code,size_t size,uintptr_t code_rva,size_t image,EngineKytyLayout *out){
+    static const BYTE head[]={0x45,0x89,0xc1,0x41,0x89,0xd0,0x89,0xca,0x48,0x8b,0x0d};
+    static const BYTE middle[]={0x48,0x85,0xc9,0x0f,0x94,0xc0,0x85,0xd2,0x41,0x0f,0x98,0xc2,0x41,0x08,0xc2,0x75,0x0e,0x8b,0x05};
+    static const BYTE tail[]={0x39,0xc2,0x0f,0x84};
+    for(size_t i=0;i+58<=size;++i){
+        const BYTE *p=code+i;int32_t second,second_id,first,jump_a,jump_b;
+        if(*p!=head[0]||memcmp(p,head,sizeof(head))||memcmp(p+15,middle,sizeof(middle))||memcmp(p+38,tail,sizeof(tail))||
+           p[46]!=0x48||p[47]!=0x8b||p[48]!=0x0d||p[53]!=0xe9)continue;
+        memcpy(&second,p+11,4);memcpy(&second_id,p+34,4);memcpy(&jump_a,p+42,4);memcpy(&first,p+49,4);memcpy(&jump_b,p+54,4);
+        if((int64_t)i+46+jump_a!=(int64_t)out->button||(int64_t)i+58+jump_b!=(int64_t)out->button)continue;
+        int64_t base=(int64_t)code_rva+(int64_t)i,f=base+53+first,s=base+15+second,n=base+38+second_id;
+        if(f<=0||s<=0||n<=0||f+8>(int64_t)image||s+8>(int64_t)image||n+4>(int64_t)image)return;
+        out->first=(uintptr_t)f;out->second=(uintptr_t)s;out->second_id=(uintptr_t)n;return;
+    }
+}
 
 static BOOL CALLBACK engine_identity_detect(PINIT_ONCE once,PVOID parameter,PVOID *context){
     (void)once;(void)parameter;(void)context;
@@ -45,6 +87,20 @@ static BOOL CALLBACK engine_identity_detect(PINIT_ONCE once,PVOID parameter,PVOI
            !memcmp(base+0x126ef60,disconnect,sizeof(disconnect)))engine_identity_profile=2;
         return TRUE;
     }
+    if(kyty_fork_host()){
+        const IMAGE_SECTION_HEADER *s=IMAGE_FIRST_SECTION(nt);
+        EngineKytyLayout found={0};unsigned groups=0;
+        for(unsigned section=0;section<nt->FileHeader.NumberOfSections&&groups<2;++section,++s){
+            size_t start=s->VirtualAddress,size=s->Misc.VirtualSize;EngineKytyLayout here={0};
+            if(!(s->Characteristics&IMAGE_SCN_MEM_EXECUTE)||start>=image||size>image-start||size>0x4000000)continue;
+            unsigned count=engine_kyty_scan(base+start,size,&here);
+            if(!count)continue;
+            groups+=count;engine_kyty_players(base+start,size,start,image,&here);
+            here.button+=start;here.axis+=start;here.disconnect+=start;found=here;
+        }
+        if(groups==1){engine_identity_kyty=found;engine_identity_profile=4;}
+        return TRUE;
+    }
     if(lstrcmpiW(name,L"UFC 6 novo.exe"))return TRUE;
     static const BYTE button[]={0x55,0x41,0x57,0x41,0x56,0x56,0x57,0x53,0x48,0x81,0xec,0xc8,0,0,0};
     static const BYTE axis[]={0x55,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x53,0x48,0x81,0xec,0xc8,0,0,0};
@@ -68,9 +124,11 @@ static BOOL CALLBACK engine_identity_detect(PINIT_ONCE once,PVOID parameter,PVOI
 #ifdef UFC6_ENGINE_COMPAT_IMPL
 int engine_fingerprint(void){InitOnceExecuteOnce(&engine_identity_once,engine_identity_detect,NULL,NULL);return engine_identity_profile;}
 uintptr_t engine_new_button_rva(void){InitOnceExecuteOnce(&engine_identity_once,engine_identity_detect,NULL,NULL);return engine_identity_button_rva;}
+EngineKytyLayout engine_kyty_layout(void){InitOnceExecuteOnce(&engine_identity_once,engine_identity_detect,NULL,NULL);return engine_identity_kyty;}
 #else
 static int engine_fingerprint(void){InitOnceExecuteOnce(&engine_identity_once,engine_identity_detect,NULL,NULL);return engine_identity_profile;}
 static inline uintptr_t engine_new_button_rva(void){InitOnceExecuteOnce(&engine_identity_once,engine_identity_detect,NULL,NULL);return engine_identity_button_rva;}
+static inline EngineKytyLayout engine_kyty_layout(void){InitOnceExecuteOnce(&engine_identity_once,engine_identity_detect,NULL,NULL);return engine_identity_kyty;}
 #endif
 #endif
 #endif

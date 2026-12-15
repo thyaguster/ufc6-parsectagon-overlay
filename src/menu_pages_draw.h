@@ -1097,7 +1097,7 @@ static void draw_menu(HDC dc, RECT r) {
             if(tuning_group(selection)>=0){wchar_t tuned[130];if(tuning_description(selection,L"",tuned,130)==tuned)wcscpy(line,tuned);}
             if(selection==SETTING_AVATAR_REPAIR)wcscpy(line,L"Restart, save Edit Appearance, then restore settings.");
             if(selection==SETTING_AVATAR_ALWAYS)wcscpy(line,L"Untested long-term. Extra GPU readback may lower FPS.");
-            if(selection==SETTING_AUDIO_FOCUS)wcscpy(line,engine_profile==3?L"Mute only " OVERLAY_GAME_NAME L" through its Windows audio session.":L"Silence only " OVERLAY_GAME_NAME L" while minimized or in the background.");
+            if(selection==SETTING_AUDIO_FOCUS)wcscpy(line,engine_profile==3||engine_profile==4?L"Mute only " OVERLAY_GAME_NAME L" through its Windows audio session.":L"Silence only " OVERLAY_GAME_NAME L" while minimized or in the background.");
             if(selection==SETTING_GAME_ICONS)wcscpy(line,L"Patch the game controller icons. Restart required.");
             if(selection==SETTING_ICONS)wcscpy(line,L"Choose a fixed icon style; automatic detection turns Off.");
             if(selection==SETTING_AUTO_ICONS)wcscpy(line,L"Off locks the manual style. Virtual Xbox pads may need this.");

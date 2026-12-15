@@ -362,6 +362,38 @@ if ($Test) {
     Copy-Item -LiteralPath 'dist/winmm.dll','dist/version.dll','dist/ufc6_menu_layer.dll','dist/ufc6_menu_layer.json' -Destination '.build/new-engine-smoke' -Force
     & './.build/new-engine-smoke/UFC 6 novo.exe'
     if ($LASTEXITCODE) { throw 'New-engine Vulkan bootstrap smoke test failed' }
+    # KytyPS5-UFC6: the same startup chain, but only when its launcher turned Online mode on.
+    $fork = Join-Path $root '.build/kyty-fork'
+    New-Item -ItemType Directory -Force -Path $fork | Out-Null
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -municode tests/kyty_fork_test.c -o (Join-Path $fork 'kyty_emulator.exe')
+    if ($LASTEXITCODE) { throw 'KytyPS5-UFC6 fixture compilation failed' }
+    & (Join-Path $fork 'kyty_emulator.exe')
+    if ($LASTEXITCODE) { throw 'KytyPS5-UFC6 tests failed' }
+    Copy-Item -LiteralPath '.build/new-engine-smoke/UFC 6 novo.exe' -Destination (Join-Path $fork 'kyty_emulator.exe') -Force
+    Copy-Item -LiteralPath 'dist/winmm.dll','dist/version.dll','dist/ufc6_menu_layer.dll','dist/ufc6_menu_layer.json' -Destination $fork -Force
+    Set-Content -LiteralPath (Join-Path $fork 'UFC6-Launcher.exe') -Value 'fixture'
+    $onlineMode = $env:KYTY_PARSECTAGON
+    try {
+        $env:KYTY_PARSECTAGON = $null
+        if ((& (Join-Path $fork 'kyty_emulator.exe')) -notcontains 'Vulkan bootstrap missing') { throw 'The overlay must stay off when Online mode is off' }
+        $env:KYTY_PARSECTAGON = '1'
+        & (Join-Path $fork 'kyty_emulator.exe')
+        if ($LASTEXITCODE) { throw 'The overlay must start when Online mode is on' }
+    } finally { $env:KYTY_PARSECTAGON = $onlineMode }
+    # The fixtures run the real overlay, which registers its layer for every Vulkan program. Take that back.
+    $layers = 'SOFTWARE\Khronos\Vulkan\ImplicitLayers'
+    $forkRegistered = $false
+    foreach ($hive in 'HKCU:', 'HKLM:') {
+        if (-not (Test-Path -LiteralPath "$hive\$layers")) { continue }
+        $names = (Get-Item -LiteralPath "$hive\$layers").Property
+        foreach ($folder in (Join-Path $root '.build\new-engine-smoke'), (Join-Path $root '.build\kyty-fork')) {
+            $name = Join-Path $folder 'ufc6_menu_layer.json'
+            if ($names -notcontains $name) { continue }
+            if ($folder -like '*kyty-fork') { $forkRegistered = $true }
+            Remove-ItemProperty -LiteralPath "$hive\$layers" -Name $name
+        }
+    }
+    if ($forkRegistered) { throw 'KytyPS5-UFC6 must not register a layer for every Vulkan program' }
     New-Item -ItemType Directory -Force -Path '.build/controller-ci' | Out-Null
     Copy-Item -LiteralPath 'dist/quit_menu_test.dll' -Destination '.build/controller-ci/quit_menu_test.dll' -Force
     if (-not $NoLobby) {

@@ -262,6 +262,50 @@ namespace UFC6OverlaySetup {
                 kytyManager.ApplyAll(cleanKyty,true,false);
                 Assert(!File.Exists(Path.Combine(cleanKyty,"version.dll")) && Manager.HashFile(Path.Combine(cleanKyty,"libwinpthread-1.dll")) == Manager.Hash(stockPthread),"Clean Kyty remove must uninstall overlay files and keep stock libwinpthread-1.dll intact.");
                 passed.Add("PASS: Clean Kyty folder install/remove preserves stock libwinpthread-1.dll.");
+
+                // KytyPS5-UFC6 ships its own build of the overlay, so none of its hashes are known.
+                string fork = Path.Combine(root,"UFC6-Kyty");
+                Directory.CreateDirectory(fork);
+                File.WriteAllBytes(Path.Combine(fork,"kyty_emulator.exe"),Bytes("fork engine"));
+                Action<string> bundle = delegate(string version) {
+                    foreach (string name in new [] {"version.dll","winmm.dll"}) File.WriteAllBytes(Path.Combine(fork,name),Encoding.Unicode.GetBytes(version + " ufc6_menu_layer.dll"));
+                    foreach (string name in new [] {"ufc6_menu_restart.exe","ufc6_menu_config.exe"}) File.WriteAllBytes(Path.Combine(fork,name),Bytes("x").Concat(Encoding.Unicode.GetBytes(version + " ufc6-quit-menu.ini")).ToArray());
+                    File.WriteAllBytes(Path.Combine(fork,"ufc6_menu_layer.dll"),Bytes(version + " Ufc6ScreenshotRequest"));
+                    File.WriteAllBytes(Path.Combine(fork,"ufc6_menu_layer.json"),Bytes(version + " VK_LAYER_UFC6_quit_menu"));
+                    File.WriteAllBytes(Path.Combine(fork,"ufc6_menu_icons.exe"),Bytes(version + " game_icons_helper"));
+                    File.WriteAllText(Path.Combine(fork,"CHANGES-Parsectagon-Overlay.txt"),"Parsectagon overlay " + version + " by thyaguster\r\n");
+                };
+                bundle("0.0.1");
+                File.WriteAllBytes(Path.Combine(fork,"libwinpthread-1.dll"),stockPthread);
+                Assert(kytyManager.Inspect(fork).Conflicts.Count == 7,"Without the fork's launcher, unknown files must stay conflicts.");
+                Reject(() => kytyManager.ApplyAll(fork,false,false),"Unknown files in other Kyty folders must not be replaced.");
+                File.WriteAllBytes(Path.Combine(fork,"UFC6-Launcher.exe"),Bytes("fork launcher"));
+                Inspection forkState = kytyManager.Inspect(fork);
+                Assert(forkState.KytyFork && forkState.Supported && forkState.Conflicts.Count == 0 && forkState.Bundled.Count == 7 && forkState.BundledVersion == "0.0.1" && !forkState.BundledNewer,"The overlay included with the fork must be recognized.");
+                Assert(forkState.Summary(kytyManager).Contains("Online mode"),"The fork summary must explain Online mode.");
+                string forkCore = Manager.HashFile(Path.Combine(fork,"version.dll"));
+                Assert(kytyManager.ApplyAll(fork,false,false).Contains("in place of the copy included"),"Installing must report that the included overlay was replaced.");
+                forkState = kytyManager.Inspect(fork);
+                Assert(forkState.Current == forkState.TotalFiles && forkState.Bundled.Count == 0,"The fork must end up with exactly the files from this setup.");
+                string[] kept = Directory.GetFiles(fork,"ufc6-quit-menu.bundled-*.bak");
+                Assert(kept.Length >= 6 && kept.Any(p => Manager.HashFile(p) == forkCore),"The included files must be backed up.");
+                Assert(Manager.HashFile(Path.Combine(fork,"libwinpthread-1.dll")) == Manager.Hash(stockPthread),"The fork's threading runtime must stay untouched.");
+                foreach (var hive in new [] {Microsoft.Win32.Registry.LocalMachine,Microsoft.Win32.Registry.CurrentUser}) using (var key = hive.OpenSubKey(@"SOFTWARE\Khronos\Vulkan\ImplicitLayers"))
+                    Assert(key == null || key.GetValue(Path.Combine(fork,"ufc6_menu_layer.json")) == null,"The fork must not get a machine-wide Vulkan layer.");
+                bundle("0.0.2"); // what a launcher update does
+                Assert(kytyManager.Inspect(fork).Bundled.Count == 7,"An overlay restored by a launcher update must be recognized again.");
+                kytyManager.ApplyAll(fork,false,false);
+                bundle("99.0.0");
+                Assert(kytyManager.Inspect(fork).BundledNewer,"A newer included overlay must be detected.");
+                Reject(() => kytyManager.ApplyAll(fork,false,false),"A newer included overlay must not be downgraded.");
+                bundle("0.0.2");
+                File.WriteAllBytes(Path.Combine(fork,"winmm.dll"),Bytes("another mod"));
+                Reject(() => kytyManager.ApplyAll(fork,false,false),"Another mod's winmm.dll must not be replaced in the fork either.");
+                bundle("0.0.2");
+                int before = Directory.GetFiles(fork,"*.bak").Length;
+                kytyManager.ApplyAll(fork,true,false);
+                Assert(!File.Exists(Path.Combine(fork,"version.dll")) && File.Exists(Path.Combine(fork,"kyty_emulator.exe")) && Directory.GetFiles(fork,"*.bak").Length == before + 7,"Removing must keep copies of the included files.");
+                passed.Add("PASS: the overlay included with KytyPS5-UFC6 is updated with a backup, never downgraded, and other mods are left alone.");
                 if (embedded.ufc4 != null) {
                     string ufc4Dir = Path.Combine(root, "UFC4", "bin");
                     Directory.CreateDirectory(ufc4Dir);

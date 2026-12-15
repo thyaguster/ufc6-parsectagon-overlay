@@ -2,6 +2,7 @@
 #define UFC6_OVERLAY_BOOTSTRAP_H
 #include <windows.h>
 #include <wchar.h>
+#include "kyty_fork.h"
 static int overlay_env_has(const wchar_t *list,const wchar_t *value) {
     size_t length=wcslen(value);
     for(const wchar_t *start=list;*start;){
@@ -28,6 +29,7 @@ static int overlay_path_merge(wchar_t *value,size_t capacity,const wchar_t *list
  * Some GPU-driver worker threads use very small stacks. */
 static __declspec(noinline) void overlay_bootstrap(HMODULE module) {
     wchar_t directory[MAX_PATH],existing[16000],value[16384];
+    if(kyty_fork_overlay_off())return;
     if(!GetModuleFileNameW(module,directory,MAX_PATH))return;
     wchar_t *slash=wcsrchr(directory,L'\\');if(!slash)return;*slash=0;
     /* An old uninstaller may remove only the old four files. Forward the runtime

@@ -13,6 +13,7 @@
 #include <shellapi.h>
 #include <objbase.h>
 #include "exact_hooks.h"
+#include "kyty_fork.h"
 #include "menu_state.h"
 #include "keyboard_navigation.h"
 #include "southpaw_input.h"
@@ -68,6 +69,7 @@ static int bare_knuckle_last_state=-1;
 #include "engine_fingerprint.h"
 #else
 int engine_fingerprint(void){return 0;}
+static EngineKytyLayout engine_kyty_layout(void){EngineKytyLayout none={0};return none;}
 #ifdef UFC4_OVERLAY
 static uintptr_t engine_new_button_rva(void){return 0;}
 #endif
@@ -540,17 +542,19 @@ static void refresh_native_players(void){
     if(test_mode){native_manager=(void*)1;native_primary_id=test_primary_id;native_secondary_id=test_secondary_id;return;}
 #endif
     native_primary_id=-1;native_secondary_id=-1;native_manager=NULL;native_secondary_manager=NULL;
-    if(!engine_base||engine_profile<1||engine_profile>3)return;
+    if(!engine_base||engine_profile<1||engine_profile>4)return;
     HANDLE self=GetCurrentProcess();void *manager=NULL;int primary=-1;
-    uintptr_t controller_rva=engine_profile==3?NEW_CONTROLLER_RVA:CONTROLLER_RVA;
+    EngineKytyLayout kyty={0};
+    if(engine_profile==4){kyty=engine_kyty_layout();if(!kyty.first)return;}
+    uintptr_t controller_rva=engine_profile==4?kyty.first:engine_profile==3?NEW_CONTROLLER_RVA:CONTROLLER_RVA;
     if(!ReadProcessMemory(self,(void*)(engine_base+controller_rva),&manager,sizeof(manager),NULL)||!manager)return;
-    if(!ReadProcessMemory(self,(BYTE*)manager+(engine_profile==3?0x30:0x28),&primary,sizeof(primary),NULL))return;
+    if(!ReadProcessMemory(self,(BYTE*)manager+(engine_profile>=3?0x30:0x28),&primary,sizeof(primary),NULL))return;
     native_manager=manager;native_primary_id=primary;
     if(engine_parsec){int state[2];if(ReadProcessMemory(self,(void*)(engine_base+0x3c04008),state,sizeof(state),NULL)&&state[1])native_secondary_id=state[0];}
-    if(engine_profile==3){
+    if(engine_profile>=3){
         void *second=NULL;int id=-1;
-        if(ReadProcessMemory(self,(void*)(engine_base+NEW_SECOND_CONTROLLER_RVA),&second,sizeof(second),NULL)&&second&&
-           ReadProcessMemory(self,(void*)(engine_base+NEW_SECOND_ID_RVA),&id,sizeof(id),NULL)){
+        if(ReadProcessMemory(self,(void*)(engine_base+(engine_profile==4?kyty.second:NEW_SECOND_CONTROLLER_RVA)),&second,sizeof(second),NULL)&&second&&
+           ReadProcessMemory(self,(void*)(engine_base+(engine_profile==4?kyty.second_id:NEW_SECOND_ID_RVA)),&id,sizeof(id),NULL)){
             native_secondary_manager=second;native_secondary_id=id;
         }
     }
@@ -1258,7 +1262,7 @@ static void tick(void) {
     if(GetTickCount64()>=next_theme_read){apply_theme();next_theme_read=GetTickCount64()+1000;}
     int active = test_mode||foreground();
     EnterCriticalSection(&lock);int mute_background=menu.mute_background;LeaveCriticalSection(&lock);
-    if(!test_mode){if(engine_profile==3||southpaw_input_is_host())audio_session_mute_poll(mute_background,active&&!IsIconic(game_window));else audio_focus_poll(mute_background,active&&!IsIconic(game_window));}
+    if(!test_mode){if(engine_profile==3||engine_profile==4||southpaw_input_is_host())audio_session_mute_poll(mute_background,active&&!IsIconic(game_window));else audio_focus_poll(mute_background,active&&!IsIconic(game_window));}
     int controller_active=active&&!input_redirected();
     if(GetTickCount64()>=next_gamebar_read){refresh_gamebar();next_gamebar_read=GetTickCount64()+1000;}
     int f10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
@@ -1496,6 +1500,19 @@ static int install_hooks(void) {
         if(!install_exact_hooks(hooks,3,&error)){log_line(error);return 0;}
         log_line("Controller hooks installed for verified PORTHEON new engine.");return 1;
     }
+    if(profile==4){
+        static const unsigned char kb[]={0x55,0x41,0x57,0x41,0x56,0x56,0x57,0x53,0x48,0x81,0xec,0xd8,0,0,0,0x48,0x8d,0xac,0x24,0x80,0,0,0};
+        static const unsigned char ka[]={0x55,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x53,0x48,0x81,0xec,0xd8,0,0,0,0x48,0x8d,0xac,0x24,0x80,0,0,0};
+        EngineKytyLayout layout=engine_kyty_layout();
+        ExactHook hooks[]={
+            {base+layout.button,hooked_button,(void**)&original_button,kb,sizeof(kb)},
+            {base+layout.axis,hooked_axis,(void**)&original_axis,ka,sizeof(ka)},
+            {base+layout.disconnect,hooked_disconnect,(void**)&original_disconnect,disconnect_bytes,sizeof(disconnect_bytes)}
+        };
+        const char *error;
+        if(!install_exact_hooks(hooks,3,&error)){log_line(error);return 0;}
+        log_line(layout.first?"Controller hooks installed for KytyPS5-UFC6.":"Controller hooks installed for KytyPS5-UFC6; player slots unknown.");return 1;
+    }
     if(profile==2&&nt->OptionalHeader.SizeOfImage==0x3c05000&&nt->FileHeader.TimeDateStamp==0x6adf7fd0){
         static const unsigned char pb[]={0xe9,0x56,0x40,0x99,0x02},pa[]={0xe9,0x17,0x3e,0x99,0x02},pd[]={0xe9,0xb0,0x41,0x99,0x02};
         ExactHook hooks[]={
@@ -1529,7 +1546,9 @@ static int install_hooks(void) {
 static void renderer_startup_status(void){
     HANDLE token=NULL;TOKEN_ELEVATION elevation={0};DWORD length=0;int elevated=-1;
     if(OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token)){if(GetTokenInformation(token,TokenElevation,&elevation,sizeof(elevation),&length))elevated=elevation.TokenIsElevated!=0;CloseHandle(token);}
-    {
+    /* A registry entry loads the layer into every Vulkan program and outlives the game folder.
+     * KytyPS5-UFC6 does not need one: the startup bridge already loads the layer in this process. */
+    if(!kyty_fork_host()){
         wchar_t manifest[MAX_PATH];
         if(GetModuleFileNameW(instance,manifest,MAX_PATH)){
             wchar_t *ms=wcsrchr(manifest,L'\\');
@@ -2216,6 +2235,7 @@ BOOL WINAPI DllMain(HINSTANCE dll, DWORD reason, LPVOID reserved) {
         DisableThreadLibraryCalls(dll);
 #ifndef QUIT_MENU_TEST
 #ifndef UFC4_OVERLAY
+        if(kyty_fork_overlay_off())return TRUE;
         overlay_bootstrap(dll);
 #endif
         HANDLE h = CreateThread(NULL,0,worker,NULL,0,NULL);

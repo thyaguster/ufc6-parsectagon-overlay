@@ -65,7 +65,7 @@ static void __attribute__((sysv_abi)) cage_update(uintptr_t object,uintptr_t con
 #ifndef QUIT_MENU_TEST
 static DWORD WINAPI cage_prepare_worker(void *unused){
  (void)unused;
- int profile=engine_fingerprint();if(profile!=1&&profile!=2&&profile!=3&&!southpaw_input_is_host()){InterlockedExchange(&cage_installed,-1);return 0;}
+ int profile=engine_fingerprint();if(profile!=1&&profile!=2&&profile!=3&&profile!=4&&!southpaw_input_is_host()){InterlockedExchange(&cage_installed,-1);return 0;}
  const unsigned char ctor[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x83,0xec,0x38};
  const unsigned char tick[]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x53,0x48,0x81,0xec,0x98,0,0,0};
  const unsigned char setter[]={0x48,0x8b,0x3f,0xe9,0x18,0xb3,0xff,0xff};

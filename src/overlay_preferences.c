@@ -1,11 +1,14 @@
 #define WIN32_LEAN_AND_MEAN
 #include "overlay_preferences.h"
+#include "kyty_fork.h"
 #include <wchar.h>
 #include <stdio.h>
 #include <string.h>
 const wchar_t *binding_names[BIND_COUNT]={L"Open overlay",L"Take screenshot",L"Cheats",L"Settings",L"Savegame backup",L"Restart game",L"Quit game",L"Restart PC",L"Shut down PC",L"Photo Mode",L"Search features",L"Fight speed",L"Live camera",L"Hide game HUD",L"Photo: next page",L"HUD panel style",L"HUD glass level",L"FPV head feel",L"FPV hide head",L"FPV switch fighter"};
 static const wchar_t *binding_ids[BIND_COUNT]={L"Open",L"Screenshot",L"Cheats",L"Settings",L"Backup",L"RestartGame",L"QuitGame",L"RestartPC",L"ShutdownPC",L"PhotoMode",L"Search",L"FightSpeed",L"LiveCamera",L"HideGameHud",L"PhotoPage",L"HudStyle",L"HudGlass",L"FpvHeadFeel",L"FpvHideHead",L"FpvSwitchFighter"};
 static const uint32_t binding_defaults[BIND_COUNT]={[BIND_PHOTO]=VK_F9,[BIND_SEARCH]=KEY_CTRL|'F',[BIND_FIGHT_SPEED]=VK_F2,[BIND_CAMERA]=VK_F3,[BIND_HIDE_HUD]=VK_F8,[BIND_PHOTO_PAGE]=VK_F8,[BIND_HUD_STYLE]=KEY_SHIFT|VK_F4,[BIND_HUD_GLASS]=VK_F4,[BIND_FPV_FEEL]=VK_F5,[BIND_FPV_HEAD]=VK_F6,[BIND_FPV_SWITCH]=VK_F7};
+/* KytyPS5-UFC6 shows its own performance overlay with F2. */
+static uint32_t binding_default(int action){return action==BIND_FIGHT_SPEED&&kyty_fork_host()?VK_F12:binding_defaults[action];}
 int binding_scope(int action){return action==BIND_FIGHT_SPEED||action==BIND_CAMERA||action==BIND_HIDE_HUD||(action>=BIND_FPV_FEEL&&action<=BIND_FPV_SWITCH)?BIND_IN_FIGHT:action==BIND_PHOTO_PAGE?BIND_IN_PHOTO:BIND_EVERYWHERE;}
 const wchar_t *theme_choices[8]={L"From config",L"Green",L"Blue",L"Red",L"Purple",L"Amber",L"Parsectagon",L"Back"};
 const wchar_t *master_preset_names[PRESET_COUNT]={L"Custom",L"Parsectagon Apex",L"Octagon Pill",L"Championship Solid",L"Stealth Island",L"Classic Box",L"Side Blade",L"Bottom Dock",L"Bento Deck",L"Broadcast Card",L"Octagon Hub",L"Top Drop Ribbon",L"Top Bar + Flyout",L"Top Bento Deck",L"★ Dynamic Octagon"};
@@ -84,7 +87,7 @@ void preferences_load(OverlayPreferences *p,const wchar_t *ini,uint32_t open_pad
         swprintf(name,64,L"%lsKey",binding_ids[i]);GetPrivateProfileStringW(L"Keybinds",name,L"",value,64,ini);missing[i]=!value[0];unsigned long v=wcstoul(value,&end,0);if(value[0]&&!*end)binding_set(p,i,1,(uint32_t)v);
         if(!i)continue;swprintf(name,64,L"%lsPad",binding_ids[i]);GetPrivateProfileStringW(L"Keybinds",name,L"0",value,64,ini);v=wcstoul(value,&end,0);if(!*end)binding_set(p,i,0,(uint32_t)v);
     }
-    for(int i=0;i<BIND_COUNT;++i)if(missing[i]&&binding_defaults[i]&&!binding_set(p,i,1,binding_defaults[i])&&i==BIND_PHOTO_PAGE)binding_set(p,i,1,KEY_SHIFT|VK_F8);
+    for(int i=0;i<BIND_COUNT;++i)if(missing[i]&&binding_default(i)&&!binding_set(p,i,1,binding_default(i))&&i==BIND_PHOTO_PAGE)binding_set(p,i,1,KEY_SHIFT|VK_F8);
 }
 int preferences_save(const OverlayPreferences *p,const wchar_t *ini){
     int ok=1;wchar_t name[64],value[32];
