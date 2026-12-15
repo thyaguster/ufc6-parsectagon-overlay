@@ -4,6 +4,16 @@
 #define _UNICODE
 #define COBJMACROS
 #define INITGUID
+#ifndef OVERLAY_GAME
+#define OVERLAY_GAME 6
+#endif
+#if OVERLAY_GAME==6
+#define SCREENSHOT_GAME L"6"
+#elif OVERLAY_GAME==4
+#define SCREENSHOT_GAME L"4"
+#else
+#define SCREENSHOT_GAME L"3"
+#endif
 #include <windows.h>
 #include <objbase.h>
 #include <wincodec.h>
@@ -51,7 +61,7 @@ BOOL menu_save_png_path(HMODULE module,uint32_t width,uint32_t height,unsigned c
             PWSTR path=CoTaskMemAlloc(capacity*sizeof(wchar_t));
             if(path){
                 SYSTEMTIME now;GetLocalTime(&now);
-                swprintf(path,capacity,L"%ls\\UFC6_%04u-%02u-%02u_%02u-%02u-%02u-%03u_%llu.png",directory,
+                swprintf(path,capacity,L"%ls\\UFC" SCREENSHOT_GAME L"_%04u-%02u-%02u_%02u-%02u-%02u-%03u_%llu.png",directory,
                     now.wYear,now.wMonth,now.wDay,now.wHour,now.wMinute,now.wSecond,now.wMilliseconds,(unsigned long long)GetTickCount64());
                 HANDLE file=CreateFileW(path,GENERIC_WRITE,FILE_SHARE_READ,NULL,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,NULL);
                 if(file!=INVALID_HANDLE_VALUE){

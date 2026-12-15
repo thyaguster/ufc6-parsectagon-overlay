@@ -25,17 +25,24 @@ manifest['layer'].pop('disable_environment', None)
 (out/'ufc6-quit-menu.test.ini').write_text('[Menu]\nLayoutStyle=11\nThemeChoice=6\nBoxStyle=3\nMasterPreset=14\nScrimMode=1\nScrimOpacity=60\nScrimPreset=0\n')
 zig = str(root/'.tools/ziglang/zig.exe')
 base = [zig, 'cc', '-target', 'x86_64-windows-gnu', '-O2', '-Ivendor/vulkan-headers/include']
-subprocess.run(base + ['-shared', '-Isrc', 'src/vulkan_menu_layer.c', 'src/screenshot_png.c', 'tests/screenshot_workspace_fixture.c', 'src/vulkan_layer.def', '-lkernel32', '-luser32', '-lole32', '-lwindowscodecs', '-luuid', '-lshell32', '-o', str(out/'ufc6_menu_layer.dll')], cwd=root, check=True)
+subprocess.run(base + ['-shared', '-DPHOTO_BLEND_GPU_TEST', '-Isrc', 'src/vulkan_menu_layer.c', 'src/screenshot_png.c', 'tests/screenshot_workspace_fixture.c', 'src/vulkan_layer.def', '-lkernel32', '-luser32', '-lole32', '-lwindowscodecs', '-luuid', '-lshell32', '-o', str(out/'ufc6_menu_layer.dll')], cwd=root, check=True)
 subprocess.run(base + ['tests/vulkan_scrim_capture_test.c', '-luser32', '-lkernel32', '-o', str(out/'UFC 6.exe')], cwd=root, check=True)
 env = os.environ.copy()
 env['DISABLE_VK_LAYER_UFC6_quit_menu'] = '1'
 env['VK_LOADER_LAYERS_DISABLE'] = '~implicit~'
+for threaded in (False, True):
+    if threaded:env['UFC6_TEST_THREADED'] = '1'
+    subprocess.run([str(out/'UFC 6.exe')], cwd=out, env=env, check=True)
+    clean, first, second = [Image.open(out/f'scrim-capture-{i}.png').convert('RGB') for i in range(3)]
+    band = (0, clean.height-50, clean.width, clean.height)
+    assert ImageStat.Stat(clean.crop(band)).var == [0, 0, 0], 'Clean screenshot contains overlay pixels'
+    assert ImageChops.difference(clean.crop(band), first.crop(band)).getbbox(), 'GPU grid/backdrop missing outside menu'
+    assert ImageChops.difference(first.crop(band), second.crop(band)).getbbox() is None, 'Backdrop differs between identical frames'
+settings = out/'ufc6-quit-menu.test.ini'
+with_backdrop = settings.read_bytes()
+settings.write_text('[Menu]\nLayoutStyle=11\nThemeChoice=6\nBoxStyle=3\nMasterPreset=14\nScrimMode=0\n')
 subprocess.run([str(out/'UFC 6.exe')], cwd=out, env=env, check=True)
-clean, first, second = [Image.open(out/f'scrim-capture-{i}.png').convert('RGB') for i in range(3)]
-band = (0, clean.height-50, clean.width, clean.height)
-assert ImageStat.Stat(clean.crop(band)).var == [0, 0, 0], 'Clean screenshot contains overlay pixels'
-assert ImageChops.difference(clean.crop(band), first.crop(band)).getbbox(), 'GPU grid/backdrop missing outside menu'
-assert ImageChops.difference(first.crop(band), second.crop(band)).getbbox() is None, 'Backdrop differs between identical frames'
+settings.write_bytes(with_backdrop);env.pop('UFC6_TEST_THREADED')
 print('PASS: clean pixels preserved; final GPU grid/backdrop captured outside menu, including concurrent startup probing.')
 print('Layer SHA-256:', hashlib.sha256((out/'ufc6_menu_layer.dll').read_bytes()).hexdigest())
 

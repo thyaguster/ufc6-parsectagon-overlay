@@ -1,4 +1,8 @@
-/* Draw the menu into the presented swapchain image. No desktop popup is involved. */
+/* Draw the menu into the presented swapchain image. No desktop popup is involved.
+   One source for every game: build with OVERLAY_GAME=6 (default), 4 or 3. */
+#ifndef OVERLAY_GAME
+#define OVERLAY_GAME 6
+#endif
 #define WIN32_LEAN_AND_MEAN
 #define VK_NO_PROTOTYPES
 #include <windows.h>
@@ -22,6 +26,20 @@
 #define MAX_IMAGES 16
 #define MAX_SWAPS 4
 #define MAX_DEVICES 4
+#if OVERLAY_GAME==6
+#define LAYER_LOG L"ufc6-quit-menu-vulkan.log"
+#define CORE_EXPORT(name) "Ufc6" name
+#elif OVERLAY_GAME==4
+#define LAYER_LOG L"ufc4-actions-vulkan.log"
+#define LAYER_CORE L"ufc4_actions_core.dll"
+#define CORE_EXPORT(name) "Ufc4" name
+#elif OVERLAY_GAME==3
+#define LAYER_LOG L"ufc3-actions-vulkan.log"
+#define LAYER_CORE L"ufc3_actions_core.dll"
+#define CORE_EXPORT(name) "Ufc4" name /* UFC 3 shares the UFC 4 core interface. */
+#else
+#error Unknown OVERLAY_GAME
+#endif
 typedef BOOL (*RenderFn)(void *,uint32_t);
 typedef void (*ExtentFn)(uint32_t,uint32_t,uint32_t *,uint32_t *);
 typedef void (*ActiveFn)(void);
@@ -37,6 +55,8 @@ static ActiveFn mark_active;
 static ScreenshotRequestFn overlay_blend;
 typedef BOOL (*OverlayScrimFn)(int*,float*);
 static OverlayScrimFn overlay_scrim;
+typedef uint64_t (*FrameIdFn)(void);
+static FrameIdFn menu_frame_id;
 typedef BOOL (*PhotoEffectsFn)(PhotoEffects*);
 typedef uint32_t (*PhotoMarkFn)(void*,uint32_t);
 static PhotoEffectsFn photo_effects;static PhotoMarkFn photo_mark;
@@ -51,7 +71,8 @@ static ScreenshotResultFn screenshot_result;
 static ScreenshotResultPathFn screenshot_result_path;
 static ScreenshotCapabilityFn screenshot_capability;
 #ifdef PHOTO_BLEND_GPU_TEST
-static int blend_test_passed,blend_test_failed;
+static int blend_test_passed,blend_test_failed,upload_test_skipped;
+__declspec(dllexport) int Ufc6LayerTestSkippedUploads(void){return upload_test_skipped;}
 __declspec(dllexport) int Ufc6LayerTestBlend(void){return blend_test_passed|(blend_test_failed<<16);}
 #endif
 static VkInstance instance;
@@ -86,6 +107,8 @@ typedef struct {
     VkDeviceSize buffer_bytes;
     VkDescriptorSet blend_set,fx_set;
     EffectBuffer fx_image,fx_mark;
+    /* What the mapped buffer already holds, so an unchanged menu is not converted and copied again. */
+    struct {uint64_t id;uint32_t width,height,x,y;int blend;} uploaded;
 } Frame;
 typedef struct {
     VkSwapchainKHR swap;
@@ -129,7 +152,7 @@ static Device devices[MAX_DEVICES];
 
 static void log_line(const char *line) {
     wchar_t path[MAX_PATH];GetModuleFileNameW(self,path,MAX_PATH);
-    wchar_t *s=wcsrchr(path,L'\\');if(!s)return;lstrcpyW(s+1,L"ufc6-quit-menu-vulkan.log");
+    wchar_t *s=wcsrchr(path,L'\\');if(!s)return;lstrcpyW(s+1,LAYER_LOG);
     log_file_append(path,line);
 }
 static Device *device_for(void *handle) {
@@ -138,6 +161,7 @@ static Device *device_for(void *handle) {
     for(int i=0;i<MAX_DEVICES;++i)if(devices[i].device&&devices[i].key==key)return &devices[i];
     return NULL;
 }
+#if OVERLAY_GAME==6
 static BOOL CALLBACK find_generic_game_window(HWND window,LPARAM result) {
     DWORD pid=0;wchar_t cls[80];
     GetWindowThreadProcessId(window,&pid);
@@ -147,8 +171,10 @@ static BOOL CALLBACK find_generic_game_window(HWND window,LPARAM result) {
     }
     return TRUE;
 }
+#endif
 static void bind_menu(void) {
     if(render_menu)return;
+#if OVERLAY_GAME==6
     wchar_t executable[MAX_PATH];if(!GetModuleFileNameW(NULL,executable,MAX_PATH))return;
     wchar_t *exe_slash=wcsrchr(executable,L'\\');if(!exe_slash)return;
     const wchar_t *exe_name=exe_slash+1;
@@ -163,24 +189,37 @@ static void bind_menu(void) {
     lstrcpynW(path,executable,MAX_PATH);
     wchar_t *s=wcsrchr(path,L'\\');if(!s)return;
     lstrcpyW(s+1,L"version.dll");
+#else
+    wchar_t path[MAX_PATH];GetModuleFileNameW(self,path,MAX_PATH);
+    wchar_t *s=wcsrchr(path,L'\\');if(!s)return;
+    lstrcpyW(s+1,L"sacredfire-game.exe");
+    wchar_t executable[MAX_PATH];if(!GetModuleFileNameW(NULL,executable,MAX_PATH))return;
+    if(lstrcmpiW(path,executable))return;
+    /* A launcher can probe Vulkan with inherited layer settings. Never load
+     * controller hooks into that launcher or any other process. */
+    lstrcpyW(s+1,LAYER_CORE);
+#endif
     HMODULE core=GetModuleHandleW(path);
     if(!core)core=LoadLibraryExW(path,NULL,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
     if(!core)return;
-    render_menu=(RenderFn)GetProcAddress(core,"Ufc6RenderMenu");
-    menu_extent=(ExtentFn)GetProcAddress(core,"Ufc6MenuExtent");
-    overlay_position=(ExtentFn)GetProcAddress(core,"Ufc6OverlayPosition");
+    render_menu=(RenderFn)GetProcAddress(core,CORE_EXPORT("RenderMenu"));
+    menu_extent=(ExtentFn)GetProcAddress(core,CORE_EXPORT("MenuExtent"));
+    overlay_position=(ExtentFn)GetProcAddress(core,CORE_EXPORT("OverlayPosition"));
     overlay_blend=(ScreenshotRequestFn)GetProcAddress(core,"Ufc6OverlayBlend");
+    menu_frame_id=(FrameIdFn)GetProcAddress(core,"Ufc6MenuFrameId");
+#if OVERLAY_GAME==6 /* The older games never had the full-screen backdrop. */
     overlay_scrim=(OverlayScrimFn)GetProcAddress(core,"Ufc6OverlayScrim");
+#endif
     photo_effects=(PhotoEffectsFn)GetProcAddress(core,"Ufc6PhotoEffects");photo_mark=(PhotoMarkFn)GetProcAddress(core,"Ufc6PhotoWatermark");
     mark_active=(ActiveFn)GetProcAddress(core,"Ufc6VulkanActive");
-    screenshot_request=(ScreenshotRequestFn)GetProcAddress(core,"Ufc6ScreenshotRequest");
+    screenshot_request=(ScreenshotRequestFn)GetProcAddress(core,CORE_EXPORT("ScreenshotRequest"));
     online_tab_probe_request=(ScreenshotRequestFn)GetProcAddress(core,"Ufc6OnlineTabProbeRequest");
     online_tab_frame=(OnlineTabFrameFn)GetProcAddress(core,"Ufc6OnlineTabFrame");
     startup_probe_request=(ScreenshotRequestFn)GetProcAddress(core,"Ufc6StartupProbeRequest");
     startup_probe_frame=(StartupFrameFn)GetProcAddress(core,"Ufc6StartupProbeFrame");
-    screenshot_result=(ScreenshotResultFn)GetProcAddress(core,"Ufc6ScreenshotResult");
-    screenshot_result_path=(ScreenshotResultPathFn)GetProcAddress(core,"Ufc6ScreenshotResultPath");
-    screenshot_capability=(ScreenshotCapabilityFn)GetProcAddress(core,"Ufc6ScreenshotCapability");
+    screenshot_result=(ScreenshotResultFn)GetProcAddress(core,CORE_EXPORT("ScreenshotResult"));
+    screenshot_result_path=(ScreenshotResultPathFn)GetProcAddress(core,CORE_EXPORT("ScreenshotResultPath"));
+    screenshot_capability=(ScreenshotCapabilityFn)GetProcAddress(core,CORE_EXPORT("ScreenshotCapability"));
 }
 typedef struct {VkBuffer buffer;VkDeviceMemory memory;void *mapped;int coherent;} Capture;
 static void free_capture(Device *d,Capture *capture) {
@@ -274,7 +313,7 @@ static int ensure_upload(Device *d,Frame *f,VkDeviceSize size) {
     if(f->mapped)d->UnmapMemory(d->device,f->memory);
     if(f->buffer)d->DestroyBuffer(d->device,f->buffer,NULL);
     if(f->memory)d->FreeMemory(d->device,f->memory,NULL);
-    f->buffer=buffer;f->memory=memory;f->mapped=mapped;f->pixels=pixels;f->buffer_bytes=size;
+    f->buffer=buffer;f->memory=memory;f->mapped=mapped;f->pixels=pixels;f->buffer_bytes=size;f->uploaded.id=0;
     f->coherent=(d->memory.memoryTypes[type].propertyFlags&VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)!=0;
     return 1;
 fail:
@@ -347,13 +386,20 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
     int blend=blend_mode!=0;
     if(blend&&!s->blend_ready)blend=initialize_blend(d,s);
     VkDeviceSize upload_bytes=blend?(VkDeviceSize)menu_bytes*4+96:menu_bytes;
-    draw=draw&&ensure_upload(d,f,upload_bytes)&&render_menu(f->pixels,menu_bytes);
+    uint64_t frame_id=draw&&menu_frame_id?menu_frame_id():0;
+    int unchanged=draw&&frame_id&&f->uploaded.id==frame_id&&f->uploaded.width==menu_width&&f->uploaded.height==menu_height&&
+        f->uploaded.x==overlay_x&&f->uploaded.y==overlay_y&&f->uploaded.blend==blend;
+    if(draw&&!unchanged){f->uploaded.id=0;draw=ensure_upload(d,f,upload_bytes)&&render_menu(f->pixels,menu_bytes);}
+    int upload=draw&&!unchanged;
+#ifdef PHOTO_BLEND_GPU_TEST
+    upload_test_skipped+=unchanged;
+#endif
     int scrim_mode=0;float scrim_rgba[4]={0.0035f,0.0050f,0.0100f,0.50f};
-    if(blend&&blend_mode>=2){
+    if(blend&&blend_mode>=2&&overlay_scrim){
         scrim_mode=1;
-        if(overlay_scrim&&!overlay_scrim(&scrim_mode,scrim_rgba))scrim_mode=0;
+        if(!overlay_scrim(&scrim_mode,scrim_rgba))scrim_mode=0;
     }
-    if(draw&&blend){
+    if(upload&&blend){
 #ifdef PHOTO_BLEND_GPU_TEST
     LARGE_INTEGER start,stop,frequency;QueryPerformanceFrequency(&frequency);QueryPerformanceCounter(&start);
 #endif
@@ -380,16 +426,17 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
     if(probe&&(fx||capture_presented)&&!allocate_capture(d,s,&raw_probe)){free_capture(d,&raw_probe);probe=0;readback=capture;}
     if(tab_probe&&!allocate_capture_bytes(d,28,&tab_shot)){free_capture(d,&tab_shot);tab_probe=0;}
     if(!draw&&!readback&&!fx&&!tab_probe){ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);}
-    if(draw&&!blend&&(s->format==VK_FORMAT_R8G8B8A8_UNORM||s->format==VK_FORMAT_R8G8B8A8_SRGB)){
+    if(upload&&!blend&&(s->format==VK_FORMAT_R8G8B8A8_UNORM||s->format==VK_FORMAT_R8G8B8A8_SRGB)){
         unsigned char *p=f->pixels;for(size_t i=0;i<menu_bytes;i+=4){unsigned char b=p[i];p[i]=p[i+2];p[i+2]=b;}
     }
-    if(draw&&!blend&&s->format==VK_FORMAT_A2B10G10R10_UNORM_PACK32)
+    if(upload&&!blend&&s->format==VK_FORMAT_A2B10G10R10_UNORM_PACK32)
         pack_a2b10g10r10(f->pixels,(size_t)menu_width*menu_height);
-    if(draw)memcpy(f->mapped,f->pixels,(SIZE_T)upload_bytes);
-    if(draw&&!blend&&s->format==VK_FORMAT_A2B10G10R10_UNORM_PACK32)
+    if(upload)memcpy(f->mapped,f->pixels,(SIZE_T)upload_bytes);
+    if(upload&&!blend&&s->format==VK_FORMAT_A2B10G10R10_UNORM_PACK32)
         unpack_a2b10g10r10(f->pixels,(size_t)menu_width*menu_height);
-    if(draw&&!f->coherent){VkMappedMemoryRange range={.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
+    if(upload&&!f->coherent){VkMappedMemoryRange range={.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
         .memory=f->memory,.size=VK_WHOLE_SIZE};d->FlushMappedMemoryRanges(d->device,1,&range);}
+    if(upload){f->uploaded.id=frame_id;f->uploaded.width=menu_width;f->uploaded.height=menu_height;f->uploaded.x=overlay_x;f->uploaded.y=overlay_y;f->uploaded.blend=blend;}
     d->ResetCommandBuffer(f->command,0);
     VkCommandBufferBeginInfo begin={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     VkResult result=d->BeginCommandBuffer(f->command,&begin);
@@ -399,12 +446,24 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
     image_transition(d,s,f,index,current_layout,fx||readback||tab_probe?VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:overlay_layout);current_layout=fx||readback||tab_probe?VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:overlay_layout;
     if(readback&&(!fx||probe))record_readback(d,s,f,index,raw_probe.buffer?raw_probe.buffer:shot.buffer);
     if(tab_probe){
+#if OVERLAY_GAME==6
         uint32_t y=(uint32_t)((uint64_t)s->extent.height*72/1440);
         for(uint32_t i=0;i<7;++i){
             VkBufferImageCopy sample={.bufferOffset=i*4,.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},
                 .imageOffset={(int32_t)((uint64_t)s->extent.width*(670+i*10)/2560),(int32_t)y,0},.imageExtent={1,1,1}};
             d->CmdCopyImageToBuffer(f->command,s->images[index],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,tab_shot.buffer,1,&sample);
         }
+#else
+        uint32_t y=(uint32_t)((uint64_t)s->extent.height*420/1440);
+        for(uint32_t i=0;i<6;++i){
+            VkBufferImageCopy sample={.bufferOffset=i*4,.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},
+                .imageOffset={(int32_t)((uint64_t)s->extent.width*(460+i*28)/2560),(int32_t)y,0},.imageExtent={1,1,1}};
+            d->CmdCopyImageToBuffer(f->command,s->images[index],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,tab_shot.buffer,1,&sample);
+        }
+        VkBufferImageCopy badge={.bufferOffset=24,.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},
+            .imageOffset={(int32_t)((uint64_t)s->extent.width*1178/2560),(int32_t)((uint64_t)s->extent.height*252/1440),0},.imageExtent={1,1,1}};
+        d->CmdCopyImageToBuffer(f->command,s->images[index],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,tab_shot.buffer,1,&badge);
+#endif
         VkBufferMemoryBarrier host={.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT,
             .dstAccessMask=VK_ACCESS_HOST_READ_BIT,.srcQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,
             .dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,.buffer=tab_shot.buffer,.size=VK_WHOLE_SIZE};

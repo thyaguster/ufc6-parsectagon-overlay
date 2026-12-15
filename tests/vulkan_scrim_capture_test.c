@@ -131,10 +131,13 @@ int main(void){
     CapturePageFn page=(CapturePageFn)GetProcAddress(core,"MenuTestCapturePage");
     ToggleFn probe=(ToggleFn)GetProcAddress(core,"MenuTestStartupProbeEnable");
     if(!page||!probe||!screenshot||!screenshot_overlay)return 1;
+    /* Second pass: the overlay is drawn on its own thread and an unchanged menu is not uploaded again. */
+    int threaded=GetEnvironmentVariableW(L"UFC6_TEST_THREADED",NULL,0)>0,frames=threaded?63:3;
+    if(threaded){typedef void (*AsyncFn)(int);AsyncFn async=(AsyncFn)GetProcAddress(core,"MenuTestAsyncRaster");if(!async)return 1;async(1);}
     probe();
-    for(int frame=0;frame<3;++frame){
-        page(0,0,0,0);Sleep(150);
-        if(frame==0)screenshot();else screenshot_overlay();
+    for(int frame=0;frame<frames;++frame){
+        if(frame<3){page(0,0,0,0);Sleep(150);}else Sleep(8);
+        if(frame==0)screenshot();else if(frame<3)screenshot_overlay();
         MSG msg;while(PeekMessageW(&msg,NULL,0,0,PM_REMOVE)){TranslateMessage(&msg);DispatchMessageW(&msg);}
         uint32_t index;CHECK(AcquireNextImageKHR(device,swap,UINT64_MAX,acquire,VK_NULL_HANDLE,&index));
         CHECK(ResetCommandBuffer(cmd,0));VkCommandBufferBeginInfo bi={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};CHECK(BeginCommandBuffer(cmd,&bi));
@@ -152,10 +155,20 @@ int main(void){
         VkPipelineStageFlags stage=VK_PIPELINE_STAGE_TRANSFER_BIT;
         VkSubmitInfo submit={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.waitSemaphoreCount=1,.pWaitSemaphores=&acquire,.pWaitDstStageMask=&stage,.commandBufferCount=1,.pCommandBuffers=&cmd,.signalSemaphoreCount=1,.pSignalSemaphores=&ready};CHECK(QueueSubmit(queue,1,&submit,VK_NULL_HANDLE));
         VkPresentInfoKHR present={.sType=VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,.waitSemaphoreCount=1,.pWaitSemaphores=&ready,.swapchainCount=1,.pSwapchains=&swap,.pImageIndices=&index};CHECK(QueuePresentKHR(queue,&present));CHECK(DeviceWaitIdle(device));
+        if(frame>=3)continue;
         typedef void (*PathFn)(wchar_t*,int);
         PathFn path=(PathFn)GetProcAddress(core,"MenuTestScreenshotPath");
         wchar_t saved[32768],name[64];path(saved,32768);swprintf(name,64,L"scrim-capture-%d.png",frame);
         if(!saved[0]||!CopyFileW(saved,name,FALSE))return 1;
+    }
+    if(threaded){
+        typedef int (*CountFn)(void);HMODULE layer=GetModuleHandleW(L"ufc6_menu_layer.dll");
+        CountFn blend=layer?(CountFn)GetProcAddress(layer,"Ufc6LayerTestBlend"):NULL,skipped=layer?(CountFn)GetProcAddress(layer,"Ufc6LayerTestSkippedUploads"):NULL;
+        if(!blend||!skipped){puts("FAIL: layer test exports missing");return 1;}
+        int result=blend(),reused=skipped();printf("Frames checked on the GPU: %d good, %d bad; unchanged uploads skipped: %d\n",result&0xffff,result>>16,reused);
+        /* The pixel check expects the plain game image behind the menu, so it needs the backdrop off. */
+        int plain=GetPrivateProfileIntW(L"Menu",L"ScrimMode",1,test_settings)==0;
+        if(reused<30||(plain&&((result>>16)||(result&0xffff)<50)))return 1;
     }
     puts("PASS: captured clean and GPU-composited frames with concurrent startup probing.");
     DestroySemaphore(device,acquire,NULL);DestroySemaphore(device,ready,NULL);DestroyCommandPool(device,pool,NULL);

@@ -475,6 +475,14 @@ if ($Test) {
 }
 
 if ($Test) {
+    $rasterFixture = Join-Path $root ('.build/raster-ui-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $rasterFixture | Out-Null
+    Copy-Item -LiteralPath 'dist/quit_menu_test.dll' -Destination $rasterFixture
+    python tests/overlay_raster_test.py $rasterFixture
+    if ($LASTEXITCODE) { throw 'Overlay drawing thread test failed' }
+}
+
+if ($Test) {
     $decisionFixture = Join-Path $root ('.build/decision-ui-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $decisionFixture | Out-Null
     Copy-Item -LiteralPath 'dist/quit_menu_test.dll' -Destination $decisionFixture
