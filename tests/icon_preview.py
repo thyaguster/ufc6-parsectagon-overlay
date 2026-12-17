@@ -236,8 +236,8 @@ try:
             assert dll.MenuTestPage()==P.LOBBY_ACCOUNT,dll.MenuTestPage()
             render("parsectagon-account-preview.png")
             press(0x2000)
-            assert dll.MenuTestPage()==P.SETTINGS_HOME,dll.MenuTestPage()
-            print("PASS: account page renders without clipping and Back opens Settings.")
+            assert dll.MenuTestPage()==P.LOBBY and dll.MenuTestSelection()==6,dll.MenuTestPage()
+            print("PASS: account page renders without clipping and Back returns to the lobby.")
             raise SystemExit(0)
         if args.lobby_staged:
             render("parsectagon-staged-rooms.png")

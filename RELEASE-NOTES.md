@@ -1,3 +1,13 @@
+## v0.9.99 — 2026-12-17
+
+### Fixed
+- **Southpaw 0.4.12:** the controller no longer moves the game's menus while the overlay is open. Southpaw is still a manual installation; setup does not support it yet.
+- The Parsectagon account page goes back to where you opened it, the lobby or Settings.
+
+### Changed
+- GitHub builds and tests the overlay with the online lobby, like the public releases.
+- The version number is set only in `src/overlay_version.h`.
+
 ## v0.9.98 — 2026-12-17
 
 - **KytyPS5-UFC6 support:** setup replaces the older overlay bundled with [KytyPS5-UFC6 (Womack's fork)](https://github.com/Womack1127/KytyPS5-UFC6) and keeps a backup. Run setup again if a launcher update brings the old copy back. Close the game and launcher, select the fork's folder in setup, then enable **Settings > Game > Online mode (Parsectagon)** in its launcher. Credit to the KytyPS5-UFC6 project for the launcher-switch integration and its Fight speed shortcut changes.

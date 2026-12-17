@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## v0.9.99 — 2026-12-17
 
 ### Fixed
-- Southpaw 0.4.12: the controller no longer moves the game's menus while the overlay is open.
+- **Southpaw 0.4.12:** the controller no longer moves the game's menus while the overlay is open. Southpaw is still a manual installation; setup does not support it yet.
+- The Parsectagon account page goes back to where you opened it, the lobby or Settings.
 
 ### Changed
 - GitHub builds and tests the overlay with the online lobby, like the public releases.

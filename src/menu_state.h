@@ -37,7 +37,7 @@ enum { MENU_REPLACE_ONLINE_CHANGED=MENU_HOST_ROOM_PUBLISH+1, MENU_FIGHT_REPORT_O
 
 typedef struct {
     int visible,selection,armed,chord_latched,draining;
-    int lobby_room_count,lobby_region,lobby_rank,lobby_mode,online_takeover,lobby_columns,lobby_from_main;
+    int lobby_room_count,lobby_region,lobby_rank,lobby_mode,online_takeover,lobby_columns,lobby_from_main,account_from_lobby;
     int host_mode,host_region,host_preset,host_rounds,host_note_index;
     int playstation_icons,page;
     int auto_icons,detected_icons;
@@ -543,6 +543,12 @@ static int menu_tick(MenuState *s,uint32_t buttons,uint64_t now,int foreground) 
     if(s->draining&&!buttons)s->draining=0;
     return MENU_NONE;
 }
+/* The account page opens from the lobby and from Settings; go back to whichever it was. */
+static int menu_account_back(MenuState *s){
+    if(s->account_from_lobby){s->page=PAGE_LOBBY;s->selection=6+s->lobby_room_count;}
+    else{s->page=PAGE_SETTINGS_HOME;s->selection=5;}
+    s->armed=0;return MENU_CHANGED;
+}
 static int menu_execute_favorite_item(MenuState *s,int id){
     s->armed=0;
     switch(id){
@@ -666,7 +672,7 @@ static int menu_button(MenuState *s,uint32_t button,int down) {
         if(s->page==PAGE_GAME_ICONS){menu_return_setting(s,SETTING_GAME_ICONS);return MENU_CHANGED;}
         if(s->page==PAGE_CAREER_ADD){s->page=PAGE_CHEATS;s->selection=menu_career_row(s->career_kind);s->armed=0;return MENU_CHANGED;}
         if(s->page==PAGE_CHEATS){s->page=PAGE_MAIN;s->selection=MAIN_CHEATS;if(s->layout_style!=LAYOUT_CLASSIC){s->topbar_tab=TOPBAR_CHEATS;s->selection=0;}s->armed=0;return MENU_CHANGED;}
-        if(s->page==PAGE_LOBBY_ACCOUNT){s->page=PAGE_SETTINGS_HOME;s->selection=5;s->armed=0;return MENU_CHANGED;}
+        if(s->page==PAGE_LOBBY_ACCOUNT)return menu_account_back(s);
         if(s->page==PAGE_STREAM_PRESETS){s->page=PAGE_LOBBY_HOME;s->selection=5;s->armed=0;return MENU_CHANGED;}
         if(s->page==PAGE_HOST_FIGHT){s->page=PAGE_LOBBY_HOME;s->selection=s->host_mode?2:0;s->armed=0;return MENU_CHANGED;}
         if(s->page==PAGE_LOBBY){s->page=PAGE_LOBBY_HOME;s->selection=4;s->armed=0;return MENU_CHANGED;}
@@ -754,7 +760,7 @@ static int menu_button(MenuState *s,uint32_t button,int down) {
             }
             if(s->selection==refresh)return MENU_LOBBY_REFRESH;
             if(s->selection==export)return MENU_FIGHT_EXPORT;
-            if(s->selection==account){s->page=PAGE_LOBBY_ACCOUNT;s->selection=0;return MENU_CHANGED;}
+            if(s->selection==account){s->page=PAGE_LOBBY_ACCOUNT;s->selection=0;s->account_from_lobby=1;return MENU_CHANGED;}
             s->page=PAGE_LOBBY_HOME;s->selection=4;s->armed=0;return MENU_CHANGED;
         }
         if(button==PAD_LEFT||button==PAD_RIGHT){
@@ -790,7 +796,7 @@ static int menu_button(MenuState *s,uint32_t button,int down) {
     if(s->page==PAGE_LOBBY_ACCOUNT&&button==PAD_A){
         if(s->selection==0)return MENU_LOBBY_LINK;
         if(s->selection==1)return MENU_LOBBY_UNLINK;
-        s->page=PAGE_LOBBY;s->selection=6+s->lobby_room_count;return MENU_CHANGED;
+        return menu_account_back(s);
     }
     if(s->page==PAGE_MAIN&&s->layout_style!=LAYOUT_CLASSIC){
         if(button==PAD_Y){
@@ -1107,7 +1113,7 @@ static int menu_button(MenuState *s,uint32_t button,int down) {
             s->page=PAGE_MAIN;s->selection=MAIN_SETTINGS;
         }
         else if(s->selection==4){s->page=PAGE_PERFORMANCE;s->selection=0;s->armed=0;return MENU_PERFORMANCE_OPEN;}
-        else if(s->selection==5){s->page=PAGE_LOBBY_ACCOUNT;s->selection=0;}
+        else if(s->selection==5){s->page=PAGE_LOBBY_ACCOUNT;s->selection=0;s->account_from_lobby=0;}
         else {s->page=PAGE_APPEARANCE+s->selection;s->selection=0;}
         s->armed=0;return MENU_CHANGED;
     }

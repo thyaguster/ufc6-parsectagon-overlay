@@ -28,7 +28,7 @@
 
 ## Quick installation
 
-**v0.9.98 (2026-12-17):** [download the latest release](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/tag/v0.9.98) — adds KytyPS5-UFC6 support, configurable quick keys and controller combos, menu drawing on its own thread, 16-color keyboard/mouse icon packs, reliability fixes, and gameplay-option reporting for modified fights.
+**v0.9.99 (2026-12-17):** [download the latest release](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/tag/v0.9.99) — fixes controller input reaching the game menu on Southpaw 0.4.12. Since v0.9.97 the overlay also has KytyPS5-UFC6 support, configurable quick keys and controller combos, menu drawing on its own thread, 16-color keyboard/mouse icon packs, reliability fixes, and gameplay-option reporting for modified fights.
 
 1. [Download the latest installer](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/latest): **UFC6-Parsectagon-Overlay-Setup-*.exe**.
 2. Close **UFC 6**, **UFC 4**, and **PORTHEON**, run the installer, and select your **`PORTHEON\games`** folder (to auto-detect both games) or an individual **`PORTHEON\games\UFC6`** / **`PORTHEON\games\UFC4`** folder.

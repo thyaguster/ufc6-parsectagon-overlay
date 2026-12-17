@@ -326,7 +326,17 @@ int main(void) {
     assert(menu_rows(&s)==3);
     assert(menu_button(&s,PAD_A,1)==MENU_LOBBY_LINK);
     s.selection=1;assert(menu_button(&s,PAD_A,1)==MENU_LOBBY_UNLINK);
-    assert(menu_button(&s,PAD_B,1)==MENU_CHANGED&&s.page==PAGE_SETTINGS_HOME&&s.selection==5);
+    /* Opened from the lobby: B and the Back row both return to its Account button. */
+    assert(menu_button(&s,PAD_B,1)==MENU_CHANGED&&s.page==PAGE_LOBBY&&s.selection==8);
+    menu_tick(&s,0,13376,1);assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_LOBBY_ACCOUNT);
+    s.selection=2;menu_tick(&s,0,13376,1);assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_LOBBY&&s.selection==8);
+    /* Opened from Settings: both return to Settings. */
+    for(int back_row=0;back_row<2;++back_row){
+        s.page=PAGE_SETTINGS_HOME;s.selection=5;menu_tick(&s,0,13376,1);
+        assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_LOBBY_ACCOUNT);
+        s.selection=2;menu_tick(&s,0,13376,1);
+        assert(menu_button(&s,back_row?PAD_A:PAD_B,1)==MENU_CHANGED&&s.page==PAGE_SETTINGS_HOME&&s.selection==5);
+    }
     assert(menu_rows(&s)==7);
     menu_tick(&s,0,13377,1);
     s.selection=0;assert(menu_button(&s,PAD_A,1)==MENU_CHANGED&&s.page==PAGE_APPEARANCE);
