@@ -1,8 +1,17 @@
 # Changelog
 
-## Unreleased — Reliability fixes
+## v0.9.98 — 2026-12-17
 
-### Fixed
+- **KytyPS5-UFC6 support:** setup replaces the older overlay bundled with [KytyPS5-UFC6 (Womack's fork)](https://github.com/Womack1127/KytyPS5-UFC6) and keeps a backup. Run setup again if a launcher update brings the old copy back. Close the game and launcher, select the fork's folder in setup, then enable **Settings > Game > Online mode (Parsectagon)** in its launcher. Credit to the KytyPS5-UFC6 project for the launcher-switch integration and its Fight speed shortcut changes.
+- **Custom quick keys:** change quick-action keys, including controller combos, from the overlay; the Configurator also includes the quick keys.
+- **Menu drawing on its own thread:** using the menu no longer holds up the game's frames.
+- **16-color keyboard and mouse icon packs**, available in Text and Icons modes.
+- **Reliability fixes** for live tuning, settings and fight reports.
+- **Gameplay options in fight reports:** reports list the overlay options active during the fight, and Parsectagon marks uploaded fights with those options as modified.
+
+### Reliability, controls and setup
+
+#### Fixed
 - "Open Favorites first" works again: the menu opens on your favorites.
 - Camera panel, first-person view and keycap text is no longer cut off.
 - "Reset settings" also resets the live tuning options. Favorites and the lobby server are kept.
@@ -20,7 +29,7 @@
 - Modern settings pages no longer show part of a second title behind the top bar.
 - The Configurator can save when a key you chose earlier is also a default for another action.
 
-### Added
+#### Added
 - **KytyPS5-UFC6 support:** setup recognizes the copy of the overlay that this Kyty version includes, replaces it with the current one and keeps a backup. It never replaces a newer copy or another mod's files. Run setup again if a launcher update brings the older copy back.
 - In KytyPS5-UFC6 the overlay follows the launcher's Online mode switch, and Fight speed is F12 because F2 is the launcher's performance overlay. These changes come from the KytyPS5-UFC6 project.
 - Controller navigation now finds the engine's controller functions in KytyPS5-UFC6 v1.3 and later, including who is player 1 and player 2.
@@ -28,7 +37,7 @@
 - Keys you already assigned are kept. If one was also a quick key, that quick action starts unassigned.
 - Fight reports saved on this PC list the overlay options that were active during the fight, such as infinite stamina or a changed speed. With a linked account the list is uploaded too, and Parsectagon marks the fight as modified.
 
-### Changed
+#### Changed
 - The build tests no longer leave a Vulkan layer registered in Windows.
 - The menu is drawn on its own thread. Moving through it no longer holds up the game's frames.
 - An open menu that has not changed is no longer converted and uploaded again on every frame.
@@ -39,19 +48,19 @@
 - Icon packs credit KLPS as their creator.
 - Test fixtures read page numbers from `menu_state.h` and match the current menus.
 
-## Unreleased — Live tuning reliability & release checksums
+### Live tuning reliability and release checksums
 
-### Fixed
+#### Fixed
 - Blood & Gore, ruleset, AI style, doctor/referee stoppage and Hide Referee now rescan when only some game fields are recreated. Rescans are bounded when a field never appears.
 - The tuning scanner no longer reads or writes game memory directly, so memory freed during a scan cannot crash the game.
 - `package.ps1` writes `release/SHA256SUMS.txt`, which the in-app updater requires. Upload it with every release.
 
-### Added
+#### Added
 - Help text for these settings shows how many values were applied at the last check.
 
-## Unreleased — 16-Color Uniform Keyboard + Mouse Icon Packs
+### 16-color keyboard and mouse icon packs
 
-### Added
+#### Added
 - **16 Uniform Keycap Colors** across both `Text` and `Icons` modes in `keyboard_art.py` (`vendor/xbox-icons/keyboard_art.py` and `ufc4/src/ufc4_keyboard/keyboard_art.py`):
   - `white`, `pink`, `mint`, `coral`, `gold`, `cyan`, `orange`, `lavender`, `indigo`, `lime`, `peach`, `cream`, `crimson`, `teal`, `slate`, and `dark`.
   - Pack ID support for `keyboard-pc`, `keyboard-icons`, `keyboard-pc-<color>`, `keyboard-icons-<color>`, and legacy aliases (`keyboard-pink`, `keyboard-mint`, `kenney`, `letters`, `mint`, `pink`).
@@ -60,7 +69,7 @@
   - Replaced the 4-button keyboard preset row with `Text | Icons` mode buttons and a custom keycap color selector (`flex: 1.95; min-width: 88px`).
   - Added a right-aligned 2-column popover (`width: 232px`) with `15×15` SVG mini keycaps showing each color's exact cap/symbol palette and first letter.
 
-### Changed
+#### Changed
 - **`recolor_sprite` Flood-Fill & Mouse Highlight Handling**: Uses BFS flood-fill from exterior transparent pixels (`alpha < 40`) so interior symbol cutouts receive `sym_color` cleanly while preserving anti-aliased outer edges; mouse red highlights are preserved except on `coral` and `crimson`, where they override to `#181620` (`(24, 22, 32)`) for contrast.
 - **Standalone Tkinter Installer (`installer/ufc_icons_installer.py`)**: Updated keyboard preset normalization (`_normalize_kb_preset`), `Text | Icons` mode toggles, and color selection parity across UFC 2/3/4/5/6.
 - **Tests (`tests/test_icons_keyboard_selectors.py`)**: Expanded coverage for all 16 colors in `text` and `icons` modes, legacy theme aliases, cutout/mouse highlight recoloring, and WebView2 HTML/API integration.

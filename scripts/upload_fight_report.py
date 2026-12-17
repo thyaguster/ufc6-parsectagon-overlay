@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-USER_AGENT = "Parsectagon-UFC6-Overlay/0.9.97"
+USER_AGENT = "Parsectagon-UFC6-Overlay/0.9.98"
 
 
 class SameServerRedirects(HTTPRedirectHandler):

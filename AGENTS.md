@@ -22,9 +22,12 @@
    *(Never force-push or commit `.tools/`, `.deps/`, `.build/`, `release/`, or compiled `dist/*.dll` / `dist/*.exe` binaries.)*
 
 ## Build & Verification
-- **Overlay + manifests (public release mode disables Lobby):**
+
+Public releases must include the in-game online lobby. Build and package without `-NoLobby`; use that switch only for an explicitly requested offline/test build. Run the package tests; do not use `-SkipTests` for a public release. Preserve local changes in `dist/release.json` and `dist/diagnostics-components.json`: they retain hashes needed to recognize older installed versions.
+
+- **Overlay + manifests (public releases include the online lobby):**
   ```powershell
-  pwsh -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -NoLobby
+  pwsh -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
   ```
 - **Installer + unit/integration self-tests:**
   ```powershell
@@ -32,7 +35,7 @@
   ```
 - **Full release package (`.zip` + setup `.exe`):**
   ```powershell
-  pwsh -NoProfile -ExecutionPolicy Bypass -File .\package.ps1 -NoLobby
+  pwsh -NoProfile -ExecutionPolicy Bypass -File .\package.ps1
   ```
 - **UFC 4 local prototype:** run `pwsh -NoProfile -ExecutionPolicy Bypass -File .\ufc4\build.ps1`, then `python -m unittest discover -s ufc4\tests -p 'test_*.py'`. Its build outputs and game-derived research files remain ignored under `ufc4/dist/` and `ufc4/.build/`.
 

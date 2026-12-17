@@ -1,8 +1,9 @@
 param([switch]$NoLobby, [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
-# The tests load files that only a normal build creates, so a fresh checkout needs one first.
-if (-not $SkipTests -and -not (Test-Path -LiteralPath 'dist\ufc6_menu_layer.dll')) { & (Join-Path $PSScriptRoot 'build.ps1') -NoLobby:$NoLobby }
+# The tests run the real DLLs from dist, which only a normal build refreshes. Always build first,
+# or they check whatever an earlier build left there.
+if (-not $SkipTests) { & (Join-Path $PSScriptRoot 'build.ps1') -NoLobby:$NoLobby }
 if ($SkipTests) { Write-Warning 'Packaging without running the tests.' }
 else { & (Join-Path $PSScriptRoot 'build.ps1') -NoLobby:$NoLobby -Test }
 & (Join-Path $PSScriptRoot 'build.ps1') -NoLobby:$NoLobby

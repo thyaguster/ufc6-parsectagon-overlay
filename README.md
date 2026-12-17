@@ -20,14 +20,14 @@
 
 ## Quick installation
 
-**v0.9.97 (2026-12-07):** [download the latest release](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/tag/v0.9.97) — introduces Blood & Gore presets (`Off` to `Brutal`), No Doctor Stoppages, Ref-Cam & Ringside cameras, Live Camera FOV, Fight Ruleset presets (`Bare-Knuckle`, `Glass Cannon`, `Iron Chin`, `Rampage Slams`), AI Fight Style overrides (`Stand & Bang`, `Brawler`, `Dagestani`, `Sub Hunter`), Mario Yamasaki / Ref Stoppage modes, Hide Referee, Fight Speed (`0.50x`–`1.50x` via `F2`), Hide Game HUD (`F8`), Assist Prompt Speed, and FPV stability upgrades.
-
-![UFC 6 Parsectagon Overlay v0.9.97 Release Flyer](docs/flyers/v0.9.97-flyer.jpg)
+**v0.9.98 (2026-12-17):** [download the latest release](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/tag/v0.9.98) — adds KytyPS5-UFC6 support, configurable quick keys and controller combos, menu drawing on its own thread, 16-color keyboard/mouse icon packs, reliability fixes, and gameplay-option reporting for modified fights.
 
 1. [Download the latest installer](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/latest): **UFC6-Parsectagon-Overlay-Setup-*.exe**.
 2. Close **UFC 6**, **UFC 4**, and **PORTHEON**, run the installer, and select your **`PORTHEON\games`** folder (to auto-detect both games) or an individual **`PORTHEON\games\UFC6`** / **`PORTHEON\games\UFC4`** folder.
 3. Check **UFC 6** and/or **UFC 4** in the installer, click **Check**, then **Install / Update** once. For UFC 6, the installer handles both **Original / Parsec (`bin`)** and **PS5 Pro / DLSS (`novo`)** when present; for UFC 4, it installs the shared overlay, controller prompt patcher, fight-report watcher, DLC & vanity unlocker, and Online menu Parsectagon takeover (see [UFC 4 details](ufc4/README.md)).
 4. Launch UFC 6 or UFC 4 normally. Hold **LB + RB + Menu/Start** for ~800 ms, press **Guide**, or press **F10** to open the overlay.
+
+> **KytyPS5-UFC6 (Womack's fork):** Close the game and launcher, run setup, and select the [fork's folder](https://github.com/Womack1127/KytyPS5-UFC6) containing `UFC6-Launcher.exe` and `kyty_emulator.exe`. Install / Update, then turn on **Settings > Game > Online mode (Parsectagon)** in the fork's launcher. Setup replaces its older bundled overlay and keeps a backup; run setup again if a launcher update restores the old copy.
 
 > **After a PORTHEON update:** If a PORTHEON update overwrites overlay files, run the installer and click **Repair / Reinstall** to restore the selected games while keeping your settings, screenshots, and backups (`ufc6_pthread_original.dll` / `ufc4-overlay-backup`).
 
