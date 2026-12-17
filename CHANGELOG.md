@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.9.100 — 2026-12-17
+
+### Added
+- **Debug log**, off by default, for finding out why the overlay does not work on an emulator it does not know. Turn it on in the Configurator under **Support report...**, or with `DebugLog=1` under `[Menu]` in `ufc6-quit-menu.ini`, and start the game. It writes `ufc6-overlay-debug.log` beside the game.
+- When the overlay does not recognize an emulator, the normal log names the program, its version and file hash, and says which controller functions were found.
+- Support reports work for KytyPS5-UFC6, Southpaw and other emulator folders that contain the overlay, and include the debug log.
+
 ## v0.9.99 — 2026-12-17
 
 ### Fixed

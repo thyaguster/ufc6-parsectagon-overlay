@@ -18,7 +18,11 @@
 #include "photo_effects.h"
 #include <objbase.h>
 #include "overlay_layout.h"
-#include "log_file.h"
+#if OVERLAY_GAME!=6
+#define DEBUG_LOG_SETTINGS L"ufc4-quit-menu.ini"
+#define DEBUG_LOG_FILE L"ufc4-overlay-debug.log"
+#endif
+#include "debug_log.h"
 
 #define MENU_W 570
 #define MENU_H 372
@@ -153,7 +157,27 @@ static Device devices[MAX_DEVICES];
 static void log_line(const char *line) {
     wchar_t path[MAX_PATH];GetModuleFileNameW(self,path,MAX_PATH);
     wchar_t *s=wcsrchr(path,L'\\');if(!s)return;lstrcpyW(s+1,LAYER_LOG);
-    log_file_append(path,line);
+    log_file_append(path,line);debug_log_write("vulkan",line);
+}
+/* The layer can be registered for every Vulkan program on the PC. Only describe programs that are
+ * installed in the overlay's own folder. */
+static int program_is_beside_layer(void){
+    wchar_t program[MAX_PATH],layer[MAX_PATH];
+    DWORD a=GetModuleFileNameW(NULL,program,MAX_PATH),b=GetModuleFileNameW(self,layer,MAX_PATH);
+    if(!a||!b||a>=MAX_PATH||b>=MAX_PATH)return 0;
+    wchar_t *p=wcsrchr(program,L'\\'),*l=wcsrchr(layer,L'\\');if(!p||!l)return 0;
+    *p=*l=0;return !lstrcmpiW(program,layer);
+}
+static BOOL CALLBACK start_debug_log(PINIT_ONCE once,PVOID parameter,PVOID *context){
+    (void)once;(void)parameter;(void)context;
+    if(program_is_beside_layer())debug_log_start(self);
+    return TRUE;
+}
+/* Presents call bind_menu every frame, so each reason is written once. */
+static void bind_failed(const char *reason,DWORD error){
+    static const char *volatile previous;
+    if(InterlockedExchangePointer((void *volatile *)&previous,(void *)reason)==(void *)reason)return;
+    debug_logf("vulkan","Overlay not connected: %s (error %lu)",reason,(unsigned long)error);
 }
 static Device *device_for(void *handle) {
     if(!handle)return NULL;
@@ -179,10 +203,16 @@ static void bind_menu(void) {
     wchar_t *exe_slash=wcsrchr(executable,L'\\');if(!exe_slash)return;
     const wchar_t *exe_name=exe_slash+1;
     int generic=!lstrcmpiW(exe_name,L"southpaw.exe")||!lstrcmpiW(exe_name,L"kyty_emulator.exe");
-    if(lstrcmpiW(exe_name,L"UFC 6.exe")&&lstrcmpiW(exe_name,L"UFC 6 Parsec.exe")&&lstrcmpiW(exe_name,L"UFC 6 novo.exe")&&!generic)return;
+    if(lstrcmpiW(exe_name,L"UFC 6.exe")&&lstrcmpiW(exe_name,L"UFC 6 Parsec.exe")&&lstrcmpiW(exe_name,L"UFC 6 novo.exe")&&!generic){
+        static volatile LONG reported;
+        if(!InterlockedExchange(&reported,1)&&program_is_beside_layer()){
+            char line[200];snprintf(line,sizeof(line),"Overlay not shown: %.80ls is not a game program it knows.",exe_name);log_line(line);
+        }
+        return;
+    }
     /* Southpaw's launcher and engine share an executable. A launcher Vulkan
      * probe must not bind the game overlay; wait for its visible SDL window. */
-    if(generic){BOOL game_window=FALSE;EnumWindows(find_generic_game_window,(LPARAM)&game_window);if(!game_window)return;}
+    if(generic){BOOL game_window=FALSE;EnumWindows(find_generic_game_window,(LPARAM)&game_window);if(!game_window){bind_failed("no visible SDL game window yet",0);return;}}
     /* A launcher can probe Vulkan with inherited layer settings. Never load
      * controller hooks into that launcher or any other process. */
     wchar_t path[MAX_PATH];
@@ -201,7 +231,7 @@ static void bind_menu(void) {
 #endif
     HMODULE core=GetModuleHandleW(path);
     if(!core)core=LoadLibraryExW(path,NULL,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if(!core)return;
+    if(!core){bind_failed("the overlay core could not be loaded",GetLastError());return;}
     render_menu=(RenderFn)GetProcAddress(core,CORE_EXPORT("RenderMenu"));
     menu_extent=(ExtentFn)GetProcAddress(core,CORE_EXPORT("MenuExtent"));
     overlay_position=(ExtentFn)GetProcAddress(core,CORE_EXPORT("OverlayPosition"));
@@ -369,6 +399,12 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
     if(s&&(overlay_x>s->extent.width-menu_width||overlay_y>s->extent.height-menu_height)){overlay_x=(s->extent.width-menu_width)/2;overlay_y=(s->extent.height-menu_height)/2;}
     uint32_t menu_bytes=menu_width*menu_height*4;
     int draw=s&&menu_width&&menu_height&&menu_width<=s->extent.width&&menu_height<=s->extent.height&&render_menu(NULL,0);
+    if(debug_log_on()){
+        static const char *previous;
+        const char *state=!s?"unknown swapchain":!s->supported?"unsupported swapchain":s->failed?"swapchain setup failed":
+            index>=s->count?"image index out of range":family==UINT32_MAX?"presenting on an unknown queue":"ready to draw";
+        if(state!=previous){previous=state;debug_logf("vulkan","Presenting: %s, queue family=%u flags=0x%x",state,family,family<64?(unsigned)d->family_flags[family]:0u);}
+    }
     if(!s||!s->supported||s->failed||index>=s->count||family==UINT32_MAX||(!draw&&!readback&&!fx&&!tab_probe)){
         if(capture&&screenshot_result)screenshot_result(FALSE);
         ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);
@@ -581,7 +617,11 @@ static VkResult VKAPI_CALL menu_create_swap(VkDevice device,const VkSwapchainCre
         create.imageUsage|=VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     if(have_caps&&(caps.supportedUsageFlags&VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))create.imageUsage|=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     if(have_caps&&(caps.supportedUsageFlags&VK_IMAGE_USAGE_TRANSFER_DST_BIT)&&!(info->flags&VK_SWAPCHAIN_CREATE_PROTECTED_BIT_KHR))create.imageUsage|=VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    VkResult result=d->CreateSwapchainKHR(device,&create,alloc,out);if(result!=VK_SUCCESS)return result;
+    VkResult result=d->CreateSwapchainKHR(device,&create,alloc,out);
+    debug_logf("vulkan","Swapchain: result=%d %ux%u format=%d usage=0x%x requested=0x%x surface_usage=0x%x images>=%u layers=%u present_mode=%d flags=0x%x",result,
+        info->imageExtent.width,info->imageExtent.height,info->imageFormat,(unsigned)create.imageUsage,(unsigned)info->imageUsage,
+        have_caps?(unsigned)caps.supportedUsageFlags:0u,info->minImageCount,info->imageArrayLayers,info->presentMode,(unsigned)info->flags);
+    if(result!=VK_SUCCESS)return result;
     AcquireSRWLockExclusive(&guard);
     for(int i=0;i<MAX_SWAPS;++i)if(!d->swaps[i].swap){
         Swap *s=&d->swaps[i];s->swap=*out;s->extent=info->imageExtent;s->format=info->imageFormat;
@@ -638,7 +678,14 @@ static VkResult VKAPI_CALL menu_create_device(VkPhysicalDevice physical,const Vk
     PFN_vkGetDeviceProcAddr gdpa=link->u.pLayerInfo->pfnNextGetDeviceProcAddr;
     link->u.pLayerInfo=link->u.pLayerInfo->pNext;
     PFN_vkCreateDevice create=(PFN_vkCreateDevice)gipa(instance,"vkCreateDevice");
-    VkResult result=create(physical,info,alloc,out);if(result!=VK_SUCCESS)return result;
+    VkResult result=create(physical,info,alloc,out);
+    if(debug_log_on()){
+        VkPhysicalDeviceProperties gpu={0};PFN_vkGetPhysicalDeviceProperties describe=(PFN_vkGetPhysicalDeviceProperties)gipa(instance,"vkGetPhysicalDeviceProperties");
+        if(describe)describe(physical,&gpu);
+        debug_logf("vulkan","Device: result=%d gpu=%.100s vendor=0x%x driver=0x%x api=%u.%u.%u extensions=%u queues=%u",result,gpu.deviceName,gpu.vendorID,gpu.driverVersion,
+            VK_VERSION_MAJOR(gpu.apiVersion),VK_VERSION_MINOR(gpu.apiVersion),VK_VERSION_PATCH(gpu.apiVersion),info->enabledExtensionCount,info->queueCreateInfoCount);
+    }
+    if(result!=VK_SUCCESS)return result;
     Device *d=NULL;for(int i=0;i<MAX_DEVICES;++i)if(!devices[i].device){d=&devices[i];break;}
     if(!d){((PFN_vkDestroyDevice)gdpa(*out,"vkDestroyDevice"))(*out,alloc);return VK_ERROR_TOO_MANY_OBJECTS;}
     d->device=*out;d->key=*(void **)*out;d->gdpa=gdpa;d->set_data=set_data;d->physical=physical;
@@ -651,6 +698,7 @@ static VkResult VKAPI_CALL menu_create_device(VkPhysicalDevice physical,const Vk
     log_line("Vulkan device dispatch captured.");return result;
 }
 static VkResult VKAPI_CALL menu_create_instance(const VkInstanceCreateInfo *info,const VkAllocationCallbacks *alloc,VkInstance *out){
+    static INIT_ONCE debug_once=INIT_ONCE_STATIC_INIT;InitOnceExecuteOnce(&debug_once,start_debug_log,NULL,NULL);
     bind_menu(); /* Explicit core path, outside DllMain; system VERSION.dll may already be loaded. */
     VkLayerInstanceCreateInfo *link=(VkLayerInstanceCreateInfo *)info->pNext;
     while(link&&(link->sType!=VK_STRUCTURE_TYPE_LOADER_INSTANCE_CREATE_INFO||link->function!=VK_LAYER_LINK_INFO))link=(VkLayerInstanceCreateInfo *)link->pNext;
@@ -658,7 +706,10 @@ static VkResult VKAPI_CALL menu_create_instance(const VkInstanceCreateInfo *info
     next_gipa=link->u.pLayerInfo->pfnNextGetInstanceProcAddr;next_phys=link->u.pLayerInfo->pfnNextGetPhysicalDeviceProcAddr;
     link->u.pLayerInfo=link->u.pLayerInfo->pNext;
     PFN_vkCreateInstance create=(PFN_vkCreateInstance)next_gipa(VK_NULL_HANDLE,"vkCreateInstance");
-    VkResult result=create(info,alloc,out);if(result==VK_SUCCESS){instance=*out;log_line("Vulkan menu layer attached to game instance.");}return result;
+    VkResult result=create(info,alloc,out);
+    debug_logf("vulkan","Instance: result=%d api=0x%x engine=%.60s layers=%u extensions=%u",result,info->pApplicationInfo?info->pApplicationInfo->apiVersion:0u,
+        info->pApplicationInfo&&info->pApplicationInfo->pEngineName?info->pApplicationInfo->pEngineName:"none",info->enabledLayerCount,info->enabledExtensionCount);
+    if(result==VK_SUCCESS){instance=*out;log_line("Vulkan menu layer attached to game instance.");}return result;
 }
 static void VKAPI_CALL menu_destroy_instance(VkInstance inst,const VkAllocationCallbacks *alloc){
     ((PFN_vkDestroyInstance)next_gipa(inst,"vkDestroyInstance"))(inst,alloc);instance=VK_NULL_HANDLE;

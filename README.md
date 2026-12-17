@@ -28,7 +28,7 @@
 
 ## Quick installation
 
-**v0.9.99 (2026-12-17):** [download the latest release](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/tag/v0.9.99) — fixes controller input reaching the game menu on Southpaw 0.4.12. Since v0.9.97 the overlay also has KytyPS5-UFC6 support, configurable quick keys and controller combos, menu drawing on its own thread, 16-color keyboard/mouse icon packs, reliability fixes, and gameplay-option reporting for modified fights.
+**v0.9.100 (2026-12-17):** [download the latest release](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/tag/v0.9.100) — adds an optional debug log and support reports for emulators the overlay does not recognize. v0.9.99 fixed controller input reaching the game menu on Southpaw 0.4.12. Since v0.9.97 the overlay also has KytyPS5-UFC6 support, configurable quick keys and controller combos, menu drawing on its own thread, 16-color keyboard/mouse icon packs, reliability fixes, and gameplay-option reporting for modified fights.
 
 1. [Download the latest installer](https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/latest): **UFC6-Parsectagon-Overlay-Setup-*.exe**.
 2. Close **UFC 6**, **UFC 4**, and **PORTHEON**, run the installer, and select your **`PORTHEON\games`** folder (to auto-detect both games) or an individual **`PORTHEON\games\UFC6`** / **`PORTHEON\games\UFC4`** folder.
@@ -39,7 +39,9 @@
 
 > **After a PORTHEON update:** If a PORTHEON update overwrites overlay files, run the installer and click **Repair / Reinstall** to restore the selected games while keeping your settings, screenshots, and backups (`ufc6_pthread_original.dll` / `ufc4-overlay-backup`).
 
-**Support report:** Open **Export support report...** in setup or from the overlay. One ZIP contains separate component checks and bounded logs for both `bin` and `novo` when present. New reports are saved in `Documents/UFC 6 Parsectagon Overlay/SupportReports`; older reports remain in the previous folder.
+**Support report:** Open **Export support report...** in setup or from the overlay. One ZIP contains separate component checks and bounded logs for both `bin` and `novo` when present. New reports are saved in `Documents/UFC 6 Parsectagon Overlay/SupportReports`; older reports remain in the previous folder. Reports also work for KytyPS5-UFC6, Southpaw and other emulator folders that contain the overlay.
+
+**Debug log:** If the overlay does not work on your emulator, open `ufc6_menu_config.exe` in the game folder, choose **Support report...** and turn on **Debug log**. You can also add `DebugLog=1` under `[Menu]` in `ufc6-quit-menu.ini`. Start the game, repeat the problem, close the game, then export a support report. The log is `ufc6-overlay-debug.log` beside the game, at most about 4 MB. It contains program names, windows, loaded modules, graphics and controller state, but no account keys, launch arguments or folder paths.
 
 > **Upgrading from `ufc6-actions-overlay`:** `ufc6-parsectagon-overlay` is the direct successor to [ufc6-actions-overlay](https://github.com/thyaguster/ufc6-actions-overlay) and shares the same verified engine hooks, controller-icon patcher, Photo Mode, Replay controls, and Career/Live cheats. Keep `ufc6_pthread_original.dll` intact in `bin\`.
 

@@ -35,13 +35,24 @@ namespace UFC6OverlaySetup {
      Require(zip.GetEntry("logs/bin/ufc6-quit-menu.log")!=null&&zip.GetEntry("logs/novo/ufc6-quit-menu.log")!=null,"Both engines need distinct log paths.");
      using(var reader=new StreamReader(zip.GetEntry("report.json").Open())){string json=reader.ReadToEnd();Require(json.Contains("\"engine\":\"bin\"")&&json.Contains("\"engine\":\"novo\"")&&json.Contains("\"missingEngines\":[]"),"Both engine snapshots must be present regardless of selected folder.");}
     }
+    string other=Path.Combine(root,"other fork");Directory.CreateDirectory(other);
+    bool unrelated=false;try{Diagnostics.Export(other,destination,"test");}catch(IOException){unrelated=true;}
+    Require(unrelated,"A folder without a game or the overlay must be refused.");
+    foreach(string name in new[]{"newfork.exe","version.dll","ufc6_menu_layer.dll","ufc6_menu_config.exe"})File.WriteAllText(Path.Combine(other,name),"fixture "+name);
+    File.WriteAllText(Path.Combine(other,"ufc6-quit-menu.log"),"Unrecognized engine: program=newfork.exe\n");
+    File.WriteAllText(Path.Combine(other,"ufc6-overlay-debug.log"),"debug marker D:\\PrivateName\\newfork.exe\n");
+    using(var zip=ZipFile.OpenRead(Diagnostics.Export(other,destination,"test"))){
+     Require(zip.Entries.Count==5&&zip.GetEntry("logs/other/ufc6-overlay-debug.log")!=null,"Another emulator's report must include its debug log.");
+     string all="";foreach(var e in zip.Entries)using(var reader=new StreamReader(e.Open()))all+=reader.ReadToEnd();
+     Require(all.Contains("\"name\":\"newfork.exe\"")&&all.Contains("\"unrecognizedEngine\":true")&&all.Contains("debug marker")&&!all.Contains("PrivateName"),"The report must name the unknown engine without private paths.");
+    }
     bool rootRejected=false;try{Diagnostics.Export(bin,game,"test");}catch(IOException){rootRejected=true;}
     Require(rootRejected,"Reports must not be written at the game root.");
     bool rejected=false;try{Diagnostics.Export(bin,Path.Combine(bin,"_SaveData","reports"),"test");}catch(IOException){rejected=true;}
     Require(rejected&&!Directory.Exists(Path.Combine(bin,"_SaveData","reports")),"Reports must not be written inside game or save folders.");
     Require(!Directory.GetFiles(destination,"*.partial").Any(),"Completed reports must leave no partial file.");
     Require(Diagnostics.Redact(@"failure at \\PrivateServer\PrivateShare\file").Contains("[network path]"),"Network paths must be redacted.");
-    return "PASS: both-engine diagnostics, distinct bounded logs, allowlist, path redaction, missing logs/components, distinct verified archives, save/argument exclusion and game-folder write rejection.";
+    return "PASS: both-engine and unknown-fork diagnostics, debug log, distinct bounded logs, allowlist, path redaction, missing logs/components, distinct verified archives, save/argument exclusion and game-folder write rejection.";
    }finally{if(!Path.GetFullPath(root).StartsWith(Path.GetFullPath(Path.GetTempPath()),StringComparison.OrdinalIgnoreCase))throw new IOException("Unsafe fixture path.");Directory.Delete(root,true);}
   }
  }

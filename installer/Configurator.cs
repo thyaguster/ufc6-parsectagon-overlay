@@ -185,6 +185,15 @@ namespace UFC6OverlaySetup {
         public static bool IsUfc4Folder(string folder) {
             return !string.IsNullOrEmpty(folder) && File.Exists(Path.Combine(folder, "sacredfire-game.exe"));
         }
+        // Any other Kyty build or fork where the overlay was installed by hand.
+        public static bool HasOverlay(string folder) {
+            return File.Exists(Path.Combine(folder, "version.dll")) && File.Exists(Path.Combine(folder, "ufc6_menu_layer.dll"));
+        }
+        // Read by the overlay when the game starts. See src/debug_log.h.
+        public static bool DebugLog(string folder) { return GetPrivateProfileIntW("Menu", "DebugLog", 0, ConfigIniPath(folder)) == 1; }
+        public static void SetDebugLog(string folder, bool on) {
+            foreach (string target in TargetFolders(folder)) Write(ConfigIniPath(target), "Menu", "DebugLog", on ? "1" : "0");
+        }
         static string ConfigIniPath(string folder) {
             if (IsUfc4Folder(folder)) {
                 string u4 = Path.Combine(folder, "ufc4-quit-menu.ini");
@@ -203,7 +212,7 @@ namespace UFC6OverlaySetup {
                 else if (!File.Exists(Path.Combine(folder, "UFC 6 novo.exe")) && File.Exists(Path.Combine(folder, "novo", "UFC 6 novo.exe"))) folder = Path.Combine(folder, "novo");
             }
             if (!File.Exists(Path.Combine(folder, "UFC 6.exe")) && !File.Exists(Path.Combine(folder, "UFC 6 novo.exe")) &&
-                !File.Exists(Path.Combine(folder, "kyty_emulator.exe")) && !File.Exists(Path.Combine(folder, "sacredfire-game.exe")))
+                !File.Exists(Path.Combine(folder, "kyty_emulator.exe")) && !File.Exists(Path.Combine(folder, "sacredfire-game.exe")) && !HasOverlay(folder))
                 throw new IOException("Game or Kyty engine was not found.");
             return folder;
         }
@@ -451,6 +460,18 @@ namespace UFC6OverlaySetup {
                 if (OverlayConfig.Load(fork).Keybinds[11] != 0x71) throw new InvalidOperationException("Plain Kyty must keep F2 for fight speed.");
                 File.WriteAllText(Path.Combine(fork, "UFC6-Launcher.exe"), "fixture");
                 if (OverlayConfig.Load(fork).Keybinds[11] != 0x7B) throw new InvalidOperationException("KytyPS5-UFC6 must use F12 for fight speed.");
+                string other = Path.Combine(root, "other-fork"), otherIni = Path.Combine(other, "ufc6-quit-menu.ini");
+                Directory.CreateDirectory(other);
+                bool refused = false; try { OverlayConfig.NormalizeFolder(other); } catch (IOException) { refused = true; }
+                if (!refused) throw new InvalidOperationException("A folder without a game or the overlay must be refused.");
+                File.WriteAllText(Path.Combine(other, "version.dll"), "fixture"); File.WriteAllText(Path.Combine(other, "ufc6_menu_layer.dll"), "fixture");
+                if (OverlayConfig.DebugLog(other)) throw new InvalidOperationException("The debug log must be off by default.");
+                OverlayConfig.SetDebugLog(other, true); OverlayConfig.Load(other).SaveToFolder(other);
+                if (!OverlayConfig.DebugLog(other) || !File.ReadAllText(otherIni).Contains("DebugLog=1")) throw new InvalidOperationException("Saving other settings must keep the debug log on.");
+                OverlayConfig.SetDebugLog(other, false);
+                if (OverlayConfig.DebugLog(other)) throw new InvalidOperationException("The debug log did not turn off.");
+                OverlayConfig.SetDebugLog(root, true);
+                if (!OverlayConfig.DebugLog(bin) || !OverlayConfig.DebugLog(novo)) throw new InvalidOperationException("The debug log must be set for both engines.");
                 upgraded.SaveToFolder(novo);
                 if (loadedBin.FpvFovDeg != 105 || Math.Abs(loadedBin.FpvPitchDeg - (-4.5f)) > 0.05f)
                     throw new InvalidOperationException("FPV INI round-trip failed.");

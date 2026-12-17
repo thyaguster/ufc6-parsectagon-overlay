@@ -14,6 +14,7 @@ namespace UFC6OverlaySetup {
  public static class Diagnostics {
   public static readonly string[] Files={"UFC 6.exe","UFC 6 Parsec.exe","UFC 6 novo.exe","version.dll","libwinpthread-1.dll","winmm.dll","ufc6_pthread_original.dll","ufc6_menu_layer.dll","ufc6_menu_layer.json","ufc6_menu_restart.exe","ufc6_menu_icons.exe","ufc6_menu_config.exe"};
   static readonly string[] Logs={"ufc6-quit-menu.log","ufc6-quit-menu-vulkan.log"};
+  const string DebugLogFile="ufc6-overlay-debug.log"; // Only present when someone turned it on.
   const int MaxLog=512*1024;
   static Dictionary<string,string> Expected(){using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("diagnostics-components.json")){if(stream==null)return new Dictionary<string,string>();using(var reader=new StreamReader(stream))return new JavaScriptSerializer().Deserialize<Dictionary<string,string>>(reader.ReadToEnd().TrimStart('\ufeff'));}}
 
@@ -22,9 +23,12 @@ namespace UFC6OverlaySetup {
    path=Path.GetFullPath(path);
    if(!File.Exists(Path.Combine(path,"UFC 6.exe"))&&File.Exists(Path.Combine(path,"bin","UFC 6.exe")))path=Path.Combine(path,"bin");
    else if(!File.Exists(Path.Combine(path,"UFC 6.exe"))&&!File.Exists(Path.Combine(path,"UFC 6 novo.exe"))&&File.Exists(Path.Combine(path,"novo","UFC 6 novo.exe")))path=Path.Combine(path,"novo");
-   if(!Directory.Exists(path)||Linked(path)||(!File.Exists(Path.Combine(path,"UFC 6.exe"))&&!File.Exists(Path.Combine(path,"UFC 6 novo.exe"))))throw new IOException("Choose PORTHEON's UFC6, bin, or novo game folder.");
+   if(!Directory.Exists(path)||Linked(path)||(!Portheon(path)&&!OverlayConfig.HasOverlay(path)&&!File.Exists(Path.Combine(path,"kyty_emulator.exe"))))throw new IOException("Choose PORTHEON's UFC6, bin, or novo game folder, or another emulator folder with the overlay in it.");
    return path;
   }
+  static bool Portheon(string path){return File.Exists(Path.Combine(path,"UFC 6.exe"))||File.Exists(Path.Combine(path,"UFC 6 novo.exe"));}
+  // Programs in another emulator's folder. Their names and hashes tell which fork it is.
+  static string[] Programs(string folder){return Directory.GetFiles(folder,"*.exe").Select(Path.GetFileName).Where(n=>!n.StartsWith("ufc6_menu_",StringComparison.OrdinalIgnoreCase)).OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).Take(12).ToArray();}
   public static string Redact(string value){
    value=Regex.Replace(value,@"(?i)\b[A-Z]:[\\/][^\r\n""<>|]*","[path]");
    value=Regex.Replace(value,@"\\\\[^\r\n""<>|]+","[network path]");
@@ -60,9 +64,9 @@ namespace UFC6OverlaySetup {
     }
    }catch(Exception e){return "Log unavailable: "+e.GetType().Name+"\n";}
   }
-  static List<object> Processes(string folder,int requestedPid){
+  static List<object> Processes(string folder,int requestedPid,string[] names){
    var found=new List<object>();
-   foreach(string name in new[]{"UFC 6","UFC 6 Parsec","UFC 6 novo"})foreach(var process in Process.GetProcessesByName(name))using(process){
+   foreach(string name in names)foreach(var process in Process.GetProcessesByName(name))using(process){
     try{
      if(!string.Equals(Path.GetDirectoryName(process.MainModule.FileName),folder,StringComparison.OrdinalIgnoreCase))continue;
      var modules=new List<string>();
@@ -99,25 +103,30 @@ namespace UFC6OverlaySetup {
    Directory.CreateDirectory(destination);
    if(Linked(destination))throw new IOException("Choose a real support-report folder.");
    var engines=new List<object>();var allLogs=new Dictionary<string,string>();var foundNames=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-   foreach(string name in new[]{"bin","novo"}){
-    string current=Path.Combine(root,name),exe=name=="bin"?"UFC 6.exe":"UFC 6 novo.exe";
-    if(!File.Exists(Path.Combine(current,exe)))continue;
+   bool portheon=Portheon(folder);
+   foreach(string name in portheon?new[]{"bin","novo"}:new[]{"other"}){
+    string current=portheon?Path.Combine(root,name):folder,exe=name=="bin"?"UFC 6.exe":"UFC 6 novo.exe";
+    if(portheon&&!File.Exists(Path.Combine(current,exe)))continue;
+    string[] programs=portheon?new string[0]:Programs(current);
+    var files=portheon?Files:programs.Concat(Files.Skip(3)).ToArray();
+    var processes=portheon?new[]{"UFC 6","UFC 6 Parsec","UFC 6 novo"}:programs.Select(Path.GetFileNameWithoutExtension).ToArray();
     if(Linked(current))throw new IOException("A game engine folder is linked. Report was not created.");
     foundNames.Add(name);
     var logs=Logs.ToDictionary(n=>n,n=>Tail(current,n));
+    if(File.Exists(Path.Combine(current,DebugLogFile)))logs.Add(DebugLogFile,Tail(current,DebugLogFile));
     foreach(var log in logs)allLogs.Add(name+"/"+log.Key,log.Value);
     string coreLog=logs[Logs[0]],vulkanLog=logs[Logs[1]];
     engines.Add(new{
-     engine=name,files=Files.Select(n=>FileInfo(current,n)).ToList(),processes=Processes(current,pid),vulkanLoaderEvidence=LoaderMessages(current),
-     logEvidence=new{note="Logs can contain previous sessions; runtime snapshot is from the export request.",coreLoaded=coreLog.Contains("loaded inside engine process"),controllerHooks=coreLog.Contains("Controller hooks installed"),layerAttached=vulkanLog.Contains("Vulkan menu layer attached"),swapchainReady=vulkanLog.Contains("Swapchain menu resources ready"),frameDrawn=vulkanLog.Contains("Menu drawn directly into")}
+     engine=name,files=files.Select(n=>FileInfo(current,n)).ToList(),processes=Processes(current,pid,processes),debugLog=logs.ContainsKey(DebugLogFile),vulkanLoaderEvidence=LoaderMessages(current),
+     logEvidence=new{note="Logs can contain previous sessions; runtime snapshot is from the export request.",coreLoaded=coreLog.Contains("loaded inside engine process"),controllerHooks=coreLog.Contains("Controller hooks installed"),unrecognizedEngine=coreLog.Contains("Unrecognized engine"),layerAttached=vulkanLog.Contains("Vulkan menu layer attached"),swapchainReady=vulkanLog.Contains("Swapchain menu resources ready"),frameDrawn=vulkanLog.Contains("Menu drawn directly into")}
     });
    }
    if(engines.Count==0)throw new IOException("No UFC 6 engine folders were found.");
    var report=new {
     format=2,createdUtc=DateTime.UtcNow.ToString("o"),reporterVersion=version,windows=Environment.OSVersion.VersionString,is64BitOS=Environment.Is64BitOperatingSystem,
     runtimeSnapshot=new{rendererAtExport=renderer,requestedProcessId=pid},
-    engines=engines,missingEngines=new[]{"bin","novo"}.Where(name=>!foundNames.Contains(name)).ToArray(),
-    privacy="Only component fingerprints, selected runtime/module information, bounded overlay logs and filtered Vulkan-loader messages. Paths are redacted. No saves, screenshots, launcher arguments, account names or game content are collected."
+    engines=engines,missingEngines=portheon?new[]{"bin","novo"}.Where(name=>!foundNames.Contains(name)).ToArray():new string[0],
+    privacy="Only component fingerprints, selected runtime/module information, bounded overlay logs (including the debug log when it was turned on) and filtered Vulkan-loader messages. Paths are redacted. No saves, screenshots, launcher arguments, account names or game content are collected."
    };
    string token=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,8);
    string output=Path.Combine(destination,"UFC6-support-"+token+".zip"),temp=output+".partial";

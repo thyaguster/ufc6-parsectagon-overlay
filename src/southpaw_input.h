@@ -7,12 +7,15 @@ static inline int southpaw_input_is_host(void){return 0;}
 static inline int southpaw_input_install(void){return 0;}
 static inline void southpaw_input_block(int enabled){(void)enabled;}
 static inline uint32_t southpaw_input_masks(void){return 0;}
+static inline void southpaw_input_describe(void (*line)(const char *)){(void)line;}
 #else
 int southpaw_input_is_host(void);
 /* 0: another host, 1: verified hooks installed, -1: unsupported Southpaw build. */
 int southpaw_input_install(void);
 void southpaw_input_block(int enabled);
 uint32_t southpaw_input_masks(void);
+/* Reports how the two pad functions were searched for and how they start. Call before installing. */
+void southpaw_input_describe(void (*line)(const char *));
 #endif
 #ifdef SOUTHPAW_INPUT_TEST
 typedef int (__attribute__((sysv_abi)) *SouthpawReadState)(int,void*);

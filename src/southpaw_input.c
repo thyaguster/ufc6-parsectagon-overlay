@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <wchar.h>
+#include <stdio.h>
 #include "exact_hooks.h"
 #include "southpaw_input.h"
 
@@ -40,6 +41,8 @@ int southpaw_input_is_host(void){
     const wchar_t *leaf=wcsrchr(path,L'\\');leaf=leaf?leaf+1:path;
     return !lstrcmpiW(leaf,L"southpaw.exe");
 }
+static const unsigned char state_nid[]={0x48,0xb8,'Y','n','d','g','X','q','Q','V'};
+static const unsigned char read_nid[]={0x48,0xb8,'q','1','c','H','N','f','G','y'};
 static unsigned char *find_nid_callback(unsigned char *text,size_t text_size,const unsigned char *nid,size_t nid_len){
     unsigned char *found=NULL;
     if(text_size<nid_len+0x120)return NULL;
@@ -77,8 +80,6 @@ static int find_pad(unsigned char *text,size_t text_size,SouthpawPad *pad){
     static const unsigned char read_old_tail[]={0x48,0x29,0xc4,0x48,0x8d,0xac,0x24,0x80,0,0,0,0x48,0xc7,0x85,0xc0,0x15,0,0,0xfe,0xff,0xff,0xff};
     static const unsigned char read_new[]={0x55,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0xb8,0x38,0x16,0,0,0xe8};
     static const unsigned char read_new_tail[]={0x48,0x29,0xc4,0x41,0x89,0xd6,0x48,0x8b,0x05};
-    static const unsigned char state_nid[]={0x48,0xb8,'Y','n','d','g','X','q','Q','V'};
-    static const unsigned char read_nid[]={0x48,0xb8,'q','1','c','H','N','f','G','y'};
     unsigned char *state=find_nid_callback(text,text_size,state_nid,sizeof(state_nid));
     unsigned char *read=find_nid_callback(text,text_size,read_nid,sizeof(read_nid));
     if(!state||!read)return 0;
@@ -90,22 +91,37 @@ static int find_pad(unsigned char *text,size_t text_size,SouthpawPad *pad){
     else return 0;
     return 1;
 }
-int southpaw_input_install(void){
-    if(!southpaw_input_is_host())return 0;
+static unsigned char *host_text(size_t *size){
     unsigned char *base=(unsigned char*)GetModuleHandleW(NULL);
     const IMAGE_DOS_HEADER *dos=(const IMAGE_DOS_HEADER*)base;
-    if(dos->e_magic!=IMAGE_DOS_SIGNATURE||dos->e_lfanew<=0||dos->e_lfanew>0x1000)return -1;
+    if(dos->e_magic!=IMAGE_DOS_SIGNATURE||dos->e_lfanew<=0||dos->e_lfanew>0x1000)return NULL;
     const IMAGE_NT_HEADERS64 *nt=(const IMAGE_NT_HEADERS64*)(base+dos->e_lfanew);
-    if(nt->Signature!=IMAGE_NT_SIGNATURE||nt->FileHeader.Machine!=IMAGE_FILE_MACHINE_AMD64)return -1;
-    unsigned char *text=NULL;size_t text_size=0;
+    if(nt->Signature!=IMAGE_NT_SIGNATURE||nt->FileHeader.Machine!=IMAGE_FILE_MACHINE_AMD64)return NULL;
     const IMAGE_SECTION_HEADER *sec=IMAGE_FIRST_SECTION(nt);
-    for(unsigned i=0;i<nt->FileHeader.NumberOfSections;++i){
+    for(unsigned i=0;i<nt->FileHeader.NumberOfSections;++i)
         if(!memcmp(sec[i].Name,".text",5)&&(sec[i].Characteristics&IMAGE_SCN_MEM_EXECUTE)){
-            text=base+sec[i].VirtualAddress;
-            text_size=sec[i].Misc.VirtualSize;
-            break;
+            *size=sec[i].Misc.VirtualSize;return base+sec[i].VirtualAddress;
         }
-    }
+    return NULL;
+}
+static void describe_pad(const char *name,unsigned char *text,size_t size,const unsigned char *nid,size_t nid_len,void (*line)(const char *)){
+    char out[300];unsigned registrations=0;
+    for(size_t i=0;i+nid_len<=size;++i)if(text[i]==nid[0]&&!memcmp(text+i,nid,nid_len))++registrations;
+    unsigned char *start=find_nid_callback(text,size,nid,nid_len);
+    if(!start){snprintf(out,sizeof(out),"%s: registrations=%u (1 expected), function not found",name,registrations);line(out);return;}
+    int used=snprintf(out,sizeof(out),"%s: registrations=%u text offset=0x%llx starts",name,registrations,(unsigned long long)(start-text));
+    for(int i=0;i<48;++i)used+=snprintf(out+used,sizeof(out)-(size_t)used," %02x",start[i]);
+    line(out);
+}
+void southpaw_input_describe(void (*line)(const char *)){
+    size_t size=0;unsigned char *text=host_text(&size);
+    if(!text||size<0x1000){line("no usable .text section");return;}
+    describe_pad("pad state",text,size,state_nid,sizeof(state_nid),line);
+    describe_pad("pad read",text,size,read_nid,sizeof(read_nid),line);
+}
+int southpaw_input_install(void){
+    if(!southpaw_input_is_host())return 0;
+    size_t text_size=0;unsigned char *text=host_text(&text_size);
     SouthpawPad pad;
     if(!text||text_size<0x1000||!find_pad(text,text_size,&pad))return -1;
     unsigned char state_start[32],read_start[32];

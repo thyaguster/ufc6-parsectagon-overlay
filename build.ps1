@@ -315,6 +315,10 @@ if ($Test) {
     if ($LASTEXITCODE) { throw 'Log rotation test compilation failed' }
     & .\.build\log_file_test.exe
     if ($LASTEXITCODE) { throw 'Log rotation test failed' }
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror tests/debug_log_test.c -ladvapi32 -o .build/debug_log_test.exe
+    if ($LASTEXITCODE) { throw 'Debug log test compilation failed' }
+    & .\.build\debug_log_test.exe
+    if ($LASTEXITCODE) { throw 'Debug log test failed' }
     python tests/upload_fight_report_test.py
     if ($LASTEXITCODE) { throw 'Fight report upload test failed' }
     & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror tests/exact_hooks_test.c src/exact_hooks.c -o .build/exact_hooks_test.exe
@@ -381,13 +385,23 @@ if ($Test) {
         & (Join-Path $fork 'kyty_emulator.exe')
         if ($LASTEXITCODE) { throw 'The overlay must start when Online mode is on' }
     } finally { $env:KYTY_PARSECTAGON = $onlineMode }
+    # A program the overlay has never seen must still be described in the logs.
+    $unknown = Join-Path $root '.build/unknown-fork'
+    New-Item -ItemType Directory -Force -Path $unknown | Out-Null
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -municode -Ivendor/vulkan-headers/include tests/unknown_fork_test.c -o (Join-Path $unknown 'newfork.exe')
+    if ($LASTEXITCODE) { throw 'Unknown fork fixture compilation failed' }
+    Copy-Item -LiteralPath 'dist/winmm.dll','dist/version.dll','dist/ufc6_menu_layer.dll','dist/ufc6_menu_layer.json' -Destination $unknown -Force
+    foreach ($mode in 'normal', 'debug') {
+        & (Join-Path $unknown 'newfork.exe') $mode
+        if ($LASTEXITCODE) { throw "Unknown fork test failed ($mode)" }
+    }
     # The fixtures run the real overlay, which registers its layer for every Vulkan program. Take that back.
     $layers = 'SOFTWARE\Khronos\Vulkan\ImplicitLayers'
     $forkRegistered = $false
     foreach ($hive in 'HKCU:', 'HKLM:') {
         if (-not (Test-Path -LiteralPath "$hive\$layers")) { continue }
         $names = (Get-Item -LiteralPath "$hive\$layers").Property
-        foreach ($folder in (Join-Path $root '.build\new-engine-smoke'), (Join-Path $root '.build\kyty-fork')) {
+        foreach ($folder in (Join-Path $root '.build\new-engine-smoke'), (Join-Path $root '.build\kyty-fork'), (Join-Path $root '.build\unknown-fork')) {
             $name = Join-Path $folder 'ufc6_menu_layer.json'
             if ($names -notcontains $name) { continue }
             if ($folder -like '*kyty-fork') { $forkRegistered = $true }

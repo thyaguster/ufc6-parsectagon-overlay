@@ -23,6 +23,11 @@
 #include "lobby_bridge.h"
 #include "fight_report_export.h"
 #include "log_file.h"
+#ifdef UFC4_OVERLAY
+#define DEBUG_LOG_SETTINGS L"ufc4-quit-menu.ini"
+#define DEBUG_LOG_FILE L"ufc4-overlay-debug.log"
+#endif
+#include "debug_log.h"
 #include "overlay_widget.h"
 #include "restart_client.h"
 #include "avatar_readback.h"
@@ -67,6 +72,7 @@ static int bare_knuckle_last_state=-1;
 #if !defined(QUIT_MENU_TEST) && !defined(UFC4_OVERLAY)
 #define UFC6_ENGINE_COMPAT_IMPL
 #include "engine_fingerprint.h"
+#include "engine_report.h"
 #else
 int engine_fingerprint(void){return 0;}
 static EngineKytyLayout engine_kyty_layout(void){EngineKytyLayout none={0};return none;}
@@ -491,7 +497,7 @@ static int input_redirected(void){
     return gamebar_input_redirected();
 }
 
-static void log_line(const char *line) {log_file_append(log_path,line);}
+static void log_line(const char *line) {log_file_append(log_path,line);debug_log_write("overlay",line);}
 /* Bounded lifecycle records preserve the original log lines for support tools. */
 static void log_timeline(const char *event){
  SYSTEMTIME utc;GetSystemTime(&utc);
@@ -761,6 +767,7 @@ static BOOL CALLBACK find_window(HWND w, LPARAM unused) {
     }
     return TRUE;
 }
+#include "debug_details.h"
 static HFONT render_font(HFONT f){int role=f==font_title?0:f==font_small?2:f==font_stat_label?3:f==font_stat_value?4:1;HFONT scaled=font_sets[frame_font_index][role];return scaled?scaled:f;}
 static void text(HDC dc, HFONT f, const wchar_t *str, RECT r, COLORREF color, UINT flags) {
     flags|=DT_NOPREFIX;
@@ -1677,10 +1684,13 @@ static DWORD WINAPI worker(void *unused) {
 #else
     log_line("UFC6 quit menu loaded inside engine process.");
 #endif
+    if(!test_mode&&debug_log_start(instance))debug_session();
     log_line("Overlay build " UFC6_OVERLAY_VERSION ".");
     if(!test_mode)renderer_startup_status();
     if (!test_mode) progression_notice_prime_engine();
-    if (!test_mode && !install_hooks()) {
+    int engine_known=test_mode||install_hooks();
+    if(!test_mode&&!southpaw_input_is_host())debug_engine_start(engine_known);
+    if (!engine_known) {
         wchar_t host_path[MAX_PATH];
         const wchar_t *leaf = NULL;
         if (GetModuleFileNameW(NULL, host_path, MAX_PATH)) {
@@ -1734,9 +1744,17 @@ static DWORD WINAPI worker(void *unused) {
     menu.training_multiplier_index=training_setting==2?1:training_setting==5?2:training_setting==10?3:0;
     int move_xp_setting=GetPrivateProfileIntW(L"Menu",L"MoveXpMultiplier",1,settings_path);
     menu.move_xp_multiplier_index=move_xp_setting==2?1:move_xp_setting==5?2:move_xp_setting==10?3:0;
-    while (!game_window) { EnumWindows(find_window, 0); Sleep(100); }
+    for(unsigned tries=0;!game_window;++tries){
+        EnumWindows(find_window, 0);if(game_window)break;
+        if(!test_mode&&tries==600)log_line("Still waiting for the game window. This is normal in a launcher.");
+        if(tries==50||(tries&&tries%600==0&&tries<=6000))debug_windows();
+        Sleep(100);
+    }
     if(!test_mode){
+        debug_window("Game window",game_window);debug_modules();
+        if(southpaw_input_is_host())southpaw_input_describe(debug_southpaw_line);
         int input=southpaw_input_install();
+        if(southpaw_input_is_host())debug_engine_start(input>0);
         if(input<0)log_line("Southpaw input hook unavailable for this build; continuing without controller pass-through blocking.");
         else if(input>0)log_line("Southpaw: verified SysV pad-read input capture installed.");
     }
@@ -1870,6 +1888,7 @@ static DWORD WINAPI worker(void *unused) {
                 LeaveCriticalSection(&lock);
             }
             tick();
+            debug_state();
         } else if (msg.message == WM_MENU_ACTION) {
             if (msg.wParam == MENU_OPEN) { position_overlay(); log_line("Menu opened.");log_timeline("tools_opened"); }
             else if (msg.wParam == MENU_RESUME) { ShowWindow(overlay, SW_HIDE); log_line("Resume selected."); }
@@ -2236,7 +2255,10 @@ BOOL WINAPI DllMain(HINSTANCE dll, DWORD reason, LPVOID reserved) {
         DisableThreadLibraryCalls(dll);
 #ifndef QUIT_MENU_TEST
 #ifndef UFC4_OVERLAY
-        if(kyty_fork_overlay_off())return TRUE;
+        if(kyty_fork_overlay_off()){
+            if(debug_log_start(dll))debug_log_write("overlay","Overlay is off: Online mode (Parsectagon) is turned off in UFC6-Launcher.");
+            return TRUE;
+        }
         overlay_bootstrap(dll);
 #endif
         HANDLE h = CreateThread(NULL,0,worker,NULL,0,NULL);
