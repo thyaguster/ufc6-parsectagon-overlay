@@ -3,7 +3,8 @@
 #include <windows.h>
 #include <stddef.h>
 
-/* Only for checked, position-independent prologues. No automatic relocation. */
+/* Only for checked, position-independent prologues. One exception for install_exact_hooks: the last
+ * copied instruction may be `mov rax,[rip+disp32]`, which the trampoline loads by absolute address. */
 typedef struct {
     unsigned char *target;
     void *detour;

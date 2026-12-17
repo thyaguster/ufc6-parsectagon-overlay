@@ -48,8 +48,16 @@ static int install_hooks(ExactHook *hooks, size_t count, unsigned char *relays, 
             int32_t delta=(int32_t)distance;patches[i][0]=0xe9;memcpy(patches[i]+1,&delta,4);continue;
         }
         unsigned char *slot = stubs + i * SLOT_SIZE;
-        memcpy(slot, hooks[i].target, hooks[i].length);
-        jump(slot + hooks[i].length, hooks[i].target + hooks[i].length);
+        unsigned char *end = hooks[i].target + hooks[i].length;
+        size_t copied = hooks[i].length;
+        memcpy(slot, hooks[i].target, copied);
+        if (end[-7] == 0x48 && end[-6] == 0x8b && end[-5] == 0x05) {
+            int32_t offset;memcpy(&offset, end - 4, 4);
+            uintptr_t address = (uintptr_t)end + (intptr_t)offset;
+            slot[copied - 7] = 0x48; slot[copied - 6] = 0xa1; /* mov rax,[absolute address] */
+            memcpy(slot + copied - 5, &address, sizeof(address)); copied += 3;
+        }
+        jump(slot + copied, end);
         memset(patches[i], 0x90, sizeof(patches[i]));
         jump(patches[i], hooks[i].detour);
         *hooks[i].original = slot;

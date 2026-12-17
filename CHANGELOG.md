@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- Southpaw 0.4.12: the controller no longer moves the game's menus while the overlay is open.
+
 ### Changed
 - GitHub builds and tests the overlay with the online lobby, like the public releases.
 - The version number is set only in `src/overlay_version.h`.

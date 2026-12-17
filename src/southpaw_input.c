@@ -60,6 +60,36 @@ static unsigned char *find_nid_callback(unsigned char *text,size_t text_size,con
     }
     return NULL;
 }
+/* Both pad functions and how much of each start the trampoline must copy. Two known layouts:
+ * 0.4.11 and older: both starts are position independent.
+ * 0.4.12:           the state function loads a global inside the first 14 bytes (see exact_hooks.h).
+ * Packets have the same 120-byte layout in both. */
+typedef struct {unsigned char *state,*read;size_t state_len,read_len;} SouthpawPad;
+static int find_pad(unsigned char *text,size_t text_size,SouthpawPad *pad){
+    /* push rbp; push r15..r12; push rbx; sub rsp,0x88; lea rbp,[rsp+0x80]; mov qword [rbp],-2 */
+    static const unsigned char state_old[]={0x55,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x81,0xec,0x88,0,0,0,
+        0x48,0x8d,0xac,0x24,0x80,0,0,0,0x48,0xc7,0x45,0,0xfe,0xff,0xff,0xff};
+    /* push rbp; push r15; push r14; push rbx; sub rsp,0x88; mov rax,[rip+x] | test rax,rax; jne */
+    static const unsigned char state_new[]={0x55,0x41,0x57,0x41,0x56,0x53,0x48,0x81,0xec,0x88,0,0,0,0x48,0x8b,0x05};
+    static const unsigned char state_new_tail[]={0x48,0x85,0xc0,0x0f,0x85};
+    /* push rbp; push r15..r12; push rbx; mov eax,frame | call stack probe | sub rsp,rax ... */
+    static const unsigned char read_old[]={0x55,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0xb8,0x48,0x16,0,0,0xe8};
+    static const unsigned char read_old_tail[]={0x48,0x29,0xc4,0x48,0x8d,0xac,0x24,0x80,0,0,0,0x48,0xc7,0x85,0xc0,0x15,0,0,0xfe,0xff,0xff,0xff};
+    static const unsigned char read_new[]={0x55,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0xb8,0x38,0x16,0,0,0xe8};
+    static const unsigned char read_new_tail[]={0x48,0x29,0xc4,0x41,0x89,0xd6,0x48,0x8b,0x05};
+    static const unsigned char state_nid[]={0x48,0xb8,'Y','n','d','g','X','q','Q','V'};
+    static const unsigned char read_nid[]={0x48,0xb8,'q','1','c','H','N','f','G','y'};
+    unsigned char *state=find_nid_callback(text,text_size,state_nid,sizeof(state_nid));
+    unsigned char *read=find_nid_callback(text,text_size,read_nid,sizeof(read_nid));
+    if(!state||!read)return 0;
+    if(!memcmp(state,state_old,sizeof(state_old))&&!memcmp(read,read_old,sizeof(read_old))&&!memcmp(read+20,read_old_tail,sizeof(read_old_tail)))
+        *pad=(SouthpawPad){state,read,17,15};
+    else if(!memcmp(state,state_new,sizeof(state_new))&&!memcmp(state+20,state_new_tail,sizeof(state_new_tail))&&
+            !memcmp(read,read_new,sizeof(read_new))&&!memcmp(read+20,read_new_tail,sizeof(read_new_tail)))
+        *pad=(SouthpawPad){state,read,20,15};
+    else return 0;
+    return 1;
+}
 int southpaw_input_install(void){
     if(!southpaw_input_is_host())return 0;
     unsigned char *base=(unsigned char*)GetModuleHandleW(NULL);
@@ -67,15 +97,6 @@ int southpaw_input_install(void){
     if(dos->e_magic!=IMAGE_DOS_SIGNATURE||dos->e_lfanew<=0||dos->e_lfanew>0x1000)return -1;
     const IMAGE_NT_HEADERS64 *nt=(const IMAGE_NT_HEADERS64*)(base+dos->e_lfanew);
     if(nt->Signature!=IMAGE_NT_SIGNATURE||nt->FileHeader.Machine!=IMAGE_FILE_MACHINE_AMD64)return -1;
-    /* Position-independent prologues before any RIP-relative operand:
-     * state (17 bytes): push rbp; push r15..r12; push rbx; sub rsp, 0x88
-     * read  (15 bytes): push rbp; push r15..r12; push rbx; mov eax, 0x1648 */
-    static const unsigned char state_pro[]={0x55,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x81,0xec,0x88,0,0,0};
-    static const unsigned char state_tail[]={0x48,0x8d,0xac,0x24,0x80,0,0,0,0x48,0xc7,0x45,0,0xfe,0xff,0xff,0xff};
-    static const unsigned char read_pro[]={0x55,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0xb8,0x48,0x16,0,0};
-    static const unsigned char read_tail[]={0x48,0x29,0xc4,0x48,0x8d,0xac,0x24,0x80,0,0,0,0x48,0xc7,0x85,0xc0,0x15,0,0,0xfe,0xff,0xff,0xff};
-    static const unsigned char state_nid[]={0x48,0xb8,'Y','n','d','g','X','q','Q','V'};
-    static const unsigned char read_nid[]={0x48,0xb8,'q','1','c','H','N','f','G','y'};
     unsigned char *text=NULL;size_t text_size=0;
     const IMAGE_SECTION_HEADER *sec=IMAGE_FIRST_SECTION(nt);
     for(unsigned i=0;i<nt->FileHeader.NumberOfSections;++i){
@@ -85,15 +106,13 @@ int southpaw_input_install(void){
             break;
         }
     }
-    if(!text||text_size<0x1000)return -1;
-    unsigned char *state_fn=find_nid_callback(text,text_size,state_nid,sizeof(state_nid));
-    unsigned char *read_fn=find_nid_callback(text,text_size,read_nid,sizeof(read_nid));
-    if(!state_fn||!read_fn)return -1;
-    if(memcmp(state_fn,state_pro,sizeof(state_pro))||memcmp(state_fn+17,state_tail,sizeof(state_tail))||
-       memcmp(read_fn,read_pro,sizeof(read_pro))||read_fn[15]!=0xe8||memcmp(read_fn+20,read_tail,sizeof(read_tail)))return -1;
+    SouthpawPad pad;
+    if(!text||text_size<0x1000||!find_pad(text,text_size,&pad))return -1;
+    unsigned char state_start[32],read_start[32];
+    memcpy(state_start,pad.state,pad.state_len);memcpy(read_start,pad.read,pad.read_len);
     ExactHook hooks[]={
-        {state_fn,captured_state,(void**)&original_state,state_pro,sizeof(state_pro)},
-        {read_fn,captured_read,(void**)&original_read,read_pro,sizeof(read_pro)}
+        {pad.state,captured_state,(void**)&original_state,state_start,pad.state_len},
+        {pad.read,captured_read,(void**)&original_read,read_start,pad.read_len}
     };
     const char *error=NULL;
     return install_exact_hooks(hooks,2,&error)?1:-1;
@@ -102,4 +121,8 @@ int southpaw_input_install(void){
 void southpaw_input_test_originals(SouthpawReadState state,SouthpawRead read){original_state=state;original_read=read;}
 int southpaw_input_test_state(int handle,void *data){return captured_state(handle,data);}
 int southpaw_input_test_read(int handle,void *data,int count){return captured_read(handle,data,count);}
+int southpaw_input_test_find(void *text,size_t size,size_t *state,size_t *read){
+    SouthpawPad pad;if(!find_pad(text,size,&pad))return 0;
+    *state=(size_t)(pad.state-(unsigned char*)text);*read=(size_t)(pad.read-(unsigned char*)text);return (int)pad.state_len;
+}
 #endif

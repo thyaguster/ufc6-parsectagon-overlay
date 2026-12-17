@@ -22,7 +22,21 @@ static DWORD WINAPI stress(void *p) {
         }
     return 0;
 }
+static int loads(void *c,int id,int a,int b){(void)c;(void)id;(void)a;(void)b;return 0;}
+/* push rbx x7; mov rax,[rip+x]; pop rbx x7; ret - the copied load must still read its own global. */
+static void rip_load(void){
+    unsigned char *code=VirtualAlloc(NULL,4096,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE);assert(code);
+    memset(code,0x53,7);code[7]=0x48;code[8]=0x8b;code[9]=0x05;int32_t offset=0x100-14;memcpy(code+10,&offset,4);
+    memset(code+14,0x5b,7);code[21]=0xc3;uint64_t value=0x1122334455667788ULL;memcpy(code+0x100,&value,8);
+    unsigned char expected[14];memcpy(expected,code,14);uint64_t (*original)(void)=NULL;const char *error;
+    DWORD old;assert(VirtualProtect(code,4096,PAGE_EXECUTE_READWRITE,&old));
+    ExactHook hook={code,(void*)loads,(void**)&original,expected,14};
+    assert(install_exact_hooks(&hook,1,&error));
+    assert(original()==value);value=42;memcpy(code+0x100,&value,8);assert(original()==42);
+    assert(((uint64_t (*)(void))code)()!=42);
+}
 int main(void) {
+    rip_load();
     static const unsigned char p0[]={0x55,0x41,0x56,0x56,0x57,0x53,0x48,0x81,0xec,0xd0,0,0,0,0x48,0x8d,0xac,0x24,0x80,0,0,0};
     static const unsigned char p1[]={0x55,0x41,0x57,0x41,0x56,0x41,0x54,0x56,0x57,0x53,0x48,0x81,0xec,0xd0,0,0,0,0x48,0x8d,0xac,0x24,0x80,0,0,0};
     static const unsigned char p2[]={0x55,0x56,0x57,0x48,0x83,0xec,0x30,0x48,0x8d,0x6c,0x24,0x30,0x48,0xc7,0x45,0xf8,0xfe,0xff,0xff,0xff};
