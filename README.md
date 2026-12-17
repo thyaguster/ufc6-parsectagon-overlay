@@ -3,6 +3,14 @@
 <h1 align="center">UFC 6 Parsectagon Overlay</h1>
 
 <p align="center">
+  <a href="https://github.com/thyaguster/ufc6-parsectagon-overlay/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/thyaguster/ufc6-parsectagon-overlay?style=for-the-badge&amp;logo=github&amp;label=release&amp;labelColor=161b22&amp;color=e63946"></a>
+  <a href="https://github.com/thyaguster/ufc6-parsectagon-overlay/releases"><img alt="Total release downloads" src="https://img.shields.io/github/downloads/thyaguster/ufc6-parsectagon-overlay/total?style=for-the-badge&amp;label=total%20downloads&amp;labelColor=161b22&amp;color=22c55e"></a>
+  <a href="https://github.com/thyaguster/ufc6-parsectagon-overlay/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/thyaguster/ufc6-parsectagon-overlay?style=for-the-badge&amp;label=stars&amp;labelColor=161b22&amp;color=facc15"></a>
+  <a href="https://github.com/thyaguster/ufc6-parsectagon-overlay/forks"><img alt="GitHub forks" src="https://img.shields.io/github/forks/thyaguster/ufc6-parsectagon-overlay?style=for-the-badge&amp;label=forks&amp;labelColor=161b22&amp;color=38bdf8"></a>
+  <a href="https://github.com/thyaguster/ufc6-parsectagon-overlay/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/thyaguster/ufc6-parsectagon-overlay?style=for-the-badge&amp;label=license&amp;labelColor=161b22&amp;color=a78bfa"></a>
+</p>
+
+<p align="center">
   Modern multi-layout Vulkan in-frame overlay for <strong>EA SPORTS UFC 6</strong> &amp; <strong>EA SPORTS UFC 4</strong> (PORTHEON / Kyty).<br>
   Replaces <a href="https://github.com/thyaguster/ufc6-actions-overlay">ufc6-actions-overlay</a> with a redesigned UI, 1-click presets, Parsectagon Lobby integration, and multiple layout modes.
 </p>
