@@ -26,7 +26,7 @@ try {
     if (Test-Path -LiteralPath $klpsZip) { $optionalIconData += "--add-data=$klpsZip;." }
     & python -m PyInstaller --onefile --noconfirm --clean --exclude-module numpy --exclude-module PIL._avif --name ufc4_keycap_sync --paths src --paths src/ufc4_keyboard "--add-data=$font;ufc4_keyboard/keyboard-art/font" "--add-data=$kenneyZip;ufc4_keyboard/keyboard-art" "--add-data=$tail;." @optionalIconData --distpath dist --workpath (Join-Path $PSScriptRoot '.build/ufc4-keycap') --specpath (Join-Path $PSScriptRoot '.build') src/ufc4_keycap_sync.py
     if ($LASTEXITCODE) { throw 'UFC 4 keyboard sync helper build failed' }
-    & python -m PyInstaller --onefile --noconfirm --clean --console --exclude-module numpy --exclude-module PIL._avif --name ufc4_fight_report_watcher --paths tools --paths ../scripts --distpath dist --workpath (Join-Path $PSScriptRoot '.build/ufc4-reports') --specpath (Join-Path $PSScriptRoot '.build') tools/watch_fight_reports.py
+    & python -m PyInstaller --onefile --noconfirm --clean --console --exclude-module numpy --exclude-module PIL._avif --name ufc4_fight_report_watcher --paths tools --paths ../scripts "--add-data=$(Join-Path $PSScriptRoot '../src/overlay_version.h');." --distpath dist --workpath (Join-Path $PSScriptRoot '.build/ufc4-reports') --specpath (Join-Path $PSScriptRoot '.build') tools/watch_fight_reports.py
     if ($LASTEXITCODE) { throw 'UFC 4 fight-report watcher build failed' }
     Write-Host 'Built UFC 4 overlay prototype in dist.'
 }

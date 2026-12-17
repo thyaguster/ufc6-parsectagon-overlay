@@ -40,6 +40,7 @@ Public releases must include the in-game online lobby. Build and package without
 - **UFC 4 local prototype:** run `pwsh -NoProfile -ExecutionPolicy Bypass -File .\ufc4\build.ps1`, then `python -m unittest discover -s ufc4\tests -p 'test_*.py'`. Its build outputs and game-derived research files remain ignored under `ufc4/dist/` and `ufc4/.build/`.
 
 ## Key Invariants
+- **Version number:** change it only in `src/overlay_version.h`. The builds copy it into the manifest, setup, Configurator and upload helpers (`overlay-version.ps1`). The README and changelog still name each release by hand.
 - **Overlay drawing (`src/overlay_raster.h`):** one thread draws, and the present thread only copies the newest finished frame. Never draw or wait on the present thread. Anything that changes how the menu looks must be part of `menu_raster_signature`, or the screen keeps the old picture. Fixtures draw directly unless they call `MenuTestAsyncRaster(1)`.
 - **Shared Vulkan layer:** `src/vulkan_menu_layer.c` serves every game through `OVERLAY_GAME` (6, 4 or 3). Run `python tests/run_scrim_capture_gpu.py` after changing it; it needs a real GPU, so GitHub cannot run it.
 - **`src/quit_menu.c` parts:** `menu_lobby_draw.h`, `menu_layouts_draw.h`, `menu_pages_draw.h`, `overlay_presentation.h`, `menu_shortcuts.h` and `menu_test_exports.h` are included once by `quit_menu.c` and share its state.

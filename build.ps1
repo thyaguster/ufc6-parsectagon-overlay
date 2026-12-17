@@ -7,6 +7,7 @@ if (-not (Test-Path -LiteralPath $compiler)) { throw 'Install the local compiler
 New-Item -ItemType Directory -Force -Path 'dist', '.build' | Out-Null
 $env:ZIG_GLOBAL_CACHE_DIR = Join-Path $root '.build\zig-global'
 $env:ZIG_LOCAL_CACHE_DIR = Join-Path $root '.build\zig-local'
+$overlayVersion = & (Join-Path $root 'overlay-version.ps1')
 # The committed manifest records the last shipped payload fingerprints. Carry
 # them forward so future GitHub builds can upgrade existing helper EXEs too.
 $previousRelease = $null
@@ -37,7 +38,7 @@ if ($LASTEXITCODE) { throw 'New-engine startup bridge compilation failed' }
 if (-not $Test) {
     # The overlay passes arguments to this helper, so an older build must not ship beside a newer DLL.
     $iconsHelper = Get-Item -LiteralPath 'dist/ufc6_menu_icons.exe' -ErrorAction Ignore
-    $iconsSources = @(Get-Item -LiteralPath 'src/game_icons_helper.py', 'build-icons.ps1') + @(Get-ChildItem -Path 'scripts', 'vendor/xbox-icons' -Recurse -File | Where-Object { $_.FullName -notmatch '__pycache__' })
+    $iconsSources = @(Get-Item -LiteralPath 'src/game_icons_helper.py', 'src/overlay_version.h', 'build-icons.ps1') + @(Get-ChildItem -Path 'scripts', 'vendor/xbox-icons' -Recurse -File | Where-Object { $_.FullName -notmatch '__pycache__' })
     if (-not $iconsHelper -or ($iconsSources | Where-Object { $_.LastWriteTimeUtc -gt $iconsHelper.LastWriteTimeUtc })) { & (Join-Path $root 'build-icons.ps1'); if ($LASTEXITCODE) { throw 'Icons helper build failed' } }
     & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror -shared -Ivendor/vulkan-headers/include src/vulkan_menu_layer.c src/screenshot_png.c src/screenshot_folder.c src/vulkan_layer.def -lkernel32 -luser32 -lole32 -lwindowscodecs -luuid -lshell32 -o dist/ufc6_menu_layer.dll
     if ($LASTEXITCODE) { throw 'Vulkan layer compilation failed' }
@@ -51,7 +52,7 @@ if (-not $Test) {
         & (Join-Path $root 'ufc3\build.ps1'); if ($LASTEXITCODE) { throw 'UFC 3 build failed' }
     }
     $manifest = [ordered]@{
-        version = '0.9.98'
+        version = $overlayVersion
         parsec_engine_sha256 = 'd65bb89742d4fbaa6d57fde7a97eab7ed34ff4e6b5b0ae2213d6476d19c7c049'
         engine_revision = '3309ab23f'
         engine_sha256 = '8df294a9c7ef98b1db975f0b9b1628dc061764f3035349d9bff7e1d7af846752'
@@ -407,6 +408,8 @@ if ($Test) {
         if ($LASTEXITCODE) { throw 'Single-room lobby menu regression failed' }
         python tests/icon_preview.py .build/controller-ci --lobby-empty
         if ($LASTEXITCODE) { throw 'Empty lobby menu regression failed' }
+        python tests/icon_preview.py .build/controller-ci --lobby-account
+        if ($LASTEXITCODE) { throw 'Lobby account menu regression failed' }
         python tests/icon_preview.py .build/controller-ci --lobby-unavailable
         if ($LASTEXITCODE) { throw 'Offline lobby menu regression failed' }
     }

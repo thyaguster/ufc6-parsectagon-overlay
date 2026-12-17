@@ -6,6 +6,7 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import lobby_account
@@ -105,9 +106,13 @@ class UploadTest(unittest.TestCase):
                 server.server_close()
 
     def test_user_agent_matches_release(self):
-        build = (Path(__file__).resolve().parents[1] / 'build.ps1').read_text(encoding='utf-8')
-        version = re.search(r"version = '([0-9.]+)'", build).group(1)
+        header = (Path(__file__).resolve().parents[1] / 'src' / 'overlay_version.h').read_text(encoding='utf-8')
+        version = re.search(r'UFC6_OVERLAY_VERSION "([0-9]+[.][0-9]+[.][0-9]+)"', header).group(1)
         self.assertEqual(USER_AGENT, 'Parsectagon-UFC6-Overlay/' + version)
+        with TemporaryDirectory() as bundle, mock.patch.object(sys, '_MEIPASS', bundle, create=True):
+            self.assertEqual(upload_fight_report.overlay_version(), 'unknown')
+            (Path(bundle) / 'overlay_version.h').write_text('#define UFC6_OVERLAY_VERSION "1.2.3"')
+            self.assertEqual(upload_fight_report.overlay_version(), '1.2.3')
         self.assertIs(lobby_account.USER_AGENT, upload_fight_report.USER_AGENT)
 
 

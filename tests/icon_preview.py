@@ -131,6 +131,11 @@ def press(button):
         for _ in range(2):dll.MenuTestButton(button,1);dll.MenuTestButton(button,0);pump(.06)
 
 
+def hold(buttons):
+    """Record a controller shortcut: it needs an idle moment first, then 300 ms held. Leave room for a busy PC."""
+    pump(.2);dll.MenuTestButton(buttons,1);pump(.7);dll.MenuTestButton(buttons,0);pump(.25)
+
+
 def to_row(want):
     for _ in range(64):
         if dll.MenuTestSelection()==want:return
@@ -227,12 +232,12 @@ try:
             dll.MenuTestLobbyHome();pump(.05);render("parsectagon-home-preview.png");assert dll.MenuTestLobbyClick(100,850);pump(.05)
             assert dll.MenuTestPage()==P.LOBBY,"Browse All should open the room board"
         if args.lobby_account:
-            press(0x0010);press(0x0080);press(0x4000)
+            to_row(6);press(0x4000) # No rooms: Refresh, Export and Account follow the filters.
             assert dll.MenuTestPage()==P.LOBBY_ACCOUNT,dll.MenuTestPage()
             render("parsectagon-account-preview.png")
             press(0x2000)
-            assert dll.MenuTestPage()==P.LOBBY,dll.MenuTestPage()
-            print("PASS: account page renders without clipping and returns to lobby.")
+            assert dll.MenuTestPage()==P.SETTINGS_HOME,dll.MenuTestPage()
+            print("PASS: account page renders without clipping and Back opens Settings.")
             raise SystemExit(0)
         if args.lobby_staged:
             render("parsectagon-staged-rooms.png")
@@ -482,7 +487,7 @@ try:
         press(0x4000);assert page()==P.KEYBINDS
         press(0x40);press(0x4000);assert page()==P.BINDING
         press(0x40);press(0x4000)
-        dll.MenuTestButton(0x4800,1);pump(.4);dll.MenuTestButton(0x4800,0);pump(.15)
+        hold(0x4800)
         assert dll.MenuTestBinding(1,0)==0x4800
         render("shortcut-ps-symbols.png")
         for _ in range(4):press(0x2000)
@@ -533,7 +538,7 @@ try:
         render("binding-key-recording.png");key(0x11,1);key(0x7b,1);key(0x7b,0);key(0x11,0)
         assert dll.MenuTestBinding(1,1)==0x17b
         press(0x40);press(0x4000)
-        dll.MenuTestButton(0x802,1);pump(.4);dll.MenuTestButton(0x802,0);pump(.15)
+        hold(0x802)
         assert dll.MenuTestBinding(1,0)==0x802
         render("binding-screenshot-assigned.png")
         press(0x2000);press(0x2000);press(0x2000);assert page()==P.MAIN

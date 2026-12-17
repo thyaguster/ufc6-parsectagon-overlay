@@ -30,17 +30,18 @@ jobs:
         run: |
           python -m pip install -r requirements-build.txt
           python -m pip install --target .tools ziglang==0.17.1
+      # Same build as a public release, with the online lobby.
       # The tests load files that only a normal build creates.
       - name: Build UFC 6, UFC 4 and UFC 3
-        run: ./build.ps1 -NoLobby
+        run: ./build.ps1
       - name: Run the overlay tests
-        run: ./build.ps1 -NoLobby -Test
+        run: ./build.ps1 -Test
       - name: Run the UFC 4 tests
         run: python -m unittest discover -s ufc4/tests -p 'test_*.py'
       - name: Build the installer and run its self-tests
         run: ./build-setup.ps1 -Test
       - name: Build the release package
-        run: ./package.ps1 -NoLobby -SkipTests
+        run: ./package.ps1 -SkipTests
       # For checking only. Releases stay manual: a rebuilt EXE has a different hash every time.
       - uses: actions/upload-artifact@v4
         if: success()

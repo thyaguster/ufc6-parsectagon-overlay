@@ -6,13 +6,25 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-USER_AGENT = "Parsectagon-UFC6-Overlay/0.9.98"
+def overlay_version() -> str:
+    """Read the version from the overlay's header; the helper EXEs carry a copy of it."""
+    folder = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1] / "src"))
+    try:
+        header = (folder / "overlay_version.h").read_text(encoding="utf-8")
+    except OSError:
+        return "unknown"
+    found = re.search(r'UFC6_OVERLAY_VERSION "([0-9.]+)"', header)
+    return found.group(1) if found else "unknown"
+
+
+USER_AGENT = "Parsectagon-UFC6-Overlay/" + overlay_version()
 
 
 class SameServerRedirects(HTTPRedirectHandler):

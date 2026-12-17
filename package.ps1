@@ -15,7 +15,7 @@ $packagePath = [IO.Path]::GetFullPath($package)
 if (-not $packagePath.StartsWith($releaseRoot, [StringComparison]::OrdinalIgnoreCase)) { throw 'Package path is outside release directory.' }
 if (Test-Path -LiteralPath $packagePath) { Remove-Item -LiteralPath $packagePath -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $package, "$package\dist" | Out-Null
-foreach ($file in @('README.md','LICENSE','THIRD_PARTY_NOTICES.md','RELEASE-NOTES.md','build.ps1','build-setup.ps1','build-icons.ps1','build-updater.ps1','package.ps1','manage_menu.py','attach_menu.py')) {
+foreach ($file in @('README.md','LICENSE','THIRD_PARTY_NOTICES.md','RELEASE-NOTES.md','overlay-version.ps1','build.ps1','build-setup.ps1','build-icons.ps1','build-updater.ps1','package.ps1','manage_menu.py','attach_menu.py')) {
     Copy-Item -LiteralPath $file -Destination $package
 }
 Copy-Item -LiteralPath 'src' -Destination $package -Recurse -Force

@@ -1265,7 +1265,8 @@ static void tick(void) {
     if(!test_mode){if(engine_profile==3||engine_profile==4||southpaw_input_is_host())audio_session_mute_poll(mute_background,active&&!IsIconic(game_window));else audio_focus_poll(mute_background,active&&!IsIconic(game_window));}
     int controller_active=active&&!input_redirected();
     if(GetTickCount64()>=next_gamebar_read){refresh_gamebar();next_gamebar_read=GetTickCount64()+1000;}
-    int f10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
+    /* Tests ignore the real keyboard: someone typing on the PC must not drive the menu. */
+    int f10 = !test_mode && (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
     uint32_t keyboard_held=0;
     const int navigation_keys[]={VK_UP,VK_DOWN,VK_LEFT,VK_RIGHT,VK_RETURN,VK_ESCAPE,VK_BACK,VK_PRIOR,VK_NEXT};
     const uint32_t navigation_buttons[]={PAD_UP,PAD_DOWN,PAD_LEFT,PAD_RIGHT,PAD_A,PAD_B,PAD_B,PAD_LT,PAD_RT};
@@ -1274,7 +1275,7 @@ static void tick(void) {
             if((GetAsyncKeyState(navigation_keys[i])&0x8000)&&!(navigation_keys[i]==VK_BACK&&menu.page==PAGE_FAVORITE_SEARCH))keyboard_held|=navigation_buttons[i];
         if(GetAsyncKeyState(VK_TAB)&0x8000)keyboard_held|=(GetAsyncKeyState(VK_SHIFT)&0x8000)?PAD_LB:PAD_RB;
     }
-    int tab_key_down=((GetAsyncKeyState('Q')|GetAsyncKeyState('E'))&0x8000)!=0;
+    int tab_key_down=!test_mode&&((GetAsyncKeyState('Q')|GetAsyncKeyState('E'))&0x8000)!=0;
     static int tab_key_was_down;
     static unsigned char fav_key_was[256];
     if(active&&menu.visible&&menu.page==PAGE_FAVORITE_SEARCH){
