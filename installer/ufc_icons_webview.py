@@ -446,8 +446,16 @@ class BridgeAPI:
         g, t = self._game, self._target
         if not g or not t:
             return {"ready": False, "label": ""}
+        previous_state = False
         if g in ("UFC5", "UFC6"):
             ready = (t / ".ufc6-input-icons-backup.zip").is_file() or (t / ".ufc6-input-icons-backup.bin").is_file()
+            try:
+                with zipfile.ZipFile(t / ".ufc6-input-icons-backup.zip") as z:
+                    if z.getinfo("manifest.json").file_size <= 512 * 1024:
+                        manifest = json.loads(z.read("manifest.json"))
+                        previous_state = manifest.get("schema") == 2 and manifest.get("restore_kind") == "previous-state"
+            except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+                pass
         else:
             cache = core_ui._asset_cache_dir(g)
             if g == "UFC2":
@@ -456,7 +464,8 @@ class BridgeAPI:
                 ready = cache.is_dir() and any(cache.iterdir())
         return {
             "ready": ready,
-            "label": "Backup: Verified ✓" if ready else "Backup: Auto on install",
+            "previous_state": previous_state,
+            "label": "Backup: Previous state" if previous_state else ("Backup: Available" if ready else "Backup: Auto on install"),
         }
 
     def get_state(self) -> dict:
@@ -748,7 +757,7 @@ class BridgeAPI:
             })
         return sections
 
-    def install(self, style: str, apply_all: bool, allow_restart: bool = False) -> dict:
+    def install(self, style: str, apply_all: bool, allow_restart: bool = False, replace_existing: bool = False) -> dict:
         if self._busy:
             return {"ok": False, "message": "Busy..."}
         if not self._game or not self._target:
@@ -768,7 +777,9 @@ class BridgeAPI:
             if self._window:
                 self._window.evaluate_js(f"window.onLog({json.dumps(str(msg))})")
 
-        def worker() -> None:
+        replace_existing = replace_existing is True
+
+        def worker(pm=pm, pv=pv) -> None:
             relaunch_list: list[tuple[str, str, str]] = []
             try:
                 for rec in conflicting:
@@ -794,7 +805,6 @@ class BridgeAPI:
 
                 if style == "keyboard":
                     km, kc = core_ui._normalize_kb_preset(pm, pv)
-                    pm, pv = km, kc
                     lbl = f"Keyboard ({km.title()} · {kc.title()})"
                 elif style == "ps" and pm == "stock" and pv == "stock":
                     lbl = "PlayStation (Stock)"
@@ -810,6 +820,7 @@ class BridgeAPI:
                         keyboard_theme=pv if style == "keyboard" else "text:white",
                         keyboard_menus_theme=pm if style == "keyboard" else None,
                         keyboard_moves_theme=pv if style == "keyboard" else None,
+                        replace_existing=replace_existing,
                     )
                     results.append(f"{g}: {res}")
                     self._prefs.setdefault("installed", {})[g] = lbl
@@ -1020,6 +1031,7 @@ HTML = r"""<!DOCTYPE html>
         <button class="hbtn" onclick="browse()">Browse Folder...</button>
       </div>
     </div>
+    <div style="margin-top:10px"><label class="chk"><input type="checkbox" id="replace-existing" /> Replace existing modifications (UFC 5/6)</label></div>
     <div class="bar-bot">
       <div class="detect" id="detect-lbl">Detecting games...</div>
       <div class="bar-badges">
@@ -1245,7 +1257,7 @@ function render(st) {
   const psStock = st.presets.ps.menus === "stock" && st.presets.ps.moves === "stock";
   const cardDefs = [
     { id:"xbox", title:"Xbox", btn:"Install Xbox Icons", bcls:"xbox" },
-    { id:"ps", title:"PlayStation", btn: psStock ? "Restore PlayStation" : "Install PS Icons", bcls: psStock ? "ps-stock" : "ps-custom" },
+    { id:"ps", title:"PlayStation", btn: psStock ? (st.backup.previous_state ? "Restore Previous Icons" : "Restore PlayStation") : "Install PS Icons", bcls: psStock ? "ps-stock" : "ps-custom" },
     { id:"switch", title:"Switch (Kenney)", btn:"Install Switch Icons", bcls:"switch" },
     { id:"keyboard", title:"Keyboard + Mouse", btn:"Save Keys & Install", bcls:"kb" },
   ];
@@ -1387,12 +1399,14 @@ async function returnToGame(gid) {
   const target = gid || (document.getElementById("run-ret-btn") && document.getElementById("run-ret-btn").dataset.game) || null;
   await api().return_to_game(target);
 }
-async function doInstall(style, allowRestart = false) {
+async function doInstall(style, allowRestart = false, replacement = null) {
+  const replace = replacement === null ? document.getElementById("replace-existing").checked : replacement;
+  if (replace && replacement === null && !confirm("Replace existing UFC 5/6 icons? Their current state will be backed up. Restore returns to that state, which may contain another mod, rather than stock PlayStation icons.")) return;
   const all = document.getElementById("apply-all").checked;
   setStatus(allowRestart ? `Closing game and applying ${style.toUpperCase()}...` : `Applying ${style.toUpperCase()}...`);
-  const r = await api().install(style, all, allowRestart);
+  const r = await api().install(style, all, allowRestart, replace);
   if (r && r.needs_restart && r.running) {
-    _pendingInstall = { style };
+    _pendingInstall = { style, replace };
     const lbl = r.running.label || "the game";
     showModal(
       `Restart ${lbl} to Apply Icons?`,
@@ -1412,7 +1426,7 @@ async function confirmRestartInstall() {
   const p = _pendingInstall;
   _pendingInstall = null;
   await closeModal();
-  if (p) await doInstall(p.style, true);
+  if (p) await doInstall(p.style, true, p.replace);
 }
 setInterval(async () => {
   if (!window.pywebview || !window.pywebview.api || (S && S.busy)) return;
@@ -1476,8 +1490,8 @@ function openHelp() {
   showModal("Help & Tips", [
     ["1. Quick Start", "Pick UFC 2, UFC 3, UFC 4, UFC 5, or UFC 6 at the top (or click Browse Folder...). Choose your MENUS and MOVES presets on any card, preview them live, and click Install. Enable 'Apply to all detected UFC games' to patch all detected games in one click."],
     ["2. MENUS vs MOVES", "MENUS controls bottom-bar footer prompts, tab switches, and menu buttons. MOVES controls the controls screen, move list, in-fight hints, and tutorials."],
-    ["3. Icon Pack Presets", "• Xbox: Xbox One-style icons made by KLPS (White / Outline / Color menus × Ring / Disc / White moves) plus Kenney flat vector icons.\n• PlayStation: Stock restores 100% untouched original game files. PS4 brings classic colored X/O/Square/Triangle icons to UFC 5 & UFC 6. Kenney applies Kenney PlayStation icons.\n• Switch (Kenney): Nintendo Switch physical layout (B/A/Y/X, L/R/ZL/ZR, +/-) in Solid or Outline.\n• Keyboard + Mouse (Kenney): Crisp double-res Kenney keycaps in Text or Icons mode across 16 uniform keycap colors, matched to your live bindings."],
-    ["4. Safety & Backups", "Always close the game before installing or restoring. Original game data is backed up automatically. To revert anytime, select PlayStation (Stock / Stock) and click Restore PlayStation."],
+    ["3. Icon Pack Presets", "• Xbox: Xbox One-style icons made by KLPS (White / Outline / Color menus × Ring / Disc / White moves) plus Kenney flat vector icons.\n• PlayStation: Stock restores the saved icons; with Replace existing modifications, this is the previous mod state. PS4 brings classic colored X/O/Square/Triangle icons to UFC 5 & UFC 6. Kenney applies Kenney PlayStation icons.\n• Switch (Kenney): Nintendo Switch physical layout (B/A/Y/X, L/R/ZL/ZR, +/-) in Solid or Outline.\n• Keyboard + Mouse (Kenney): Crisp double-res Kenney keycaps in Text or Icons mode across 16 uniform keycap colors, matched to your live bindings."],
+    ["4. Safety & Backups", "Always close the game before installing or restoring. The current icon state is backed up automatically. To revert, select PlayStation (Stock / Stock) and click Restore. With Replace existing modifications, this restores the previous mod state. Keep the backup ZIP and state JSON beside the game."],
   ].map(([h,t]) => `<div class="msec"><h3>${h}</h3><p>${t}</p></div>`).join(""));
 }
 function openCredits() {

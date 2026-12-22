@@ -462,7 +462,8 @@ def keyboard_preview(controls, names, theme, size: int = 64, trim: bool = False)
 
 def apply_game_icons(game: str, target: Path, style: str, controls: dict[str, str], log,
                      menus_preset: str = "white", moves_preset: str = "ring", keyboard_theme: str = "text:white",
-                     keyboard_menus_theme: str | None = None, keyboard_moves_theme: str | None = None) -> str:
+                     keyboard_menus_theme: str | None = None, keyboard_moves_theme: str | None = None,
+                     replace_existing: bool = False) -> str:
     """Apply 'xbox', 'ps', 'switch', or 'keyboard' to UFC 2, UFC 3, UFC 4, or UFC 6."""
     from ufc4_keyboard.keyboard_art import parse_kb_theme
     kb_menus_t = keyboard_theme
@@ -576,7 +577,8 @@ def apply_game_icons(game: str, target: Path, style: str, controls: dict[str, st
         return ii.run("install" if u6_style != "playstation" else "restore", target, profile,
                       log=log, style=u6_style, bindings=bindings,
                       xbox_menus=menus_preset, xbox_moves=moves_preset, keyboard_theme=keyboard_theme,
-                      keyboard_menus_theme=kb_menus_t, keyboard_moves_theme=kb_moves_t)
+                      keyboard_menus_theme=kb_menus_t, keyboard_moves_theme=kb_moves_t,
+                      replace_existing=replace_existing is True)
 
     raise ValueError(f"Unsupported game: {game}")
 
@@ -644,6 +646,7 @@ class InstallerApp(tk.Tk if tk else object):
         }
         self.prefs: dict = load_prefs()
         self.apply_all_var = tk.BooleanVar(value=False)
+        self.replace_existing_var = tk.BooleanVar(value=False)
         self.preset_pills: dict[tuple[str, str, str], tk.Button] = {}
         self.log_q: queue.Queue[str] = queue.Queue()
         self.busy = False
@@ -695,6 +698,11 @@ class InstallerApp(tk.Tk if tk else object):
             activeforeground=self.FG, font=("Segoe UI", 8), cursor="hand2",
         ).pack(side="right", padx=(0, 12))
 
+        tk.Checkbutton(
+            bar, text="Replace existing modifications (UFC 5/6)", variable=self.replace_existing_var,
+            bg=self.CARD, fg=self.FG, selectcolor=self.TILE, activebackground=self.CARD,
+            activeforeground=self.FG, font=("Segoe UI", 8), cursor="hand2",
+        ).pack(anchor="w", padx=12)
         path_row = tk.Frame(bar, bg=self.CARD)
         path_row.pack(fill="x", padx=12, pady=(2, 10))
         self.detect_lbl = tk.Label(path_row, text="Select a UFC 3, UFC 4, or UFC 6 folder.", bg=self.CARD, fg="#f5b841", font=("Segoe UI", 9))
@@ -913,7 +921,7 @@ class InstallerApp(tk.Tk if tk else object):
         if hasattr(self, "btn_ps"):
             ps_stock = self.presets["ps"]["menus"] == "stock" and self.presets["ps"]["moves"] == "stock"
             self.btn_ps.config(
-                text="Restore PlayStation" if ps_stock else "Install PS Icons",
+                text="Restore Saved Icons" if ps_stock else "Install PS Icons",
                 bg="#2b3040" if ps_stock else "#3867d6",
             )
 
@@ -1179,6 +1187,10 @@ class InstallerApp(tk.Tk if tk else object):
         if not self.game or not self.target:
             messagebox.showerror("Game Not Selected", "Select UFC 3, UFC 4, or UFC 6 first.")
             return
+        replace_existing = bool(self.replace_existing_var.get())
+        if replace_existing and not messagebox.askyesno("Replace existing modifications?",
+                "For UFC 5/6, replace existing icons and back up their current state. Restore returns to that state, which may contain another mod, rather than stock PlayStation icons. Continue?"):
+            return
         self.busy = True
         for b in (self.btn_xbox, self.btn_ps, self.btn_switch, self.btn_kb):
             b.config(state="disabled")
@@ -1218,7 +1230,8 @@ class InstallerApp(tk.Tk if tk else object):
                     self._log(f"Applying {lbl} to {g}...")
                     c_for_g = controls if g == game else (load_bbport_dict(bbport_path(g)) if g in ("UFC2", "UFC3", "UFC4") else load_kyty_dict(r))
                     res = apply_game_icons(g, r, style, c_for_g, self._log, menus_preset=pm, moves_preset=pv,
-                                           keyboard_theme=f"{pm}:{pv}" if style == "keyboard" else "text:white")
+                                           keyboard_theme=f"{pm}:{pv}" if style == "keyboard" else "text:white",
+                                           replace_existing=replace_existing)
                     results.append(f"{g}: {res}")
                     self.prefs.setdefault("installed", {})[g] = lbl
                 save_prefs(self.prefs)
@@ -1449,16 +1462,16 @@ class InstallerApp(tk.Tk if tk else object):
              "MOVES controls the controls screen, move list, in-fight hints, and tutorials."),
             ("3. Icon Pack Presets",
              "• Xbox: Xbox One-style icons made by KLPS (White / Outline / Color menus × Ring / Disc / White moves) plus Kenney flat vector icons.\n"
-             "• PlayStation: Stock restores 100% untouched original game files. PS4 brings classic colored X/O/Square/Triangle moves to UFC 6 (PS5). Kenney applies Kenney PlayStation icons.\n"
+             "• PlayStation: Stock restores the saved icons; with Replace existing modifications, this is the previous mod state. PS4 brings classic colored X/O/Square/Triangle moves to UFC 6 (PS5). Kenney applies Kenney PlayStation icons.\n"
              "• Switch (Kenney): Nintendo Switch physical layout (B/A/Y/X, L/R/ZL/ZR, +/-) in Solid or Outline style.\n"
              "• Keyboard (Kenney): Crisp double-res Kenney keycaps matched to your actual bindings."),
             ("4. Keyboard Mapping (SacredFire & Kyty)",
              "Open 'Customize Keyboard Mapping' to rebind any control (click a key tile, press the new key, Esc cancels). "
              "The Keyboard preview updates live as you remap. Changes save automatically to bbport.ini (UFC 3/4) or UFC6.ini (UFC 6)."),
-            ("5. Safety & Restoring Stock Files",
-             "Always close the game before installing or restoring icons. Original game data is backed up automatically "
-             "(in %LOCALAPPDATA%\\UFCButtonIconsInstaller for UFC 3/4, and .ufc6-input-icons-backup.bin for UFC 6). "
-             "To revert anytime, select PlayStation (Stock / Stock) and click Restore PlayStation."),
+            ("5. Safety & Restoring Icons",
+             "Always close the game before installing or restoring icons. The saved icon state is backed up automatically "
+             "(in %LOCALAPPDATA%\\UFCButtonIconsInstaller for UFC 3/4, and .ufc6-input-icons-backup.zip plus its state JSON for UFC 5/6). "
+             "To revert, select PlayStation (Stock / Stock) and click Restore Saved Icons. With Replace existing modifications, this restores the previous mod state."),
         ], width=640)
 
     def _show_credits(self) -> None:

@@ -1,5 +1,10 @@
 import sys
 import unittest
+import tempfile
+import shutil
+import subprocess
+from types import SimpleNamespace
+from unittest.mock import patch
 from pathlib import Path
 from PIL import Image
 
@@ -82,6 +87,65 @@ class KeyboardSelectorsTests(unittest.TestCase):
         self.assertIn("kb-color-menu", html)
         self.assertIn("kbPreviewCache", html)
         self.assertIn("miniKeySvg", html)
+
+
+class ReplacementOptionTests(unittest.TestCase):
+    def test_worker_forwards_explicit_override_and_preserves_keyboard_presets(self):
+        api = webview.BridgeAPI()
+        api._game, api._target, api._window = "UFC6", Path("synthetic-game"), None
+        api._presets["keyboard"] = {"menus":"icons:coral", "moves":"text:mint"}
+        with patch.object(webview, "_find_running_games", return_value=[]), \
+             patch.object(webview.core_ui, "save_prefs"), \
+             patch.object(webview.core_ui, "apply_game_icons", return_value="done") as apply, \
+             patch.object(webview.threading, "Thread", side_effect=lambda target, daemon: SimpleNamespace(start=target)):
+            self.assertTrue(api.install("xbox", False)["ok"])
+            self.assertIs(apply.call_args.kwargs["replace_existing"], False)
+            self.assertTrue(api.install("keyboard", False, replace_existing=True)["ok"])
+            self.assertIs(apply.call_args.kwargs["replace_existing"], True)
+            self.assertEqual(apply.call_args.kwargs["keyboard_menus_theme"], "icons:coral")
+            self.assertEqual(apply.call_args.kwargs["keyboard_moves_theme"], "text:mint")
+            self.assertFalse(api._busy)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is required for JavaScript interaction checks")
+    def test_confirmation_cancel_and_restart_preserve_override(self):
+        start = webview.HTML.index("async function doInstall(")
+        end = webview.HTML.index("setInterval(", start)
+        functions = webview.HTML[start:end]
+        harness = r"""
+const assert = require('node:assert/strict');
+let _pendingInstall = null, calls = [], accept = false, prompts = 0;
+const document = {getElementById: () => ({checked:true})};
+function confirm() { prompts++; return accept; }
+function setStatus() {}
+function showModal() {}
+async function closeModal() {}
+function api() { return {install:async (...args) => {calls.push(args); return calls.length === 1 ? {needs_restart:true, running:{label:'UFC 6', game:'UFC6'}} : {ok:true};}}; }
+""" + functions + r"""
+(async () => {
+  await doInstall('xbox');
+  assert.equal(calls.length, 0);
+  accept = true;
+  await doInstall('xbox');
+  await confirmRestartInstall();
+  assert.deepEqual(calls, [['xbox',true,false,true], ['xbox',true,true,true]]);
+  assert.equal(prompts, 2);
+})().catch(err => {console.error(err); process.exitCode = 1;});
+"""
+        result = subprocess.run([shutil.which("node"), "-e", harness], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_previous_state_backup_label(self):
+        import json
+        import zipfile
+        api = webview.BridgeAPI()
+        with tempfile.TemporaryDirectory() as directory:
+            api._game, api._target = "UFC6", Path(directory)
+            self.assertFalse(api._backup_status()["ready"])
+            with zipfile.ZipFile(api._target / ".ufc6-input-icons-backup.zip", "w") as z:
+                z.writestr("manifest.json", json.dumps(dict(schema=2, restore_kind="previous-state")))
+            status = api._backup_status()
+            self.assertTrue(status["previous_state"])
+            self.assertEqual(status["label"], "Backup: Previous state")
 
 
 if __name__ == "__main__":

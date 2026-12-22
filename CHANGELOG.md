@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Controller icons installer: optional **Replace existing modifications** for UFC 5/6. Saves the existing icon state before replacing compatible third-party icons; Restore returns to that state. Stock backups remain supported.
+
 ## v0.9.100 — 2026-12-17
 
 ### Added
