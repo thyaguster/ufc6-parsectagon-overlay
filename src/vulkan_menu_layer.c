@@ -90,7 +90,7 @@ static PFN_GetPhysicalDeviceProcAddr next_phys;
  X(ResetCommandBuffer) X(BeginCommandBuffer) X(EndCommandBuffer) X(CmdPipelineBarrier) \
  X(CmdCopyBufferToImage) X(CmdCopyImageToBuffer) X(CmdClearColorImage) X(CreateBuffer) X(DestroyBuffer) X(GetBufferMemoryRequirements) \
  X(AllocateMemory) X(FreeMemory) X(BindBufferMemory) X(MapMemory) X(UnmapMemory) \
- X(FlushMappedMemoryRanges) X(InvalidateMappedMemoryRanges) X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences) \
+ X(FlushMappedMemoryRanges) X(InvalidateMappedMemoryRanges) X(CreateFence) X(DestroyFence) X(WaitForFences) X(GetFenceStatus) X(ResetFences) \
  X(CreateSemaphore) X(DestroySemaphore) \
  X(CreateImageView) X(DestroyImageView) X(CreateRenderPass) X(DestroyRenderPass) \
  X(CreateFramebuffer) X(DestroyFramebuffer) X(CreateShaderModule) X(DestroyShaderModule) \
@@ -99,6 +99,10 @@ static PFN_GetPhysicalDeviceProcAddr next_phys;
  X(AllocateDescriptorSets) X(UpdateDescriptorSets) X(CmdBeginRenderPass) X(CmdEndRenderPass) \
  X(CmdBindPipeline) X(CmdBindDescriptorSets) X(CmdPushConstants) X(CmdBindVertexBuffers) X(CmdDraw) X(CmdSetViewport) X(CmdSetScissor)
 typedef struct {VkBuffer buffer;VkDeviceMemory memory;void *mapped;int coherent;} EffectBuffer;
+typedef struct {VkBuffer buffer;VkDeviceMemory memory;void *mapped;int coherent;} Capture;
+/* A probe copied in the commands of one frame. It is read on a later present, once that frame's fence has
+   signaled, so the game never waits for the GPU because of it. Its buffer is kept for the swapchain's life. */
+typedef struct {Capture buffer;uint32_t frame;int pending;} Probe;
 typedef struct {
     VkCommandBuffer command;
     VkFence fence;
@@ -135,6 +139,7 @@ typedef struct {
     int fx_ready,fx_failed,fx_trace_stage,fx_trace_filter;
     VkImageView fx_views[MAX_IMAGES];VkFramebuffer fx_frames[MAX_IMAGES];
     VkRenderPass fx_pass;VkDescriptorSetLayout fx_descriptors;VkDescriptorPool fx_pool;VkPipelineLayout fx_layout;VkPipeline fx_pipeline;
+    Probe startup_probe,tab_probe;
 } Swap;
 typedef struct {
     VkDevice device;
@@ -251,7 +256,6 @@ static void bind_menu(void) {
     screenshot_result_path=(ScreenshotResultPathFn)GetProcAddress(core,CORE_EXPORT("ScreenshotResultPath"));
     screenshot_capability=(ScreenshotCapabilityFn)GetProcAddress(core,CORE_EXPORT("ScreenshotCapability"));
 }
-typedef struct {VkBuffer buffer;VkDeviceMemory memory;void *mapped;int coherent;} Capture;
 static void free_capture(Device *d,Capture *capture) {
     if(capture->mapped)d->UnmapMemory(d->device,capture->memory);
     if(capture->buffer)d->DestroyBuffer(d->device,capture->buffer,NULL);
@@ -306,7 +310,68 @@ static void unpack_a2b10g10r10(void *pixels,size_t count){
         bytes[i*4+3]=(unsigned char)(((value>>30)&3u)*85u);
     }
 }
+/* The startup recognizer (startup_prompts.c) reads 2x2 pixels at points of a 960x540 grid: nine single
+   points and the text block from (160,325) to (799,414). Only those pixels are copied, each to its own place
+   in a frame-sized buffer, so the recognizer still reads the buffer as a whole frame. At 1080p that is about
+   0.9 MB instead of 8 MB. Keep the points in step with startup_prompts.c. */
+#define STARTUP_PROBE_REGIONS 10
+static uint32_t startup_probe_map(uint32_t n,uint32_t size,uint32_t grid){return (uint32_t)(((uint64_t)n*size+size/2)/grid);}
+static uint32_t startup_probe_regions(VkExtent2D e,VkBufferImageCopy *out){
+    static const uint16_t spots[9][2]={{280,240},{420,270},{630,285},{240,135},{480,135},{720,135},{380,445},{580,445},{480,520}};
+    uint32_t n=0;
+    for(int i=0;i<STARTUP_PROBE_REGIONS;++i){
+        uint32_t x0,y0,x1,y1;
+        if(i<9){x0=startup_probe_map(spots[i][0],e.width,960);y0=startup_probe_map(spots[i][1],e.height,540);x1=x0+2;y1=y0+2;}
+        else{x0=startup_probe_map(160,e.width,960);y0=startup_probe_map(325,e.height,540);
+             x1=startup_probe_map(799,e.width,960)+2;y1=startup_probe_map(414,e.height,540)+2;}
+        if(x1>e.width)x1=e.width;
+        if(y1>e.height)y1=e.height;
+        if(x0>=x1||y0>=y1)continue;
+        out[n++]=(VkBufferImageCopy){.bufferOffset=((VkDeviceSize)y0*e.width+x0)*4,.bufferRowLength=e.width,.bufferImageHeight=e.height,
+            .imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},.imageOffset={(int32_t)x0,(int32_t)y0,0},.imageExtent={x1-x0,y1-y0,1}};
+    }
+    return n;
+}
+static void host_read_barrier(Device *d,Frame *f,VkBuffer buffer){
+    VkBufferMemoryBarrier host={.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT,
+        .dstAccessMask=VK_ACCESS_HOST_READ_BIT,.srcQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,.buffer=buffer,.size=VK_WHOLE_SIZE};
+    d->CmdPipelineBarrier(f->command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,0,NULL,1,&host,0,NULL);
+}
+static int probe_ready(Device *d,Probe *p,uint64_t bytes){
+    if(p->buffer.buffer)return 1;
+    if(allocate_capture_bytes(d,bytes,&p->buffer))return 1;
+    free_capture(d,&p->buffer);return 0;
+}
+static void probe_invalidate(Device *d,Probe *p){
+    if(p->buffer.coherent)return;
+    VkMappedMemoryRange range={.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,.memory=p->buffer.memory,.size=VK_WHOLE_SIZE};
+    d->InvalidateMappedMemoryRanges(d->device,1,&range);
+}
+static int probe_finished(Device *d,Swap *s,Probe *p,int signaled){
+    if(!p->pending||p->frame>=s->count)return 0;
+    if(p->frame!=(uint32_t)signaled&&d->GetFenceStatus(d->device,s->frames[p->frame].fence)!=VK_SUCCESS)return 0;
+    p->pending=0;probe_invalidate(d,p);return 1;
+}
+/* Hands finished probes to the core. "signaled" is a frame whose fence the caller has just waited for, or -1. */
+static void probe_collect(Device *d,Swap *s,int signaled){
+    int rgba=s->format==VK_FORMAT_R8G8B8A8_UNORM||s->format==VK_FORMAT_R8G8B8A8_SRGB;
+    if(probe_finished(d,s,&s->startup_probe,signaled)){
+        unsigned char *pixels=s->startup_probe.buffer.mapped;
+        if(s->format==VK_FORMAT_A2B10G10R10_UNORM_PACK32){
+            VkBufferImageCopy r[STARTUP_PROBE_REGIONS];uint32_t n=startup_probe_regions(s->extent,r);
+            for(uint32_t i=0;i<n;++i)for(uint32_t y=0;y<r[i].imageExtent.height;++y)
+                unpack_a2b10g10r10(pixels+r[i].bufferOffset+(VkDeviceSize)y*s->extent.width*4,r[i].imageExtent.width);
+        }
+        if(startup_probe_frame)startup_probe_frame(pixels,s->extent.width,s->extent.height);
+    }
+    if(probe_finished(d,s,&s->tab_probe,signaled)){
+        if(s->format==VK_FORMAT_A2B10G10R10_UNORM_PACK32)unpack_a2b10g10r10(s->tab_probe.buffer.mapped,7);
+        if(online_tab_frame)online_tab_frame(s->tab_probe.buffer.mapped,rgba);
+    }
+}
 static void cleanup_swap(Device *d,Swap *s) {
+    free_capture(d,&s->startup_probe.buffer);free_capture(d,&s->tab_probe.buffer);s->startup_probe.pending=s->tab_probe.pending=0;
     cleanup_effects(d,s);
     cleanup_blend(d,s);
     for(uint32_t i=0;i<s->count;++i){
@@ -382,13 +447,14 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
     Swap *s=NULL;for(int i=0;i<MAX_SWAPS;++i)if(d->swaps[i].swap==info->pSwapchains[0])s=&d->swaps[i];
     uint32_t index=info->pImageIndices[0],family=UINT32_MAX;
     for(uint32_t i=0;i<d->queue_count;++i)if(d->queues[i].queue==queue)family=d->queues[i].family;
+    if(s&&s->ready)probe_collect(d,s,-1);
     int capture_mode=screenshot_request?screenshot_request():0;
     int capture=capture_mode!=0,include_overlay=capture_mode==2;
-    int probe=startup_probe_request&&startup_probe_frame&&startup_probe_request();
-    int readback=capture||probe;
+    int probe=s&&s->capture_supported&&!s->startup_probe.pending&&startup_probe_request&&startup_probe_frame&&startup_probe_request();
+    int readback=capture;
     static ULONGLONG next_online_probe;
     ULONGLONG now=GetTickCount64();
-    int tab_probe=s&&s->capture_supported&&s->extent.width>=800&&s->extent.height>=450&&
+    int tab_probe=s&&s->capture_supported&&!s->tab_probe.pending&&s->extent.width>=800&&s->extent.height>=450&&
         now>=next_online_probe&&online_tab_probe_request&&online_tab_frame&&online_tab_probe_request();
     if(tab_probe)next_online_probe=now+300;
     PhotoEffects look={0};int fx=s&&photo_effects&&photo_effects(&look)&&photo_effects_needed(&look)&&s->capture_supported&&s->blend_supported&&!s->fx_failed&&family<64&&(d->family_flags[family]&VK_QUEUE_GRAPHICS_BIT);
@@ -405,7 +471,7 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
             index>=s->count?"image index out of range":family==UINT32_MAX?"presenting on an unknown queue":"ready to draw";
         if(state!=previous){previous=state;debug_logf("vulkan","Presenting: %s, queue family=%u flags=0x%x",state,family,family<64?(unsigned)d->family_flags[family]:0u);}
     }
-    if(!s||!s->supported||s->failed||index>=s->count||family==UINT32_MAX||(!draw&&!readback&&!fx&&!tab_probe)){
+    if(!s||!s->supported||s->failed||index>=s->count||family==UINT32_MAX||(!draw&&!readback&&!probe&&!fx&&!tab_probe)){
         if(capture&&screenshot_result)screenshot_result(FALSE);
         ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);
     }
@@ -418,6 +484,7 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
         if(capture&&screenshot_result)screenshot_result(FALSE);
         ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);
     }
+    probe_collect(d,s,(int)index);
     int blend_mode=(draw&&overlay_blend&&s->blend_supported&&!s->blend_failed&&family<64&&(d->family_flags[family]&VK_QUEUE_GRAPHICS_BIT)&&menu_bytes<=32u*1024*1024)?(int)overlay_blend():0;
     int blend=blend_mode!=0;
     if(blend&&!s->blend_ready)blend=initialize_blend(d,s);
@@ -455,13 +522,13 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
        scrim/grid is not part of the CPU menu raster. Keep a separate clean
        buffer only when the startup recognizer also needs this frame. */
     int capture_presented=capture&&include_overlay&&draw;
-    Capture shot={0},raw_probe={0},tab_shot={0};
-    if(readback&&(!s->capture_supported||!allocate_capture(d,s,&shot))){
-        free_capture(d,&shot);free_capture(d,&raw_probe);if(capture&&screenshot_result)screenshot_result(FALSE);capture=probe=readback=0;
+    Capture shot={0};
+    if(capture&&(!s->capture_supported||!allocate_capture(d,s,&shot))){
+        free_capture(d,&shot);if(screenshot_result)screenshot_result(FALSE);capture=readback=capture_presented=0;
     }
-    if(probe&&(fx||capture_presented)&&!allocate_capture(d,s,&raw_probe)){free_capture(d,&raw_probe);probe=0;readback=capture;}
-    if(tab_probe&&!allocate_capture_bytes(d,28,&tab_shot)){free_capture(d,&tab_shot);tab_probe=0;}
-    if(!draw&&!readback&&!fx&&!tab_probe){ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);}
+    if(probe&&!probe_ready(d,&s->startup_probe,(uint64_t)s->extent.width*s->extent.height*4))probe=0;
+    if(tab_probe&&!probe_ready(d,&s->tab_probe,28))tab_probe=0;
+    if(!draw&&!readback&&!probe&&!fx&&!tab_probe){ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);}
     if(upload&&!blend&&(s->format==VK_FORMAT_R8G8B8A8_UNORM||s->format==VK_FORMAT_R8G8B8A8_SRGB)){
         unsigned char *p=f->pixels;for(size_t i=0;i<menu_bytes;i+=4){unsigned char b=p[i];p[i]=p[i+2];p[i+2]=b;}
     }
@@ -476,34 +543,37 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
     d->ResetCommandBuffer(f->command,0);
     VkCommandBufferBeginInfo begin={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     VkResult result=d->BeginCommandBuffer(f->command,&begin);
-    if(result!=VK_SUCCESS){s->failed=1;free_capture(d,&shot);free_capture(d,&raw_probe);free_capture(d,&tab_shot);if(capture&&screenshot_result)screenshot_result(FALSE);ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);}
+    if(result!=VK_SUCCESS){s->failed=1;free_capture(d,&shot);if(capture&&screenshot_result)screenshot_result(FALSE);ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);}
     VkImageLayout current_layout=VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
     VkImageLayout overlay_layout=blend?VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    image_transition(d,s,f,index,current_layout,fx||readback||tab_probe?VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:overlay_layout);current_layout=fx||readback||tab_probe?VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:overlay_layout;
-    if(readback&&(!fx||probe))record_readback(d,s,f,index,raw_probe.buffer?raw_probe.buffer:shot.buffer);
+    int copy_source=fx||readback||probe||tab_probe;
+    image_transition(d,s,f,index,current_layout,copy_source?VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:overlay_layout);current_layout=copy_source?VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:overlay_layout;
+    if(probe){
+        VkBufferImageCopy regions[STARTUP_PROBE_REGIONS];uint32_t count=startup_probe_regions(s->extent,regions);
+        d->CmdCopyImageToBuffer(f->command,s->images[index],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,s->startup_probe.buffer.buffer,count,regions);
+        host_read_barrier(d,f,s->startup_probe.buffer.buffer);
+    }
+    if(capture&&!fx&&!capture_presented)record_readback(d,s,f,index,shot.buffer);
     if(tab_probe){
 #if OVERLAY_GAME==6
         uint32_t y=(uint32_t)((uint64_t)s->extent.height*72/1440);
         for(uint32_t i=0;i<7;++i){
             VkBufferImageCopy sample={.bufferOffset=i*4,.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},
                 .imageOffset={(int32_t)((uint64_t)s->extent.width*(670+i*10)/2560),(int32_t)y,0},.imageExtent={1,1,1}};
-            d->CmdCopyImageToBuffer(f->command,s->images[index],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,tab_shot.buffer,1,&sample);
+            d->CmdCopyImageToBuffer(f->command,s->images[index],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,s->tab_probe.buffer.buffer,1,&sample);
         }
 #else
         uint32_t y=(uint32_t)((uint64_t)s->extent.height*420/1440);
         for(uint32_t i=0;i<6;++i){
             VkBufferImageCopy sample={.bufferOffset=i*4,.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},
                 .imageOffset={(int32_t)((uint64_t)s->extent.width*(460+i*28)/2560),(int32_t)y,0},.imageExtent={1,1,1}};
-            d->CmdCopyImageToBuffer(f->command,s->images[index],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,tab_shot.buffer,1,&sample);
+            d->CmdCopyImageToBuffer(f->command,s->images[index],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,s->tab_probe.buffer.buffer,1,&sample);
         }
         VkBufferImageCopy badge={.bufferOffset=24,.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},
             .imageOffset={(int32_t)((uint64_t)s->extent.width*1178/2560),(int32_t)((uint64_t)s->extent.height*252/1440),0},.imageExtent={1,1,1}};
-        d->CmdCopyImageToBuffer(f->command,s->images[index],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,tab_shot.buffer,1,&badge);
+        d->CmdCopyImageToBuffer(f->command,s->images[index],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,s->tab_probe.buffer.buffer,1,&badge);
 #endif
-        VkBufferMemoryBarrier host={.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT,
-            .dstAccessMask=VK_ACCESS_HOST_READ_BIT,.srcQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,
-            .dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,.buffer=tab_shot.buffer,.size=VK_WHOLE_SIZE};
-        d->CmdPipelineBarrier(f->command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,0,NULL,1,&host,0,NULL);
+        host_read_barrier(d,f,s->tab_probe.buffer.buffer);
     }
     if(fx){draw_effects(d,s,f,index,&effect_constants);current_layout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         if(capture&&!capture_presented){image_transition(d,s,f,index,current_layout,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);current_layout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;record_readback(d,s,f,index,shot.buffer);}}
@@ -535,11 +605,11 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
     }
     image_transition(d,s,f,index,current_layout,VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
     result=d->EndCommandBuffer(f->command);
-    if(result!=VK_SUCCESS){s->failed=1;free_capture(d,&shot);free_capture(d,&raw_probe);free_capture(d,&tab_shot);if(capture&&screenshot_result)screenshot_result(FALSE);ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);}
+    if(result!=VK_SUCCESS){s->failed=1;free_capture(d,&shot);if(capture&&screenshot_result)screenshot_result(FALSE);ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);}
     VkPipelineStageFlags *stages=NULL;
     if(info->waitSemaphoreCount){
         stages=HeapAlloc(GetProcessHeap(),0,info->waitSemaphoreCount*sizeof(*stages));
-        if(!stages){free_capture(d,&shot);free_capture(d,&raw_probe);free_capture(d,&tab_shot);if(capture&&screenshot_result)screenshot_result(FALSE);ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);}
+        if(!stages){free_capture(d,&shot);if(capture&&screenshot_result)screenshot_result(FALSE);ReleaseSRWLockExclusive(&guard);return d->QueuePresentKHR(queue,info);}
         for(uint32_t i=0;i<info->waitSemaphoreCount;++i)stages[i]=(blend||fx)?VK_PIPELINE_STAGE_ALL_COMMANDS_BIT:VK_PIPELINE_STAGE_TRANSFER_BIT;
     }
     VkSubmitInfo submit={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.waitSemaphoreCount=info->waitSemaphoreCount,
@@ -547,16 +617,9 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
         .pCommandBuffers=&f->command,.signalSemaphoreCount=1,.pSignalSemaphores=&f->semaphore};
     d->ResetFences(d->device,1,&f->fence);
     result=d->QueueSubmit(queue,1,&submit,f->fence);HeapFree(GetProcessHeap(),0,stages);
-    if(result!=VK_SUCCESS){s->failed=1;free_capture(d,&shot);free_capture(d,&raw_probe);free_capture(d,&tab_shot);if(capture&&screenshot_result)screenshot_result(FALSE);ReleaseSRWLockExclusive(&guard);return result;}
-    if(tab_probe){
-        if(d->WaitForFences(d->device,1,&f->fence,VK_TRUE,UINT64_MAX)==VK_SUCCESS){
-            if(!tab_shot.coherent){VkMappedMemoryRange range={.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,.memory=tab_shot.memory,.size=VK_WHOLE_SIZE};d->InvalidateMappedMemoryRanges(d->device,1,&range);}
-            if(s->format==VK_FORMAT_A2B10G10R10_UNORM_PACK32)unpack_a2b10g10r10(tab_shot.mapped,7);
-            int rgba=s->format==VK_FORMAT_R8G8B8A8_UNORM||s->format==VK_FORMAT_R8G8B8A8_SRGB;
-            online_tab_frame(tab_shot.mapped,rgba);
-        }
-        free_capture(d,&tab_shot);
-    }
+    if(result!=VK_SUCCESS){s->failed=1;free_capture(d,&shot);if(capture&&screenshot_result)screenshot_result(FALSE);ReleaseSRWLockExclusive(&guard);return result;}
+    if(probe){s->startup_probe.pending=1;s->startup_probe.frame=index;}
+    if(tab_probe){s->tab_probe.pending=1;s->tab_probe.frame=index;}
 #ifdef PHOTO_BLEND_GPU_TEST
     if(alpha_check.mapped){
         if(d->WaitForFences(d->device,1,&f->fence,VK_TRUE,UINT64_MAX)==VK_SUCCESS){
@@ -578,16 +641,8 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
                 d->InvalidateMappedMemoryRanges(d->device,1,&range);}
             if(s->format==VK_FORMAT_A2B10G10R10_UNORM_PACK32){
                 unpack_a2b10g10r10(shot.mapped,(size_t)s->extent.width*s->extent.height);
-                if(raw_probe.mapped){
-                    if(!raw_probe.coherent){VkMappedMemoryRange range={.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,.memory=raw_probe.memory,.size=VK_WHOLE_SIZE};d->InvalidateMappedMemoryRanges(d->device,1,&range);}
-                    unpack_a2b10g10r10(raw_probe.mapped,(size_t)s->extent.width*s->extent.height);
-                }
             }
             int rgba=s->format==VK_FORMAT_R8G8B8A8_UNORM||s->format==VK_FORMAT_R8G8B8A8_SRGB;
-            if(probe){
-                if(raw_probe.mapped&&!raw_probe.coherent){VkMappedMemoryRange range={.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,.memory=raw_probe.memory,.size=VK_WHOLE_SIZE};d->InvalidateMappedMemoryRanges(d->device,1,&range);}
-                startup_probe_frame(raw_probe.mapped?raw_probe.mapped:shot.mapped,s->extent.width,s->extent.height);
-            }
             if(capture){
                 int composed=capture_presented||!include_overlay||!draw||screenshot_overlay_compose(shot.mapped,s->extent.width,s->extent.height,f->pixels,menu_width,menu_height,overlay_x,overlay_y,blend,rgba,s->format==VK_FORMAT_R8G8B8A8_SRGB||s->format==VK_FORMAT_B8G8R8A8_SRGB);
 #ifdef PHOTO_BLEND_GPU_TEST
@@ -597,7 +652,7 @@ static VkResult VKAPI_CALL menu_present(VkQueue queue,const VkPresentInfoKHR *in
             }
         }
         if(capture)log_line(saved?(include_overlay?"Game frame with overlay saved as PNG.":"Clean pre-overlay game frame saved as PNG."):"PNG screenshot failed.");
-        free_capture(d,&shot);free_capture(d,&raw_probe);if(capture&&screenshot_result_path)screenshot_result_path(saved,path);else if(capture&&screenshot_result)screenshot_result(saved);
+        free_capture(d,&shot);if(capture&&screenshot_result_path)screenshot_result_path(saved,path);else if(capture&&screenshot_result)screenshot_result(saved);
         if(path)CoTaskMemFree(path);
     }
     VkPresentInfoKHR present=*info;present.waitSemaphoreCount=1;present.pWaitSemaphores=&f->semaphore;

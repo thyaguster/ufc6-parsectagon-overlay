@@ -52,10 +52,16 @@ namespace UFC6OverlaySetup {
                 int matches=0;
                 for(int i=0;i<sections;++i){int offset=table+i*40;uint size=BitConverter.ToUInt32(data,offset+8),rawSize=BitConverter.ToUInt32(data,offset+16),rawOffset=BitConverter.ToUInt32(data,offset+20),flags=BitConverter.ToUInt32(data,offset+36);
                     if((flags&0x20000000)==0||size<0x400||size>0x4000000||rawSize<size||rawOffset>data.Length||size>data.Length-rawOffset)continue;
+                    /* PORTHEON updates move these functions (7.5 put "disconnect" 0x3b0 bytes before "button",
+                       not 0x380): as in the DLL, "disconnect" may be up to 0x400 bytes before "button" and
+                       "axis" up to 0x400 after it, and exactly one such group must exist. */
                     int start=(int)rawOffset,end=start+(int)size;
-                    for(int at=start+0x380;at+0x190+NewAxis.Length<=end;++at){
+                    for(int at=start+0x400;at+0x400+NewAxis.Length<=end;++at){
                         if(data[at]!=NewButton[0]||!Equal(data,at,NewButton))continue;
-                        if(Equal(data,at+0x190,NewAxis)&&Equal(data,at-0x380,NewDisconnect)&&++matches>1)return false;
+                        for(int axis=at+1;axis<=at+0x400;++axis){
+                            if(data[axis]!=0x55||!Equal(data,axis,NewAxis))continue;
+                            for(int off=at-0x400;off<at;++off)if(data[off]==0x55&&Equal(data,off,NewDisconnect)&&++matches>1)return false;
+                        }
                     }
                 }
                 return matches==1;

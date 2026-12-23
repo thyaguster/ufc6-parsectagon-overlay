@@ -70,6 +70,7 @@ namespace UFC6OverlaySetup {
                     (BundledNewer ? " It is newer than this setup. Download the latest setup; nothing will be replaced." : " Install / Update replaces it with v" + manager.Version + " and keeps a backup."));
                 lines.Add(Manager.ForkInstructions);
             }
+            else if (CleanKyty && Supported && EngineLabel == "Southpaw") lines.Add("Southpaw mode: installs version.dll and the Vulkan overlay layer. UFC 6 hooks activate automatically once Southpaw shows its game window.");
             else if (CleanKyty && Supported) lines.Add("Clean Kyty mode: installs version.dll and the Vulkan overlay layer without modifying libwinpthread-1.dll. UFC 6 hooks activate automatically when a supported UFC 6 image is loaded.");
             if (ParsecStatus != null) lines.Add(ParsecStatus);
             if (PortheonReplaced) {
@@ -101,6 +102,7 @@ namespace UFC6OverlaySetup {
         readonly string layerManifest;
         public Manager NewEngine;
         public Manager KytyEngine;
+        public Manager SouthpawEngine;
         public Manager Ufc4Engine;
         public readonly string Version;
         // Tests inject fixture bytes and a fixture engine hash into the same transaction code.
@@ -139,11 +141,11 @@ namespace UFC6OverlaySetup {
         static bool Linked(string path) { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
         public static string Normalize(string folder) {
             folder = Path.GetFullPath(folder.Trim().Trim('"'));
-            if (!Directory.Exists(folder)) throw new IOException("Choose PORTHEON\\games\\UFC6 (bin / novo) or a Clean Kyty folder (kyty_emulator.exe).");
+            if (!Directory.Exists(folder)) throw new IOException("Choose PORTHEON\\games\\UFC6 (bin / novo) or a Clean Kyty folder (kyty_emulator.exe) or a Southpaw folder (southpaw.exe).");
             if (!File.Exists(Path.Combine(folder,"UFC 6.exe")) && File.Exists(Path.Combine(folder,"bin","UFC 6.exe"))) folder = Path.Combine(folder,"bin");
             else if (!File.Exists(Path.Combine(folder,"UFC 6.exe")) && !File.Exists(Path.Combine(folder,"UFC 6 novo.exe")) && File.Exists(Path.Combine(folder,"novo","UFC 6 novo.exe"))) folder = Path.Combine(folder,"novo");
             if (Linked(folder)) throw new IOException("Choose a real game folder, rather than a linked folder.");
-            if (!File.Exists(Path.Combine(folder,"UFC 6.exe")) && !File.Exists(Path.Combine(folder,"UFC 6 novo.exe")) && !File.Exists(Path.Combine(folder,"kyty_emulator.exe"))) throw new IOException("Game or Kyty engine was not found. Select PORTHEON\\games\\UFC6 (bin / novo) or a Clean Kyty folder with kyty_emulator.exe.");
+            if (!File.Exists(Path.Combine(folder,"UFC 6.exe")) && !File.Exists(Path.Combine(folder,"UFC 6 novo.exe")) && !File.Exists(Path.Combine(folder,"kyty_emulator.exe")) && !File.Exists(Path.Combine(folder,"southpaw.exe"))) throw new IOException("Game or emulator was not found. Select PORTHEON\\games\\UFC6 (bin / novo), a Clean Kyty folder with kyty_emulator.exe, or a Southpaw folder with southpaw.exe.");
             return folder;
         }
         public static string NormalizeUfc4(string folder) {
@@ -156,6 +158,11 @@ namespace UFC6OverlaySetup {
         }
         static bool IsCleanKytyFolder(string folder) {
             return File.Exists(Path.Combine(folder,"kyty_emulator.exe")) && !File.Exists(Path.Combine(folder,"UFC 6.exe")) && !File.Exists(Path.Combine(folder,"UFC 6 novo.exe"));
+        }
+        /* Southpaw, another PS5 emulator. Like Clean Kyty, the overlay runs UFC 6 inside it without game-specific
+           files, and the Vulkan layer binds only once Southpaw shows its game window, never in its launcher. */
+        static bool IsSouthpawFolder(string folder) {
+            return File.Exists(Path.Combine(folder,"southpaw.exe")) && !File.Exists(Path.Combine(folder,"kyty_emulator.exe")) && !File.Exists(Path.Combine(folder,"UFC 6.exe")) && !File.Exists(Path.Combine(folder,"UFC 6 novo.exe"));
         }
         public const string ForkInstructions = "In UFC6-Launcher, turn on Settings > Game > Online mode (Parsectagon), then press F10 in the game. Fight speed is F12 there, because F2 is the launcher's own performance overlay.";
         // KytyPS5-UFC6 (github.com/Womack1127/KytyPS5-UFC6): Kyty with its own launcher and a bundled copy of this overlay.
@@ -212,6 +219,7 @@ namespace UFC6OverlaySetup {
             if (engineFile.Equals("sacredfire-game.exe", StringComparison.OrdinalIgnoreCase)) return InspectCore(folder);
             folder = Normalize(folder);
             if (KytyEngine != null && IsCleanKytyFolder(folder)) return KytyEngine.InspectCore(folder);
+            if (SouthpawEngine != null && IsSouthpawFolder(folder)) return SouthpawEngine.InspectCore(folder);
             if(NewEngine!=null && File.Exists(Path.Combine(folder,"UFC 6 novo.exe"))) {
                 Inspection newResult = NewEngine.InspectCore(folder);
                 PopulateSiblingState(this,newResult,folder,"bin");
@@ -226,9 +234,9 @@ namespace UFC6OverlaySetup {
             folder = isUfc4 ? NormalizeUfc4(folder) : Normalize(folder);
             if (Linked(Path.Combine(folder,engineFile))) throw new IOException("The game executable is a link. Nothing was changed.");
             string executable=Path.Combine(folder,engineFile);
-            bool isKyty = engineFile.Equals("kyty_emulator.exe",StringComparison.OrdinalIgnoreCase);
+            bool isKyty = engineFile.Equals("kyty_emulator.exe",StringComparison.OrdinalIgnoreCase) || engineFile.Equals("southpaw.exe",StringComparison.OrdinalIgnoreCase);
             var result = new Inspection { Folder = folder, CleanKyty = isKyty, Supported = File.Exists(executable) && (isKyty || isUfc4 || HashFile(executable) == engineHash || EngineCompatibility.Matches(executable,engineFile)), TotalFiles=Order.Count, EngineLabel=engineLabel };
-            if (isKyty && IsKytyFork(folder)) { result.KytyFork = true; result.EngineLabel = "KytyPS5-UFC6"; }
+            if (isKyty && engineFile.Equals("kyty_emulator.exe",StringComparison.OrdinalIgnoreCase) && IsKytyFork(folder)) { result.KytyFork = true; result.EngineLabel = "KytyPS5-UFC6"; }
             string parsec = Path.Combine(folder,"UFC 6 Parsec.exe");
             if (parsecHash != null && File.Exists(parsec)) result.ParsecStatus = !Linked(parsec) && (HashFile(parsec) == parsecHash || EngineCompatibility.Matches(parsec,"UFC 6 Parsec.exe")) ? "Verified Parsec / two-player engine is supported." : "Unrecognized Parsec engine: that mode will not load the overlay.";
             foreach (string name in Order) {
@@ -259,7 +267,7 @@ namespace UFC6OverlaySetup {
             foreach (var process in Process.GetProcesses()) using (process) {
                 string name;
                 try { name = process.ProcessName; } catch { continue; }
-                if (!string.Equals(name,"UFC 6",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"UFC 6 novo",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"UFC 6 Parsec",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"UFC6",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"kyty_emulator",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"kyty_launcher",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"UFC6-Launcher",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_restart",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_icons",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_config",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_update",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"sacredfire-game",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc4_actions_restart",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc4_fight_report_watcher",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc4_keycap_sync",StringComparison.OrdinalIgnoreCase)) continue;
+                if (!string.Equals(name,"UFC 6",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"UFC 6 novo",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"UFC 6 Parsec",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"UFC6",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"kyty_emulator",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"southpaw",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"kyty_launcher",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"UFC6-Launcher",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_restart",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_icons",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_config",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc6_menu_update",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"sacredfire-game",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc4_actions_restart",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc4_fight_report_watcher",StringComparison.OrdinalIgnoreCase) && !string.Equals(name,"ufc4_keycap_sync",StringComparison.OrdinalIgnoreCase)) continue;
                 try {
                     string path = process.MainModule.FileName;
                     if (string.Equals(Path.GetDirectoryName(path),folder,StringComparison.OrdinalIgnoreCase) || string.Equals(path,Path.Combine(Directory.GetParent(folder).FullName,"UFC6.exe"),StringComparison.OrdinalIgnoreCase))
@@ -274,6 +282,7 @@ namespace UFC6OverlaySetup {
         public string ApplyAll(string folder,bool remove,bool repair) {
             string primary = Normalize(folder);
             if (KytyEngine != null && IsCleanKytyFolder(primary)) return KytyEngine.Apply(primary,remove,repair);
+            if (SouthpawEngine != null && IsSouthpawFolder(primary)) return SouthpawEngine.Apply(primary,remove,repair);
             if (NewEngine == null) return Apply(primary,remove,repair);
             bool isNovo = File.Exists(Path.Combine(primary,"UFC 6 novo.exe"));
             DirectoryInfo parent = Directory.GetParent(primary);
@@ -303,10 +312,37 @@ namespace UFC6OverlaySetup {
         public string Apply(string folder,bool remove) {
             return Apply(folder,remove,false);
         }
+        /* Each update moves the replaced files to backups, and they used to pile up (a dozen 32 MB copies of
+           ufc6_menu_icons.exe). Keep the newest KeptBackups of each file. Backups of files that came with a Kyty
+           release ("bundled-") cannot be downloaded from here again, so they are never removed. */
+        public const int KeptBackups = 2;
+        /* Files earlier versions installed and this one deletes: their backups can never be restored. */
+        public static readonly string[] RetiredFiles = {"ufc6_menu_update.exe"};
+        public static void PruneBackups(string folder,IEnumerable<string> names,int keep) {
+            DirectoryInfo directory;
+            try { directory = new DirectoryInfo(folder); if (!directory.Exists) return; } catch { return; }
+            foreach (string name in names) {
+                string stem = Path.GetFileNameWithoutExtension(name), extension = Path.GetExtension(name);
+                var found = new Dictionary<string,FileInfo>(StringComparer.OrdinalIgnoreCase);
+                try {
+                    foreach (string kind in new [] {"previous-","repaired-"}) {
+                        foreach (var file in directory.GetFiles("ufc6-quit-menu." + kind + name + "-*.bak")) found[file.FullName] = file;
+                        // Older setups wrote ufc6-quit-menu.previous-<name without extension>-<hash><extension>.
+                        if (extension.Length != 0)
+                            foreach (var file in directory.GetFiles("ufc6-quit-menu." + kind + stem + "-*" + extension))
+                                if (file.Name.EndsWith(extension,StringComparison.OrdinalIgnoreCase)) found[file.FullName] = file;
+                    }
+                } catch { continue; }
+                foreach (var old in found.Values.Where(f => !Linked(f.FullName)).OrderByDescending(f => f.LastWriteTimeUtc).Skip(keep)) {
+                    try { old.Delete(); } catch { /* A locked backup stays until the next update. */ }
+                }
+            }
+        }
         public string Apply(string folder,bool remove,bool repair) {
             bool isUfc4 = engineFile.Equals("sacredfire-game.exe", StringComparison.OrdinalIgnoreCase);
             folder = isUfc4 ? NormalizeUfc4(folder) : Normalize(folder);
             if(!isUfc4 && KytyEngine!=null && IsCleanKytyFolder(folder)) return KytyEngine.Apply(folder,remove,repair);
+            if(!isUfc4 && SouthpawEngine!=null && IsSouthpawFolder(folder)) return SouthpawEngine.Apply(folder,remove,repair);
             if(!isUfc4 && NewEngine!=null && File.Exists(Path.Combine(folder,"UFC 6 novo.exe"))) return NewEngine.Apply(folder,remove,repair);
             var state = Inspect(folder); folder = state.Folder;
             if (state.HardConflicts.Count != 0) throw new IOException("Linked or directory conflicts were found: " + string.Join(", ",state.HardConflicts) + ". Nothing was changed.");
@@ -364,6 +400,7 @@ namespace UFC6OverlaySetup {
             } finally { foreach (string path in staged.Values) { try { if (File.Exists(path)) File.Delete(path); } catch { } } }
             // Files that came with the Kyty release cannot be reinstalled from here, so their backups stay.
             if (remove) foreach (string path in backups.Where(p => !state.Bundled.Contains(p.Key)).Select(p => p.Value)) { try { File.Delete(path); } catch { /* The mod is removed; leave any locked backup in place. */ } }
+            if (!remove) { PruneBackups(folder,Order,KeptBackups); PruneBackups(folder,RetiredFiles,0); }
             try { string legacy = Path.Combine(folder, "ufc6_menu_update.exe"); if (File.Exists(legacy) && !Linked(legacy)) File.Delete(legacy); } catch { }
             if (isUfc4 && !remove) {
                 try {
@@ -575,6 +612,7 @@ namespace UFC6OverlaySetup {
             var kytyRel=release.new_engine??release;
             var kytyFiles=kytyRel.companion_files.Keys.Concat(new [] {"version.dll"}).ToDictionary(name=>name,name=>Resource(name));
             manager.KytyEngine=new Manager(kytyRel,kytyFiles,"kyty_emulator.exe","Clean Kyty",true);
+            manager.SouthpawEngine=new Manager(kytyRel,kytyFiles,"southpaw.exe","Southpaw",true);
             if (release.ufc4 != null) {
                 var u4Files = release.ufc4.companion_files.Keys.ToDictionary(name => name, name => Resource(name));
                 u4Files["winmm.dll"] = Resource("ufc4_winmm.dll");

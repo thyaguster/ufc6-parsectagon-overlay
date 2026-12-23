@@ -75,9 +75,10 @@ static DWORD WINAPI debug_engine_worker(void *known){
     EngineReportLine detail=debug_log_on()?debug_engine_line:NULL;
     if(known){
         engine_report_program(debug_engine_line,"Recognized engine");
-        EngineKytyLayout kyty=engine_kyty_layout();
-        debug_logf("engine","profile=%d pro_button=0x%llx fork_button=0x%llx fork_player1=0x%llx fork_player2=0x%llx",engine_fingerprint(),
-            (unsigned long long)engine_new_button_rva(),(unsigned long long)kyty.button,(unsigned long long)kyty.first,(unsigned long long)kyty.second);
+        EngineKytyLayout kyty=engine_kyty_layout(),pro=engine_pro_layout();
+        debug_logf("engine","profile=%d pro_button=0x%llx pro_disconnect=0x%llx pro_player1=0x%llx pro_player2=0x%llx fork_button=0x%llx fork_player1=0x%llx fork_player2=0x%llx",engine_fingerprint(),
+            (unsigned long long)pro.button,(unsigned long long)pro.disconnect,(unsigned long long)pro.first,(unsigned long long)pro.second,
+            (unsigned long long)kyty.button,(unsigned long long)kyty.first,(unsigned long long)kyty.second);
         return 0;
     }
     engine_report_program(debug_normal_line,"Unrecognized engine");

@@ -212,7 +212,7 @@ namespace UFC6OverlaySetup {
                 else if (!File.Exists(Path.Combine(folder, "UFC 6 novo.exe")) && File.Exists(Path.Combine(folder, "novo", "UFC 6 novo.exe"))) folder = Path.Combine(folder, "novo");
             }
             if (!File.Exists(Path.Combine(folder, "UFC 6.exe")) && !File.Exists(Path.Combine(folder, "UFC 6 novo.exe")) &&
-                !File.Exists(Path.Combine(folder, "kyty_emulator.exe")) && !File.Exists(Path.Combine(folder, "sacredfire-game.exe")) && !HasOverlay(folder))
+                !File.Exists(Path.Combine(folder, "kyty_emulator.exe")) && !File.Exists(Path.Combine(folder, "southpaw.exe")) && !File.Exists(Path.Combine(folder, "sacredfire-game.exe")) && !HasOverlay(folder))
                 throw new IOException("Game or Kyty engine was not found.");
             return folder;
         }

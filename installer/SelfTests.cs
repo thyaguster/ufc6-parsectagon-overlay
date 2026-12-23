@@ -53,6 +53,15 @@ namespace UFC6OverlaySetup {
                     File.WriteAllBytes(file,compatible);
                     Assert(!EngineCompatibility.Matches(file,label),"Changed controller callback must be rejected: "+kind);
                 }
+                {
+                    /* PORTHEON 7.5 moved "disconnect" from 0x380 to 0x3b0 bytes before "button". */
+                    string file=Path.Combine(root,"compatible-new-7.5.exe");byte[] moved=CompatibleEngine("new");
+                    Array.Copy(moved,0x1080,moved,0x1050,15);Array.Clear(moved,0x1080,15);
+                    File.WriteAllBytes(file,moved);
+                    Assert(EngineCompatibility.Matches(file,"UFC 6 novo.exe"),"A PS5 Pro engine whose disconnect function moved must still be recognized.");
+                    Array.Copy(moved,0x1050,moved,0x1200,15);File.WriteAllBytes(file,moved);
+                    Assert(!EngineCompatibility.Matches(file,"UFC 6 novo.exe"),"Two candidate disconnect functions must be rejected.");
+                }
                 passed.Add("PASS: compatible updated engine hashes are accepted by exact callback signatures; modified callbacks are rejected.");
 
                 string novo=Path.Combine(Directory.GetParent(folder).FullName,"novo");Directory.CreateDirectory(novo);
@@ -82,6 +91,22 @@ namespace UFC6OverlaySetup {
                 manager.Apply(folder,true); Assert(manager.Inspect(folder).Installed == 0,"Remove must uninstall all managed files.");
                 Assert(File.ReadAllText(ini) == settings && File.ReadAllText(screenshot) == "existing image","User data must survive install and removal.");
                 passed.Add("PASS: root/bin selection, spaced paths, install/remove, idempotence, settings and screenshot preservation.");
+                {
+                    var made = new List<string>();
+                    Func<string,int,string> backup = (name,days) => { string path = Path.Combine(folder,name); File.WriteAllBytes(path,Bytes(name)); File.SetLastWriteTimeUtc(path,DateTime.UtcNow.AddDays(-days)); made.Add(path); return path; };
+                    string newest = backup("ufc6-quit-menu.previous-version.dll-0000000000000001-a.bak",1), second = backup("ufc6-quit-menu.repaired-version.dll-0000000000000002-b.bak",2);
+                    string third = backup("ufc6-quit-menu.previous-version.dll-0000000000000003-c.bak",3), legacy = backup("ufc6-quit-menu.previous-version-0000000000000004.dll",4);
+                    string keptBundled = backup("ufc6-quit-menu.bundled-version.dll-0000000000000005-d.bak",9), otherFile = backup("ufc6-quit-menu.previous-ufc6_menu_layer.dll-0000000000000006-e.bak",9);
+                    string manual = backup("version.dll.before-manual-test",9);
+                    string retired = backup("ufc6-quit-menu.previous-ufc6_menu_update.exe-0000000000000007-f.bak",1), retiredLegacy = backup("ufc6-quit-menu.previous-ufc6_menu_update-0000000000000008.exe",1);
+                    manager.Apply(folder,false);
+                    Assert(File.Exists(newest) && File.Exists(second) && !File.Exists(third) && !File.Exists(legacy),"Only the newest backups of a file must be kept, old-style names included.");
+                    Assert(File.Exists(keptBundled) && File.Exists(otherFile) && File.Exists(manual),"Kyty release backups, other files' backups and unrelated files must stay.");
+                    Assert(!File.Exists(retired) && !File.Exists(retiredLegacy),"Backups of retired files must all be removed.");
+                    manager.Apply(folder,true);
+                    foreach (string path in made) if (File.Exists(path)) File.Delete(path);
+                    passed.Add("PASS: updates keep the newest " + Manager.KeptBackups + " backups of each file and none of retired files; Kyty release backups and unrelated files stay.");
+                }
                 File.WriteAllBytes(engine,Bytes("unsupported engine"));
                 Reject(() => manager.Apply(folder,false),"Unsupported engine must be rejected.");
                 Assert(!File.Exists(Path.Combine(folder,"version.dll")),"Unsupported engine must not install a core.");
@@ -262,6 +287,18 @@ namespace UFC6OverlaySetup {
                 kytyManager.ApplyAll(cleanKyty,true,false);
                 Assert(!File.Exists(Path.Combine(cleanKyty,"version.dll")) && Manager.HashFile(Path.Combine(cleanKyty,"libwinpthread-1.dll")) == Manager.Hash(stockPthread),"Clean Kyty remove must uninstall overlay files and keep stock libwinpthread-1.dll intact.");
                 passed.Add("PASS: Clean Kyty folder install/remove preserves stock libwinpthread-1.dll.");
+
+                string southpaw = Path.Combine(root,"Southpaw");
+                Directory.CreateDirectory(southpaw);
+                File.WriteAllBytes(Path.Combine(southpaw,"southpaw.exe"),Encoding.UTF8.GetBytes("southpaw"));
+                kytyManager.SouthpawEngine = new Manager(kytyRel,kytyRel.companion_files.Keys.Concat(new [] {"version.dll"}).ToDictionary(n=>n,n=>Program.Resource(n)),"southpaw.exe","Southpaw",true);
+                Inspection southpawInsp = kytyManager.Inspect(southpaw);
+                Assert(southpawInsp.CleanKyty && southpawInsp.Supported && southpawInsp.EngineLabel == "Southpaw","Southpaw folder must be detected and supported.");
+                kytyManager.ApplyAll(southpaw,false,false);
+                Assert(File.Exists(Path.Combine(southpaw,"version.dll")) && File.Exists(Path.Combine(southpaw,"ufc6_menu_layer.dll")),"Southpaw install must add overlay files.");
+                kytyManager.ApplyAll(southpaw,true,false);
+                Assert(!File.Exists(Path.Combine(southpaw,"version.dll")) && File.Exists(Path.Combine(southpaw,"southpaw.exe")),"Southpaw remove must uninstall overlay files and keep southpaw.exe.");
+                passed.Add("PASS: Southpaw folder install/remove.");
 
                 // KytyPS5-UFC6 ships its own build of the overlay, so none of its hashes are known.
                 string fork = Path.Combine(root,"UFC6-Kyty");

@@ -170,6 +170,15 @@ int main(void){
         int plain=GetPrivateProfileIntW(L"Menu",L"ScrimMode",1,test_settings)==0;
         if(reused<30||(plain&&((result>>16)||(result&0xffff)<50)))return 1;
     }
+    /* The startup probe is read on a later present without waiting for the GPU; it must still arrive, and
+       hold the game image from before the menu was drawn. */
+    {
+        typedef int (*CountFn)(void);
+        CountFn frames_seen=(CountFn)GetProcAddress(core,"MenuTestStartupProbeFrames"),dirty=(CountFn)GetProcAddress(core,"MenuTestStartupProbeDirty");
+        if(!frames_seen||!dirty){puts("FAIL: startup probe test exports missing");return 1;}
+        if(frames_seen()<1){puts("FAIL: startup probe did not receive a GPU readback");return 1;}
+        if(dirty()){puts("FAIL: startup probe saw overlay pixels");return 1;}
+    }
     puts("PASS: captured clean and GPU-composited frames with concurrent startup probing.");
     DestroySemaphore(device,acquire,NULL);DestroySemaphore(device,ready,NULL);DestroyCommandPool(device,pool,NULL);
     DestroySwapchainKHR(device,swap,NULL);DestroyDevice(device,NULL);DestroySurfaceKHR(instance,surface,NULL);DestroyInstance(instance,NULL);

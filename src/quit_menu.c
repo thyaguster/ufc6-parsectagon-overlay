@@ -76,9 +76,7 @@ static int bare_knuckle_last_state=-1;
 #else
 int engine_fingerprint(void){return 0;}
 static EngineKytyLayout engine_kyty_layout(void){EngineKytyLayout none={0};return none;}
-#ifdef UFC4_OVERLAY
-static uintptr_t engine_new_button_rva(void){return 0;}
-#endif
+static EngineKytyLayout engine_pro_layout(void){EngineKytyLayout none={0};return none;}
 #endif
 #ifdef UFC4_OVERLAY
 extern void ufc4_start_report_watcher(void);
@@ -105,9 +103,6 @@ extern void ufc4_set_unlock_enabled(int enabled);
 #define AXIS_RVA 0x126f270
 #define DISCONNECT_RVA 0x126ef60
 #define CONTROLLER_RVA 0x3937c90
-#define NEW_CONTROLLER_RVA 0x2cc1780
-#define NEW_SECOND_CONTROLLER_RVA 0x2cc1788
-#define NEW_SECOND_ID_RVA 0x1a7a198
 
 typedef void (*ButtonFn)(void *, int, uint32_t, bool);
 typedef void (*AxisFn)(void *, int, int, int);
@@ -550,17 +545,18 @@ static void refresh_native_players(void){
     native_primary_id=-1;native_secondary_id=-1;native_manager=NULL;native_secondary_manager=NULL;
     if(!engine_base||engine_profile<1||engine_profile>4)return;
     HANDLE self=GetCurrentProcess();void *manager=NULL;int primary=-1;
-    EngineKytyLayout kyty={0};
-    if(engine_profile==4){kyty=engine_kyty_layout();if(!kyty.first)return;}
-    uintptr_t controller_rva=engine_profile==4?kyty.first:engine_profile==3?NEW_CONTROLLER_RVA:CONTROLLER_RVA;
+    /* Profiles 3 and 4 find their player objects by searching; 0 means the search failed. */
+    EngineKytyLayout found={0};
+    if(engine_profile>=3){found=engine_profile==4?engine_kyty_layout():engine_pro_layout();if(!found.first)return;}
+    uintptr_t controller_rva=engine_profile>=3?found.first:CONTROLLER_RVA;
     if(!ReadProcessMemory(self,(void*)(engine_base+controller_rva),&manager,sizeof(manager),NULL)||!manager)return;
     if(!ReadProcessMemory(self,(BYTE*)manager+(engine_profile>=3?0x30:0x28),&primary,sizeof(primary),NULL))return;
     native_manager=manager;native_primary_id=primary;
     if(engine_parsec){int state[2];if(ReadProcessMemory(self,(void*)(engine_base+0x3c04008),state,sizeof(state),NULL)&&state[1])native_secondary_id=state[0];}
     if(engine_profile>=3){
         void *second=NULL;int id=-1;
-        if(ReadProcessMemory(self,(void*)(engine_base+(engine_profile==4?kyty.second:NEW_SECOND_CONTROLLER_RVA)),&second,sizeof(second),NULL)&&second&&
-           ReadProcessMemory(self,(void*)(engine_base+(engine_profile==4?kyty.second_id:NEW_SECOND_ID_RVA)),&id,sizeof(id),NULL)){
+        if(ReadProcessMemory(self,(void*)(engine_base+found.second),&second,sizeof(second),NULL)&&second&&
+           ReadProcessMemory(self,(void*)(engine_base+found.second_id),&id,sizeof(id),NULL)){
             native_secondary_manager=second;native_secondary_id=id;
         }
     }
@@ -594,6 +590,8 @@ __declspec(dllexport) BOOL Ufc6OnlineTabProbeRequest(void){
     return FALSE;
 #else
     if(!game_window||!IsWindowVisible(game_window)||IsIconic(game_window))return FALSE;
+    /* Not gated on live_cheats_fight_ready(): the main menu keeps fighters loaded behind it, so that reports a
+       fight there and the Online tab was never seen. The probe no longer stalls the GPU, so fights do not need it. */
     EnterCriticalSection(&lock);int needed=!menu.visible&&!menu.draining;LeaveCriticalSection(&lock);
     return needed;
 #endif
@@ -1458,17 +1456,25 @@ __declspec(dllexport) BOOL Ufc6StartupProbeRequest(void){
 #ifdef QUIT_MENU_TEST
     if(test_mode){ready=test_startup_probe&&now>=startup_probe_next;if(ready)startup_probe_next=now+100;LeaveCriticalSection(&lock);return ready;}
 #endif
-    if(menu.startup_popups&&!menu.visible&&!menu.draining&&!startup_probe_press_until&&(startup_probe_seen&3)!=3&&now<startup_probe_deadline&&now>=startup_probe_next&&foreground()&&!IsIconic(game_window)){
-        ready=TRUE;startup_probe_next=now+100;
+    /* The warnings come before the title screen and never come back: stop at the title screen. Five samples a
+       second still answers a popup well within its own animation. */
+    if(menu.startup_popups&&!menu.visible&&!menu.draining&&!startup_probe_press_until&&(startup_probe_seen&3)!=3&&!(startup_probe_seen&4)&&
+       now<startup_probe_deadline&&now>=startup_probe_next&&foreground()&&!IsIconic(game_window)){
+        ready=TRUE;startup_probe_next=now+200;
     }
     LeaveCriticalSection(&lock);return ready;
 }
 __declspec(dllexport) void Ufc6StartupProbeFrame(const void *pixels,uint32_t width,uint32_t height){
 #ifdef QUIT_MENU_TEST
-    if(test_mode){++test_startup_frames;if(test_startup_probe&&pixels&&width&&height){const unsigned char *p=pixels;int dirty=0;for(unsigned y=0;y<height;y+=height/4?height/4:1)for(unsigned x=0;x<width;x+=width/4?width/4:1){const unsigned char *v=p+((size_t)y*width+x)*4;if(memcmp(v,p,3))dirty=1;}test_startup_dirty+=dirty;}return;}
+    /* The Vulkan layer copies only the pixels the recognizer reads, so sample inside its text block (960x540 grid). */
+    if(test_mode){++test_startup_frames;if(test_startup_probe&&pixels&&width&&height){const unsigned char *p=pixels,*first=NULL;int dirty=0;static const int xs[]={160,480,799},ys[]={325,370,414};
+        for(int j=0;j<3;++j)for(int i=0;i<3;++i){size_t x=((uint64_t)xs[i]*width+width/2)/960,y=((uint64_t)ys[j]*height+height/2)/540;if(x>=width||y>=height)continue;const unsigned char *v=p+(y*width+x)*4;if(!first)first=v;else if(memcmp(v,first,3))dirty=1;}
+        test_startup_dirty+=dirty;}return;}
 #endif
     int id=startup_prompt_identify(pixels,width,height);if(!id)return;
     EnterCriticalSection(&lock);uint64_t now=GetTickCount64();int held=0;
+    /* After a warning the title screen is left to the player (startup_prompt_can_confirm), so reaching it ends the search. */
+    if(id==3&&(startup_probe_seen&3)){startup_probe_seen|=4;LeaveCriticalSection(&lock);return;}
     for(int i=0;i<16;++i)held|=devices[i].used&&devices[i].buttons;
     for(int i=0;i<4;++i)held|=raw_connected[i]&&raw_states[i].Gamepad.wButtons;
     refresh_native_players();
@@ -1494,19 +1500,19 @@ static int install_hooks(void) {
 #ifndef QUIT_MENU_TEST
     int profile=engine_fingerprint();
     engine_base=(uintptr_t)base;engine_parsec=profile==2;engine_profile=profile;
-    uintptr_t new_button_rva=profile==3?engine_new_button_rva():0;
-    if(profile==3&&new_button_rva){
+    EngineKytyLayout pro=profile==3?engine_pro_layout():(EngineKytyLayout){0};
+    if(profile==3&&pro.button){
         static const unsigned char nb[]={0x55,0x41,0x57,0x41,0x56,0x56,0x57,0x53,0x48,0x81,0xec,0xc8,0,0,0};
         static const unsigned char na[]={0x55,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x53,0x48,0x81,0xec,0xc8,0,0,0};
         static const unsigned char nd[]={0x55,0x41,0x56,0x56,0x57,0x53,0x48,0x83,0xec,0x20,0x48,0x8d,0x6c,0x24,0x20};
         ExactHook hooks[]={
-            {base+new_button_rva,hooked_button,(void**)&original_button,nb,sizeof(nb)},
-            {base+new_button_rva+0x190,hooked_axis,(void**)&original_axis,na,sizeof(na)},
-            {base+new_button_rva-0x380,hooked_disconnect,(void**)&original_disconnect,nd,sizeof(nd)}
+            {base+pro.button,hooked_button,(void**)&original_button,nb,sizeof(nb)},
+            {base+pro.axis,hooked_axis,(void**)&original_axis,na,sizeof(na)},
+            {base+pro.disconnect,hooked_disconnect,(void**)&original_disconnect,nd,sizeof(nd)}
         };
         const char *error;
         if(!install_exact_hooks(hooks,3,&error)){log_line(error);return 0;}
-        log_line("Controller hooks installed for verified PORTHEON new engine.");return 1;
+        log_line(pro.first?"Controller hooks installed for verified PORTHEON new engine.":"Controller hooks installed for verified PORTHEON new engine; player slots unknown.");return 1;
     }
     if(profile==4){
         static const unsigned char kb[]={0x55,0x41,0x57,0x41,0x56,0x56,0x57,0x53,0x48,0x81,0xec,0xd8,0,0,0,0x48,0x8d,0xac,0x24,0x80,0,0,0};

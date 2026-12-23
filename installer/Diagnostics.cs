@@ -23,7 +23,7 @@ namespace UFC6OverlaySetup {
    path=Path.GetFullPath(path);
    if(!File.Exists(Path.Combine(path,"UFC 6.exe"))&&File.Exists(Path.Combine(path,"bin","UFC 6.exe")))path=Path.Combine(path,"bin");
    else if(!File.Exists(Path.Combine(path,"UFC 6.exe"))&&!File.Exists(Path.Combine(path,"UFC 6 novo.exe"))&&File.Exists(Path.Combine(path,"novo","UFC 6 novo.exe")))path=Path.Combine(path,"novo");
-   if(!Directory.Exists(path)||Linked(path)||(!Portheon(path)&&!OverlayConfig.HasOverlay(path)&&!File.Exists(Path.Combine(path,"kyty_emulator.exe"))))throw new IOException("Choose PORTHEON's UFC6, bin, or novo game folder, or another emulator folder with the overlay in it.");
+   if(!Directory.Exists(path)||Linked(path)||(!Portheon(path)&&!OverlayConfig.HasOverlay(path)&&!File.Exists(Path.Combine(path,"kyty_emulator.exe"))&&!File.Exists(Path.Combine(path,"southpaw.exe"))))throw new IOException("Choose PORTHEON's UFC6, bin, or novo game folder, or another emulator folder with the overlay in it.");
    return path;
   }
   static bool Portheon(string path){return File.Exists(Path.Combine(path,"UFC 6.exe"))||File.Exists(Path.Combine(path,"UFC 6 novo.exe"));}
