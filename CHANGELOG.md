@@ -4,7 +4,6 @@
 
 ### Fixed
 - **PORTHEON 7.5:** the overlay works again with the updated PS5 Pro / DLSS engine (`novo`). Controller callbacks and player slots are now found by pattern, so small engine updates no longer break them.
-- Selecting the **Online** tab in the game menu opens Parsectagon again. In v0.9.100 the check could stop running at the main menu.
 
 ### Added
 - **Southpaw in setup:** select a Southpaw folder (with `southpaw.exe`) to install, update, repair or remove the overlay. The Configurator and support reports accept that folder too.
