@@ -558,7 +558,10 @@ class BridgeAPI:
         return self.get_state()
 
     def open_url(self, url: str) -> None:
-        webbrowser.open(url)
+        if "discord.gg/" in url or "discord.com/invite/" in url:
+            core_ui.open_discord()
+        else:
+            webbrowser.open(url)
 
     def check_update(self) -> None:
         def _worker() -> None:

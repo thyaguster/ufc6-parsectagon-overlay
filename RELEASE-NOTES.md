@@ -1,3 +1,11 @@
+## v0.9.102 — 2026-12-26
+
+### Fixed
+- **Discord link:** the old invite had expired. Setup, the overlay's Discord button and the controller icon installers open the new one.
+
+### Changed
+- From this version on, the Discord buttons read the current invite from [`links.json`](https://github.com/thyaguster/ufc6-parsectagon-overlay/blob/main/links.json) on GitHub, so a new invite reaches installed copies without an update. If GitHub cannot be reached, the invite built into the program is used. Only Discord invite links are accepted.
+
 ## v0.9.101 — 2026-12-23
 
 ### Fixed

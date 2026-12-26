@@ -319,6 +319,10 @@ if ($Test) {
     if ($LASTEXITCODE) { throw 'Debug log test compilation failed' }
     & .\.build\debug_log_test.exe
     if ($LASTEXITCODE) { throw 'Debug log test failed' }
+    & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror tests/community_links_test.c -o .build/community_links_test.exe
+    if ($LASTEXITCODE) { throw 'Community links test compilation failed' }
+    & .\.build\community_links_test.exe
+    if ($LASTEXITCODE) { throw 'Community links test failed' }
     python tests/upload_fight_report_test.py
     if ($LASTEXITCODE) { throw 'Fight report upload test failed' }
     & $compiler cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Werror tests/exact_hooks_test.c src/exact_hooks.c -o .build/exact_hooks_test.exe

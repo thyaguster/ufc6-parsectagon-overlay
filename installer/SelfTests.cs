@@ -33,6 +33,11 @@ namespace UFC6OverlaySetup {
             string root = Path.Combine(Path.GetTempPath(),"UFC6 setup tests " + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             var passed = new List<string>();
+            Assert(CommunityLinks.ParseDiscord("{\"discord\": \"https://discord.gg/PMCsRUtJSA\"}") == "https://discord.gg/PMCsRUtJSA","links.json invite must be read.");
+            Assert(CommunityLinks.ParseDiscord("{\"discord\": \"https://evil.example/x\"}") == null && CommunityLinks.ParseDiscord("not json") == null &&
+                   CommunityLinks.ParseDiscord("{\"discord\": \"https://discord.gg/a?b\"}") == null,"Only Discord invite links may be opened.");
+            Assert(CommunityLinks.ValidInvite(CommunityLinks.DiscordFallback),"The built-in Discord invite must be valid.");
+            passed.Add("Discord invite comes from links.json, only Discord invites are accepted, and the fallback is valid.");
             try {
                 string folder = Path.Combine(root,"game with spaces","bin"); Directory.CreateDirectory(folder);
                 string engine = Path.Combine(folder,"UFC 6.exe"); File.WriteAllBytes(engine,Bytes("fixture engine"));

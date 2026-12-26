@@ -16,6 +16,36 @@ except ImportError:
 import webbrowser
 import zipfile
 
+
+# The Discord invite can change after release: read the current one from links.json on GitHub,
+# accept only Discord invite links, and fall back to the built-in invite.
+DISCORD_FALLBACK = "https://discord.gg/PMCsRUtJSA"
+LINKS_URL = "https://raw.githubusercontent.com/thyaguster/ufc6-parsectagon-overlay/main/links.json"
+
+
+def valid_discord_invite(url) -> bool:
+    import re
+    return isinstance(url, str) and re.fullmatch(r"https://(discord\.gg/|discord\.com/invite/)[A-Za-z0-9-]{2,32}", url) is not None
+
+
+def current_discord_invite() -> str:
+    import json
+    import urllib.request
+    try:
+        request = urllib.request.Request(LINKS_URL, headers={"User-Agent": "UFC-Controller-Icons-Mod"})
+        with urllib.request.urlopen(request, timeout=3) as response:
+            url = json.loads(response.read(4096).decode("utf-8")).get("discord")
+        if valid_discord_invite(url):
+            return url
+    except Exception:
+        pass
+    return DISCORD_FALLBACK
+
+
+def open_discord() -> None:
+    """Never blocks the window: the lookup and the browser start run on their own thread."""
+    threading.Thread(target=lambda: webbrowser.open(current_discord_invite()), daemon=True).start()
+
 _MEIPASS = Path(getattr(sys, "_MEIPASS", "")) if getattr(sys, "_MEIPASS", None) else None
 _HERE = Path(__file__).resolve().parent
 _REPO = _HERE.parent
@@ -669,7 +699,7 @@ class InstallerApp(tk.Tk if tk else object):
         brand.pack(side="left")
         tk.Button(brand, text="PARSECTAGON", command=lambda: webbrowser.open("https://parsectagon.cc"), font=("Segoe UI", 8, "bold"), bg=self.ACCENT, fg="#ffffff", relief="flat", bd=0, padx=7, pady=2, cursor="hand2").pack(side="left", padx=(0, 10), pady=(3, 0))
         tk.Label(brand, text="UFC Controller Icons Mod", font=("Segoe UI", 16, "bold"), bg=self.BG, fg=self.FG).pack(side="left")
-        tk.Button(hdr_top, text="Discord", command=lambda: webbrowser.open("https://discord.gg/PMCsRUtJSA"), bg="#5865F2", fg="#ffffff", relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=4, cursor="hand2").pack(side="right", padx=(6, 0))
+        tk.Button(hdr_top, text="Discord", command=open_discord, bg="#5865F2", fg="#ffffff", relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=4, cursor="hand2").pack(side="right", padx=(6, 0))
         tk.Button(hdr_top, text="GitHub", command=lambda: webbrowser.open("https://github.com/thyaguster/ufc-controller-icons-mod"), bg="#24292f", fg=self.FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=4, cursor="hand2").pack(side="right", padx=(6, 0))
         tk.Button(hdr_top, text="Credits", command=self._show_credits, bg=self.TILE, fg=self.FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=9, pady=4, cursor="hand2").pack(side="right", padx=(6, 0))
         tk.Button(hdr_top, text="? Help", command=self._show_help, bg=self.TILE, fg="#8ad8ff", relief="flat", font=("Segoe UI", 8, "bold"), padx=9, pady=4, cursor="hand2").pack(side="right", padx=(6, 0))

@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <wctype.h>
 #include <xinput.h>
+#include "community_links.h"
 #include <shellapi.h>
 #include <objbase.h>
 #include "exact_hooks.h"
@@ -2008,8 +2009,8 @@ static DWORD WINAPI worker(void *unused) {
             else if(msg.wParam==MENU_FAVORITES_CHANGED){save_settings();status(L"Favorites updated.");}
             else if(msg.wParam==MENU_FAVORITES_FIRST_CHANGED){save_settings();status(menu.open_favorites_first?L"Overlay will open on your favorites.":L"Overlay will open on the tab you last used.");}
             else if(msg.wParam==MENU_OPEN_PARSECTAGON||msg.wParam==MENU_OPEN_DISCORD||msg.wParam==MENU_OPEN_GITHUB){
-                const wchar_t *url=msg.wParam==MENU_OPEN_PARSECTAGON?L"https://parsectagon.cc":msg.wParam==MENU_OPEN_DISCORD?L"https://discord.gg/PMCsRUtJSA":L"https://github.com/thyaguster/ufc6-parsectagon-overlay";
-                ShellExecuteW(NULL,L"open",url,NULL,NULL,SW_SHOWNORMAL);
+                if(msg.wParam==MENU_OPEN_DISCORD)community_open_discord();
+                else ShellExecuteW(NULL,L"open",msg.wParam==MENU_OPEN_PARSECTAGON?L"https://parsectagon.cc":L"https://github.com/thyaguster/ufc6-parsectagon-overlay",NULL,NULL,SW_SHOWNORMAL);
                 status(msg.wParam==MENU_OPEN_PARSECTAGON?L"Opened parsectagon.cc in browser.":msg.wParam==MENU_OPEN_DISCORD?L"Opened Discord invite in browser.":L"Opened GitHub repository in browser.");
             }
             else if(msg.wParam==MENU_FPV_CAMERA_CHANGED){

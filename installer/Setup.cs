@@ -491,7 +491,7 @@ namespace UFC6OverlaySetup {
             var kept=ModernUi.Label("Settings, screenshots and save backups are kept.",32,681,440,22,9,false,true);
             Controls.AddRange(new Control[]{ModernUi.Logo(32,70,66),title,hint,version,pathCard,infoCard,support,configure,install,remove,autoConfigure,kept});
             parsectagon.Click+=delegate{try{Process.Start(new ProcessStartInfo("https://parsectagon.cc"){UseShellExecute=true});}catch(Exception error){status.Text="Could not open Parsectagon: "+error.Message;}};
-            discord.Click+=delegate{try{Process.Start(new ProcessStartInfo("https://discord.gg/PMCsRUtJSA"){UseShellExecute=true});}catch(Exception error){status.Text="Could not open Discord: "+error.Message;}};
+            discord.Click+=delegate{CommunityLinks.OpenDiscord(this,message=>status.Text=message);};
             updates.Click+=delegate{using(var update=new UpdateForm(manager.Version,folder.Text)){update.ShowDialog(this);if(update.InstallerOpened)Close();}};
             AcceptButton=check;
             browse.Click+=delegate{try{string selected=FolderPicker.Select(Handle,folder.Text);if(selected!=null){AutoDetectFromPath(selected,true);Run(null);}}catch(Exception error){status.Text="Could not open the folder picker: "+error.Message;}};
@@ -602,6 +602,41 @@ namespace UFC6OverlaySetup {
             worker.RunWorkerAsync();
         }
     }
+    /* The Discord invite can change after release: read the current one from links.json on GitHub,
+       accept only Discord invite links, and fall back to the built-in invite. */
+    public static class CommunityLinks {
+        public const string DiscordFallback = "https://discord.gg/PMCsRUtJSA";
+        public const string LinksUrl = "https://raw.githubusercontent.com/thyaguster/ufc6-parsectagon-overlay/main/links.json";
+        public static bool ValidInvite(string url) {
+            return url != null && System.Text.RegularExpressions.Regex.IsMatch(url,@"\Ahttps://(discord\.gg/|discord\.com/invite/)[A-Za-z0-9-]{2,32}\z");
+        }
+        public static string ParseDiscord(string json) {
+            try { var data = new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(json); object value;
+                  if (data != null && data.TryGetValue("discord",out value) && ValidInvite(value as string)) return (string)value; }
+            catch (Exception) { }
+            return null;
+        }
+        public static string FetchDiscord() {
+            try {
+                System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
+                var request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(LinksUrl);
+                request.Timeout = 3000; request.ReadWriteTimeout = 3000; request.AllowAutoRedirect = false; request.UserAgent = "UFC6-Parsectagon-Overlay-Setup";
+                using (var response = request.GetResponse()) using (var reader = new StreamReader(response.GetResponseStream(),Encoding.UTF8)) {
+                    char[] buffer = new char[4096]; int read = reader.ReadBlock(buffer,0,buffer.Length);
+                    return ParseDiscord(new string(buffer,0,read));
+                }
+            } catch (Exception) { return null; }
+        }
+        public static void OpenDiscord(Control owner,Action<string> report) {
+            var worker = new System.Threading.Thread(() => {
+                string url = FetchDiscord() ?? DiscordFallback;
+                try { Process.Start(new ProcessStartInfo(url){UseShellExecute=true}); }
+                catch (Exception error) { try { owner.BeginInvoke(new Action(() => report("Could not open Discord: " + error.Message))); } catch (Exception) { } }
+            });
+            worker.IsBackground = true; worker.Start();
+        }
+    }
+
     public static class Program {
         public static byte[] Resource(string name) { using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)) { if (stream == null) throw new IOException("Missing bundled resource: " + name); using (var memory = new MemoryStream()) { stream.CopyTo(memory); return memory.ToArray(); } } }
         static Manager Bundled() {
