@@ -216,7 +216,7 @@ All three previous diagnostic archive ranges were reread against their exact ori
 
 ## 2026-12-08: live Southpaw investigation
 
-Target: UFC 6 01.006, guest base `0x900000000`. Initial research is in the user-provided `handoff.md`; that file has been left unchanged. This session initially used read-only access to the actual game process, PID 4040. Heap addresses and Lua prototypes below are session-specific and must never become hardcoded production pointers.
+Target: UFC 6 01.006, guest base `0x900000000`. Initial research is in [the initial research handoff](#before-2026-12-08-initial-research-handoff) at the end of this document. This session initially used read-only access to the actual game process, PID 4040. Heap addresses and Lua prototypes below are session-specific and must never become hardcoded production pointers.
 
 ### Kit values are distinct from fighter init data
 
@@ -399,3 +399,96 @@ Discovery runs on a throttled low-priority worker while outside an active fight.
 New fixtures verified enable/restore/idempotency, balanced-set validation, foreign-byte rejection, expired prototypes, read-only memory, the actual asynchronous worker scanning a synthetic guest allocation, a prototype spanning a scan-chunk boundary, menu/fight gating, cached readiness, refreshed data, manual overrides and navigation through all layouts. The page was rendered and inspected at 720p and 1080p. UFC6 and UFC4 production builds succeeded. The broader suite passed the new tests and existing assist tests, then stopped at the previously reproduced stale `menu_state_test.c` references to removed topbar tabs; it is not a clean full-suite pass.
 
 The DLL was installed and independently hashed in Southpaw and both PORTHEON engine folders, after an all-target preflight with exclusive file handles and exact backups. Settings/theme hashes were preserved. Backup/install proof is under ignored `.build/glove-switch-install/installed.json`. Delivered SHA-256: `3efa6adbb569658b2e48888b5d2dce128bfab20711d40f63d0b5f6db5ce76b65`; it is recorded as a recognized previous DLL for future installer upgrades. No public GitHub release was published for this development build.
+
+## Before 2026-12-08: initial research handoff
+
+The first research notes, written before the live Southpaw investigation above. Later sections supersede parts of them: the apparel structure with GloveType at `+0x04` is `UfcFighterKitValues`, `NoneGloves = 1000` is not proven to mean bare hands, and glove removal was achieved through the fighter.lua assembly path rather than the hooks suggested in "Recommended Next Steps".
+
+### Target & Environment
+- **Game:** EA SPORTS UFC 6 `v01.006` (`eboot.bin`), loaded at base `0x900000000` under Southpaw / Kyty.
+- **Overlay code used:**
+  - SysV ABI hooking: `src/exact_hooks.c`
+  - Live heap / NOA ECS scanning: `src/blood_gore_mod.h`
+  - Camera & runtime hooks: `src/photo_mode.c`
+
+---
+
+### 1. Verified `GlovesType` Enum Table (`0x909b7fb20`–`0x909b7fdc0`, 32-byte entries)
+UFC 6 natively supports bare-knuckle and alternate glove types in its `GlovesType` enum:
+
+| Value | Enum Name | Hash |
+| :---: | :--- | :--- |
+| `0` | `FightGloves` | `0x454d0e74` |
+| `1` | `TrainingGloves` | `0xad9fc4df` |
+| `2` | `FocusMittsGloves` | `0xa6a3f4fe` |
+| `3` | `ThaiPadGloves` | `0x0a356ad0` |
+| `4` | `FightPrideGloves` | `0x7b03217e` |
+| `5` | `FightRopeGloves` | `0x892f7b2d` |
+| `6`–`12` | Vanity / alter-ego gloves (`AlteregoAmandaNunesGloves`, `FightDIYGloves`, `VanityWorkmanGloves`, `FightBruceLeeGloves`, `FightFireGloves`, `VanitySantaGloves`, `VanityFutureGloves`) | — |
+| `13` | `VanityHandwrapGloves` | `0x46f5e9f9` |
+| `14` | `BoxingGloves` | `0xbec4aa31` |
+| `15` | `BoxingMMAGloves` | `0xfb13bfc4` |
+| `16`–`17` | `ArmCastRight`, `ArmCastLeft` | — |
+| `999` | `GloveStructureGloves` | `0xf4bcebab` |
+| **`1000` (`0x3e8`)** | **`NoneGloves`** | **`0xea5db720`** |
+
+---
+
+### 2. Verified Frostbite Classes & Field Offsets
+- **`UfcFighterInitData`**
+  - `ClassInfo`: `0x90b3c6c00` (`TypeInfoData`: `0x90b3c6c88`)
+  - Live instance vtable: **`0x909b6a4c0`** (default/base vtable: `0x909b6a448`, factory: `0x90515ca80`)
+  - Fields:
+    - `+0x15c`: `FighterNoaIndex` (`int32`)
+    - `+0x164`: `GloveStyle` (`int32`)
+    - **`+0x258`: `GloveType` (`int32`)** — standard UFC fighters have `0`, PRIDE alter egos have `4` (`GloveStyle=3, GloveBrand=10`), and some roster entries already have `1000` (`NoneGloves`, `GloveStyle=0, GloveBrand=0`).
+    - `+0x264`: `GloveBrand` (`int32`)
+- **Other TypeInfo structs containing `GlovesType` / `GloveType`:**
+  - `UfcSecondaryMaleInitData` (`0x90b3c73e8`): `GlovesType` at `+0x134`, `GlovesBrand` `+0x138`, `GlovesStyle` `+0x150`
+  - `UfcSecondaryFemaleInitData` (`0x90b3c7878`): `GlovesType` at `+0x134`, `GlovesBrand` `+0x140`, `GlovesStyle` `+0x158`
+  - `UfcPlayerGlovesTexturepackMetadata` (field entry `0x90b3d2660`): `GloveType` at `+0x3c`
+  - Apparel struct (field entry `0x90b3d33e0`, near `TopApparel*` / `TeamColor`): `GloveType` at `+0x04`
+
+---
+
+### 3. Verified Mesh & Cullmask Architecture
+From live heap string scans during an active fight:
+- Glove geometry: `content/character/fighter/gloves/FightGloves/components/glove_FightGloves_BodyType{N}_{Left|Right}_geo`
+- **Body cullmask:** `content/character/cullmask/gloves/FightGloves/glove_FightGloves_Male_body_cull`
+  - Associated classes/strings in `eboot.bin`: `GloveCullMask`, `UfcCullMaskSelectEntity`, `UfcCullMaskSelectEntityData`, `NoCullMaskInputTexture`, `LegacyGloveOverride`.
+- **Implication:** Simply hiding the glove `SkinnedMesh` mid-fight will leave culled/invisible hand and wrist triangles underneath unless `GloveCullMask` is also disabled or `GloveType = 1000` is injected **before** character assembly (`BodyBuilder`).
+
+---
+
+### 4. What Was Already Tested Live (and Why It Didn't Remove Gloves)
+We wrote a live memory patcher targeting all `UfcFighterInitData` instances (`vtable == 0x909b6a4c0`) in the running Southpaw process (`568`–`697` objects in `0x1000000000..0x1800000000`), setting:
+- `+0x258 = 1000` (`NoneGloves`)
+- `+0x164 = 0` (`GloveStyle`)
+- `+0x264 = 0` (`GloveBrand`)
+
+Tested across 3 reload paths:
+1. **In-fight Restart Fight:** Reuses already-built fighter meshes (gloves remained).
+2. **Main Menu → Fight Now:** Reloaded `571` fresh `UfcFighterInitData` objects from bundles, resetting `+0x258` back to `0`.
+3. **Pause → Change Fighters** while a 45-second continuous watcher patched all `568` fresh `UfcFighterInitData` objects to `1000` every 1.5s: Fighters **still** spawned with standard UFC `FightGloves`.
+
+**Takeaway:** Patching the cached `UfcFighterInitData` dictionary entries is not enough — the UFC Octagon venue / fight kit assembly pipeline overrides `GloveType` back to `FightGloves (0)` during fighter creation, or reads gloves from a separate transient fight-kit / apparel struct rather than `UfcFighterInitData`.
+
+---
+
+### 5. Recommended Next Steps
+1. **Trace the character-assembly `GloveType` resolver in `eboot.bin`:**
+   - Follow xrefs to `LegacyGloveOverride`, `UfcPlayerGlovesTexturepackMetadata`, `GloveCullMask`, `UfcCullMaskSelectEntity`, and the `GloveType` (`+0x04` / `+0x3c` / `+0x258`) structs.
+   - Hook the function that finalizes the fighter's `GlovesType` enum right before `BodyBuilder` / `UfcCullMaskSelectEntity` runs, and return `1000` (`NoneGloves`) — which will also unlock `4` (PRIDE), `5` (Kumite Rope), `13` (Hand Wraps), and `14` (Boxing) cleanly with zero cull holes.
+2. **Inspect the transient fight-kit apparel struct (`0x90b3d33e0`, `GloveType` at `+0x04`):**
+   - Identify its owning `ClassInfo` / vtable and check if it is the live per-fight struct created between Fighter Select and Fight Load.
+3. **Alternative (live mid-fight toggle):**
+   - Hook `UfcCullMaskSelectEntity` to drop `GloveCullMask` (`glove_FightGloves_*_body_cull`) and skip rendering/visibility for `glove_FightGloves_*_geo` meshes.
+
+---
+
+### Reference Probe Scripts
+These were kept outside the repository and are not included:
+- `dump_gloves_table.py` — dumps the `GlovesType` enum table and field offsets
+- `find_initdata_ci.py` — dumps `UfcFighterInitData` / `UfcSecondary*InitData` TypeInfo fields
+- `find_live_initdata.py` — scans live memory for `UfcFighterInitData` instances
+- `watch_bareknuckle_live.py` — continuous live patcher used during the Change Fighters test
