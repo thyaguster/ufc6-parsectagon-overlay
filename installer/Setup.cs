@@ -491,7 +491,7 @@ namespace UFC6OverlaySetup {
             var kept=ModernUi.Label("Settings, screenshots and save backups are kept.",32,681,440,22,9,false,true);
             Controls.AddRange(new Control[]{ModernUi.Logo(32,70,66),title,hint,version,pathCard,infoCard,support,configure,install,remove,autoConfigure,kept});
             parsectagon.Click+=delegate{try{Process.Start(new ProcessStartInfo("https://parsectagon.cc"){UseShellExecute=true});}catch(Exception error){status.Text="Could not open Parsectagon: "+error.Message;}};
-            discord.Click+=delegate{try{Process.Start(new ProcessStartInfo("https://discord.gg/a84pBw2Ff"){UseShellExecute=true});}catch(Exception error){status.Text="Could not open Discord: "+error.Message;}};
+            discord.Click+=delegate{try{Process.Start(new ProcessStartInfo("https://discord.gg/PMCsRUtJSA"){UseShellExecute=true});}catch(Exception error){status.Text="Could not open Discord: "+error.Message;}};
             updates.Click+=delegate{using(var update=new UpdateForm(manager.Version,folder.Text)){update.ShowDialog(this);if(update.InstallerOpened)Close();}};
             AcceptButton=check;
             browse.Click+=delegate{try{string selected=FolderPicker.Select(Handle,folder.Text);if(selected!=null){AutoDetectFromPath(selected,true);Run(null);}}catch(Exception error){status.Text="Could not open the folder picker: "+error.Message;}};

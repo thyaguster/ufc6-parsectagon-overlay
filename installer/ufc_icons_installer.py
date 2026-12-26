@@ -669,7 +669,7 @@ class InstallerApp(tk.Tk if tk else object):
         brand.pack(side="left")
         tk.Button(brand, text="PARSECTAGON", command=lambda: webbrowser.open("https://parsectagon.cc"), font=("Segoe UI", 8, "bold"), bg=self.ACCENT, fg="#ffffff", relief="flat", bd=0, padx=7, pady=2, cursor="hand2").pack(side="left", padx=(0, 10), pady=(3, 0))
         tk.Label(brand, text="UFC Controller Icons Mod", font=("Segoe UI", 16, "bold"), bg=self.BG, fg=self.FG).pack(side="left")
-        tk.Button(hdr_top, text="Discord", command=lambda: webbrowser.open("https://discord.gg/a84pBw2Ff"), bg="#5865F2", fg="#ffffff", relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=4, cursor="hand2").pack(side="right", padx=(6, 0))
+        tk.Button(hdr_top, text="Discord", command=lambda: webbrowser.open("https://discord.gg/PMCsRUtJSA"), bg="#5865F2", fg="#ffffff", relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=4, cursor="hand2").pack(side="right", padx=(6, 0))
         tk.Button(hdr_top, text="GitHub", command=lambda: webbrowser.open("https://github.com/thyaguster/ufc-controller-icons-mod"), bg="#24292f", fg=self.FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=4, cursor="hand2").pack(side="right", padx=(6, 0))
         tk.Button(hdr_top, text="Credits", command=self._show_credits, bg=self.TILE, fg=self.FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=9, pady=4, cursor="hand2").pack(side="right", padx=(6, 0))
         tk.Button(hdr_top, text="? Help", command=self._show_help, bg=self.TILE, fg="#8ad8ff", relief="flat", font=("Segoe UI", 8, "bold"), padx=9, pady=4, cursor="hand2").pack(side="right", padx=(6, 0))

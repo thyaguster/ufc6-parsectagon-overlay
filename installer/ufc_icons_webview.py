@@ -1016,7 +1016,7 @@ HTML = r"""<!DOCTYPE html>
       <button class="hbtn help" onclick="openHelp()">? Help</button>
       <button class="hbtn" onclick="openCredits()">Credits</button>
       <button class="hbtn gh" onclick="api().open_url('https://github.com/thyaguster/ufc-controller-icons-mod')">GitHub</button>
-      <button class="hbtn dc" onclick="api().open_url('https://discord.gg/a84pBw2Ff')">Discord</button>
+      <button class="hbtn dc" onclick="api().open_url('https://discord.gg/PMCsRUtJSA')">Discord</button>
     </div>
   </div>
 
