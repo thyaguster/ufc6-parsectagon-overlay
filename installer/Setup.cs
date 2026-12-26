@@ -48,6 +48,7 @@ namespace UFC6OverlaySetup {
         public int TotalFiles;
         public string EngineLabel;
         public string SiblingEngineNotice;
+        public readonly List<EngineReports.Engine> UnknownEngines = new List<EngineReports.Engine>();
         public bool CleanKyty;
         public bool KytyFork;
         // The overlay files KytyPS5-UFC6 ships itself. Setup replaces them and keeps a backup.
@@ -208,6 +209,7 @@ namespace UFC6OverlaySetup {
                 string otherDisplay = Inspection.DescribeEngine(sibling,otherState.EngineLabel);
                 target.SiblingPortheonReplaced = otherState.PortheonReplaced;
                 target.SiblingInstalled = otherState.Installed;
+                target.UnknownEngines.AddRange(otherState.UnknownEngines);
                 if (otherState.PortheonReplaced) target.SiblingEngineNotice = "Other engine (" + otherDisplay + ") was also replaced by a PORTHEON update and will be repaired together (click Repair / Reinstall).";
                 else if (!otherState.Supported && (otherState.Installed > 0 || otherState.ReplacedFiles.Count > 0)) target.SiblingEngineNotice = "Other engine (" + otherDisplay + ") has an updated game executable and needs attention.";
                 else if (otherState.Installed > 0 && otherState.Current < otherState.TotalFiles) target.SiblingEngineNotice = "Other engine (" + otherDisplay + ") has an older or partial overlay installed and will be updated together.";
@@ -237,8 +239,11 @@ namespace UFC6OverlaySetup {
             bool isKyty = engineFile.Equals("kyty_emulator.exe",StringComparison.OrdinalIgnoreCase) || engineFile.Equals("southpaw.exe",StringComparison.OrdinalIgnoreCase);
             var result = new Inspection { Folder = folder, CleanKyty = isKyty, Supported = File.Exists(executable) && (isKyty || isUfc4 || HashFile(executable) == engineHash || EngineCompatibility.Matches(executable,engineFile)), TotalFiles=Order.Count, EngineLabel=engineLabel };
             if (isKyty && engineFile.Equals("kyty_emulator.exe",StringComparison.OrdinalIgnoreCase) && IsKytyFork(folder)) { result.KytyFork = true; result.EngineLabel = "KytyPS5-UFC6"; }
+            if (!isKyty && !isUfc4 && !result.Supported && File.Exists(executable)) { var unknown = EngineReports.Describe(executable); if (unknown != null) result.UnknownEngines.Add(unknown); }
             string parsec = Path.Combine(folder,"UFC 6 Parsec.exe");
-            if (parsecHash != null && File.Exists(parsec)) result.ParsecStatus = !Linked(parsec) && (HashFile(parsec) == parsecHash || EngineCompatibility.Matches(parsec,"UFC 6 Parsec.exe")) ? "Verified Parsec / two-player engine is supported." : "Unrecognized Parsec engine: that mode will not load the overlay.";
+            bool parsecKnown = parsecHash == null || !File.Exists(parsec) || Linked(parsec) || HashFile(parsec) == parsecHash || EngineCompatibility.Matches(parsec,"UFC 6 Parsec.exe");
+            if (!parsecKnown) { var unknown = EngineReports.Describe(parsec); if (unknown != null) result.UnknownEngines.Add(unknown); }
+            if (parsecHash != null && File.Exists(parsec)) result.ParsecStatus = !Linked(parsec) && parsecKnown ? "Verified Parsec / two-player engine is supported." : "Unrecognized Parsec engine: that mode will not load the overlay.";
             foreach (string name in Order) {
                 string path = Path.Combine(folder,name);
                 if (Directory.Exists(path) || (File.Exists(path) && Linked(path))) { result.Conflicts.Add(name); result.HardConflicts.Add(name); continue; }
@@ -447,7 +452,8 @@ namespace UFC6OverlaySetup {
         readonly TextBox folder = new TextBox();
         readonly TextBox folder4 = new TextBox();
         readonly TextBox status = new TextBox();
-        readonly ModernButton support = new ModernButton(), configure = new ModernButton();
+        readonly ModernButton support = new ModernButton(), configure = new ModernButton(), reportEngine = new ModernButton();
+        List<EngineReports.Engine> unknownEngines = new List<EngineReports.Engine>();
         readonly CheckBox autoConfigure = new CheckBox { Text = "Open configurator after install", Checked = true, AutoSize = true, ForeColor = ModernUi.Muted, BackColor = ModernUi.Background, Font = new Font("Segoe UI", 9) };
         readonly ModernButton browse = new ModernButton(), browse4 = new ModernButton(), check = new ModernButton(), parsectagon = new ModernButton(), discord = new ModernButton(), install = new ModernButton(), remove = new ModernButton(), updates = new ModernButton();
         bool busy;
@@ -478,7 +484,9 @@ namespace UFC6OverlaySetup {
             updates.Text="Check for updates";updates.SetBounds(506,182,170,32);
             pathCard.Controls.AddRange(new Control[]{chkUfc6,input,browse,chkUfc4,input4,browse4,check,parsectagon,discord,updates});
             var infoCard=new ModernCard {Bounds=new Rectangle(32,426,696,174)};
-            infoCard.Controls.Add(ModernUi.Label("2   Check compatibility",20,16,650,27,12,true));
+            infoCard.Controls.Add(ModernUi.Label("2   Check compatibility",20,16,480,27,12,true));
+            reportEngine.Text="Report engine...";reportEngine.SetBounds(526,12,150,32);reportEngine.Visible=false;infoCard.Controls.Add(reportEngine);reportEngine.BringToFront();
+            reportEngine.Click+=delegate{try{Process.Start(new ProcessStartInfo(EngineReports.IssueUrl(unknownEngines,manager.Version)){UseShellExecute=true});}catch(Exception error){status.Text="Could not open GitHub: "+error.Message;}};
             status.SetBounds(20,52,656,104);ModernUi.Status(status);
             status.Text="Choose your UFC 6 folder (bin / novo / Clean Kyty) and/or UFC 4 folder (sacredfire-game.exe).\r\nUse the checkboxes to include or exclude each game from installation or removal.\r\nClick Check folders to verify.";infoCard.Controls.Add(status);
             support.Text="Support report...";support.SetBounds(32,624,196,44);support.Enabled=false;
@@ -554,11 +562,12 @@ namespace UFC6OverlaySetup {
                     if (removal.HasValue) msgs.Add("UFC 6: " + manager.ApplyAll(path6, removal.Value, repair));
                     state6 = manager.Inspect(path6);
                 }
+                string engineReport = state6 == null ? null : EngineReports.Send(state6.UnknownEngines,manager.Version,EngineReports.Enabled(state6.Folder));
                 if (do4) {
                     if (removal.HasValue) msgs.Add("UFC 4: " + manager.Ufc4Engine.Apply(path4, removal.Value, repair));
                     state4 = manager.Ufc4Engine.Inspect(path4);
                 }
-                e.Result = new object[] { state6, state4, msgs.Count > 0 ? string.Join("\r\n\r\n", msgs) : null };
+                e.Result = new object[] { state6, state4, msgs.Count > 0 ? string.Join("\r\n\r\n", msgs) : null, engineReport };
             };
             worker.RunWorkerCompleted += delegate(object sender,RunWorkerCompletedEventArgs e) {
                 busy = false; UseWaitCursor = false;
@@ -584,6 +593,9 @@ namespace UFC6OverlaySetup {
                         if (state4 != null) sum.Add("[UFC 4]\r\n" + state4.Summary(manager.Ufc4Engine));
                         status.Text = string.Join("\r\n\r\n", sum);
                     }
+                    unknownEngines = state6 != null ? state6.UnknownEngines : new List<EngineReports.Engine>();
+                    reportEngine.Visible = unknownEngines.Count > 0;
+                    if (values[3] != null) status.Text += "\r\n\r\n" + (string)values[3];
                     SetupLog.Write(action + " finished:\r\n" + status.Text);
                     support.Enabled = (state6 != null);
                     configure.Enabled = (state6 != null || state4 != null);
@@ -611,6 +623,88 @@ namespace UFC6OverlaySetup {
     }
     /* The Discord invite can change after release: read the current one from links.json on GitHub,
        accept only Discord invite links, and fall back to the built-in invite. */
+    /* Engine reports: an engine setup does not recognize is reported to parsectagon.cc once per Windows
+       user, so the developer hears about PORTHEON updates before people report that the overlay broke.
+       Only the file name, size, file version and SHA-256 are sent, never a folder. The overlay sends the
+       same report and shares the list of sent fingerprints. EngineReports=0 under [Menu] in
+       ufc6-quit-menu.ini turns both off. The GitHub button lets the person add details themselves. */
+    public static class EngineReports {
+        public sealed class Engine { public string Program, Sha256, FileVersion; public long Bytes; }
+        public const string Endpoint = "https://parsectagon.cc/api/engine-reports";
+        public const string IssuesUrl = "https://github.com/thyaguster/ufc6-parsectagon-overlay/issues/new";
+        internal static string ListOverride; // tests
+        static string ListPath { get { return ListOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"UFC 6 Parsectagon Overlay","engine-reports.txt"); } }
+        static string Plain(string value,int max,bool punctuation) {
+            if (value == null) return "";
+            var text = new StringBuilder();
+            foreach (char c in value) if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || " ._()+-".IndexOf(c) >= 0 || (punctuation && ",:;=/#".IndexOf(c) >= 0)) text.Append(c);
+            string result = text.ToString().Trim();
+            return result.Length > max ? result.Substring(0,max) : result;
+        }
+        public static Engine Describe(string path) {
+            try {
+                string version = FileVersionInfo.GetVersionInfo(path).FileVersion;
+                string hash; using (var stream = File.OpenRead(path)) using (var sha = SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").ToLowerInvariant();
+                return new Engine { Program = Plain(Path.GetFileName(path),80,false), Sha256 = hash, Bytes = new FileInfo(path).Length, FileVersion = Plain(version,40,true) };
+            } catch (Exception) { return null; }
+        }
+        public static bool Enabled(string folder) {
+            try {
+                string ini = Path.Combine(folder ?? "","ufc6-quit-menu.ini"); if (!File.Exists(ini)) return true;
+                bool menu = false;
+                foreach (string raw in File.ReadAllLines(ini)) {
+                    string line = raw.Trim();
+                    if (line.StartsWith("[")) { menu = line.Equals("[Menu]",StringComparison.OrdinalIgnoreCase); continue; }
+                    int eq = line.IndexOf('=');
+                    if (menu && eq > 0 && line.Substring(0,eq).Trim().Equals("EngineReports",StringComparison.OrdinalIgnoreCase)) return line.Substring(eq + 1).Trim() != "0";
+                }
+            } catch (Exception) { }
+            return true;
+        }
+        public static string Body(Engine engine,string overlayVersion) {
+            return new JavaScriptSerializer().Serialize(new Dictionary<string,object> {
+                {"source","setup"},{"program",engine.Program},{"sha256",engine.Sha256},{"bytes",engine.Bytes},
+                {"fileVersion",engine.FileVersion ?? ""},{"overlay",Plain(overlayVersion,20,false)},{"functions",""}});
+        }
+        public static bool AlreadySent(string sha) {
+            try { return File.Exists(ListPath) && File.ReadAllLines(ListPath).Any(line => line.Trim().Equals(sha,StringComparison.OrdinalIgnoreCase)); } catch (Exception) { return false; }
+        }
+        public static void Remember(string sha) {
+            try { Directory.CreateDirectory(Path.GetDirectoryName(ListPath)); File.AppendAllText(ListPath,sha + "\r\n"); } catch (Exception) { }
+        }
+        static bool Post(string body) {
+            try {
+                System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
+                var request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(Endpoint);
+                request.Method = "POST"; request.ContentType = "application/json"; request.Timeout = 5000; request.ReadWriteTimeout = 5000;
+                request.AllowAutoRedirect = false; request.UserAgent = "UFC6-Parsectagon-Overlay-Setup";
+                byte[] data = Encoding.UTF8.GetBytes(body); request.ContentLength = data.Length;
+                using (var stream = request.GetRequestStream()) stream.Write(data,0,data.Length);
+                using (var response = (System.Net.HttpWebResponse)request.GetResponse()) return (int)response.StatusCode >= 200 && (int)response.StatusCode < 300;
+            } catch (Exception) { return false; }
+        }
+        /* Blocks for up to a few seconds: call it off the interface thread. Returns a line for the status. */
+        public static string Send(IEnumerable<Engine> engines,string overlayVersion,bool enabled) {
+            var list = engines.Where(e => e != null).ToList(); if (list.Count == 0) return null;
+            if (!enabled) return "Engine reports are turned off (EngineReports=0), so nothing was sent.";
+            int sent = 0, failed = 0;
+            foreach (var engine in list) {
+                if (AlreadySent(engine.Sha256)) continue;
+                if (Post(Body(engine,overlayVersion))) { Remember(engine.Sha256); ++sent; } else ++failed;
+            }
+            SetupLog.Write("Engine report: " + string.Join(", ",list.Select(e => e.Program + " " + e.Sha256)) + " (sent " + sent + ", failed " + failed + ")");
+            if (failed > 0) return "This engine could not be reported to parsectagon.cc right now. Use Report engine... to tell the developer on GitHub.";
+            return "This engine's fingerprint (file name, size, version and SHA-256 only) was sent to parsectagon.cc, so the developer knows about it. Use Report engine... to add details on GitHub.";
+        }
+        public static string IssueUrl(IEnumerable<Engine> engines,string overlayVersion) {
+            var list = engines.Where(e => e != null).ToList();
+            var body = new StringBuilder("Setup found an engine it does not recognize.\n\n");
+            foreach (var e in list) body.Append("- Program: `" + e.Program + "`\n  SHA-256: `" + e.Sha256 + "`\n  Size: " + e.Bytes + " bytes, file version " + (string.IsNullOrEmpty(e.FileVersion) ? "none" : e.FileVersion) + "\n");
+            body.Append("\nOverlay setup: v" + overlayVersion + "\nWindows: " + Environment.OSVersion.VersionString + "\n\n**Which PORTHEON or emulator version is this, and where did you get it?**\n\n");
+            string title = "Unrecognized engine: " + (list.Count == 0 ? "unknown" : string.Join(", ",list.Select(e => e.Program).Distinct()));
+            return IssuesUrl + "?title=" + Uri.EscapeDataString(title) + "&body=" + Uri.EscapeDataString(body.ToString());
+        }
+    }
     public static class CommunityLinks {
         public const string DiscordFallback = "https://discord.gg/PMCsRUtJSA";
         public const string LinksUrl = "https://raw.githubusercontent.com/thyaguster/ufc6-parsectagon-overlay/main/links.json";

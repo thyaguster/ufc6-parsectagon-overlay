@@ -37,6 +37,26 @@ namespace UFC6OverlaySetup {
             Assert(CommunityLinks.ParseDiscord("{\"discord\": \"https://evil.example/x\"}") == null && CommunityLinks.ParseDiscord("not json") == null &&
                    CommunityLinks.ParseDiscord("{\"discord\": \"https://discord.gg/a?b\"}") == null,"Only Discord invite links may be opened.");
             Assert(CommunityLinks.ValidInvite(CommunityLinks.DiscordFallback),"The built-in Discord invite must be valid.");
+            {
+                string engineRoot = Path.Combine(Path.GetTempPath(),"UFC6 engine report test " + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(engineRoot);
+                try {
+                    string exe = Path.Combine(engineRoot,"UFC 6 novo.exe"); File.WriteAllText(exe,"fixture engine");
+                    var engine = EngineReports.Describe(exe);
+                    Assert(engine != null && engine.Program == "UFC 6 novo.exe" && engine.Sha256.Length == 64 && engine.Bytes == 14,"An unknown engine must be described by name, size and SHA-256.");
+                    string body = EngineReports.Body(engine,"0.9.104");
+                    Assert(body.Contains("\"source\":\"setup\"") && body.Contains(engine.Sha256) && !body.Contains(engineRoot.Replace("\\","\\\\")) && !body.Contains("Temp"),"Engine reports must not contain folders.");
+                    string url = EngineReports.IssueUrl(new[]{engine},"0.9.104");
+                    Assert(url.StartsWith(EngineReports.IssuesUrl + "?title=Unrecognized%20engine%3A%20UFC%206%20novo.exe&body=") && url.Contains(engine.Sha256) && !url.Contains("Temp"),"The GitHub report must be filled in without folders.");
+                    EngineReports.ListOverride = Path.Combine(engineRoot,"sent.txt");
+                    Assert(!EngineReports.AlreadySent(engine.Sha256),"A new engine is not in the sent list.");
+                    EngineReports.Remember(engine.Sha256);
+                    Assert(EngineReports.AlreadySent(engine.Sha256.ToUpperInvariant()),"A sent engine is remembered.");
+                    Assert(EngineReports.Send(new[]{engine},"0.9.104",false).Contains("turned off"),"EngineReports=0 must stop sending.");
+                    Assert(EngineReports.Enabled(engineRoot),"Engine reports are on without a settings file.");
+                    File.WriteAllText(Path.Combine(engineRoot,"ufc6-quit-menu.ini"),"[Other]\r\nEngineReports=0\r\n[Menu]\r\nEngineReports = 0\r\n");
+                    Assert(!EngineReports.Enabled(engineRoot),"EngineReports=0 under [Menu] turns reports off.");
+                } finally { EngineReports.ListOverride = null; Directory.Delete(engineRoot,true); }
+            }
             passed.Add("Discord invite comes from links.json, only Discord invites are accepted, and the fallback is valid.");
             try {
                 string folder = Path.Combine(root,"game with spaces","bin"); Directory.CreateDirectory(folder);

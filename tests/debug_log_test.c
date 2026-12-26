@@ -50,8 +50,9 @@ static void comparison(void){
     memset(hits,0,sizeof(hits));engine_report_scan(code,sizeof(code),0x5000,hits,groups);assert(groups[3]==1&&!groups[0]&&!groups[2]);
     engine_report_program(keep,"Unrecognized engine");
     assert(lines==1&&strstr(first_line,"program=debug_log_test.exe version=none")&&!strchr(first_line,'\\')&&!strstr(first_line,"unreadable"));
-    lines=0;engine_report_compare(keep,NULL);assert(lines==1&&strstr(first_line,"KytyPS5-UFC6 0 ("));
-    lines=0;engine_report_compare(keep,keep);assert(lines>3&&strstr(first_line,"Section "));
+    char summary[400]="";
+    lines=0;engine_report_compare_into(keep,NULL,summary,sizeof(summary));assert(lines==1&&strstr(first_line,"KytyPS5-UFC6 0 (")&&!strncmp(summary,"PORTHEON Original ",18)&&strstr(summary,"KytyPS5-UFC6 0 ("));
+    lines=0;engine_report_compare_into(keep,keep,NULL,0);assert(lines>3&&strstr(first_line,"Section "));
 }
 static void hash(void){
     wchar_t folder[MAX_PATH],path[MAX_PATH];char out[65];uint64_t bytes=9;DWORD n;

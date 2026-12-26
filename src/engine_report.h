@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
+#include "engine_identity.h"
 typedef void (*EngineReportLine)(const char *line);
 #define ENGINE_REPORT_PARTS 3
 typedef struct {const char *name;const BYTE *start[ENGINE_REPORT_PARTS];size_t length[ENGINE_REPORT_PARTS];} EngineReportFork;
@@ -81,20 +82,31 @@ static const IMAGE_NT_HEADERS64 *engine_report_headers(const BYTE *base){
     const IMAGE_NT_HEADERS64 *nt=(const IMAGE_NT_HEADERS64*)(base+dos->e_lfanew);
     return nt->Signature==IMAGE_NT_SIGNATURE&&nt->OptionalHeader.Magic==IMAGE_NT_OPTIONAL_HDR64_MAGIC?nt:NULL;
 }
-/* Which program this is. Reads the whole file once, so call it off the startup path. */
-static void engine_report_program(EngineReportLine line,const char *title){
-    wchar_t path[MAX_PATH];char text[400],hash[65]="unreadable",version[40];uint64_t bytes=0;
-    DWORD n=GetModuleFileNameW(NULL,path,MAX_PATH);if(!n||n>=MAX_PATH)return;
+/* Which program this is: its file name (never the folder), version, size and SHA-256. Reads the whole
+ * file once, so call it off the startup path. Returns 0 when the program file cannot be named. */
+static int engine_report_identify(EngineIdentity *id){
+    wchar_t path[MAX_PATH];memset(id,0,sizeof(*id));lstrcpynA(id->sha256,"unreadable",sizeof(id->sha256));
+    DWORD n=GetModuleFileNameW(NULL,path,MAX_PATH);if(!n||n>=MAX_PATH)return 0;
     const wchar_t *name=wcsrchr(path,L'\\');name=name?name+1:path;
+    snprintf(id->program,sizeof(id->program),"%.80ls",name);
     HMODULE program=GetModuleHandleW(NULL);
     const IMAGE_NT_HEADERS64 *nt=engine_report_headers((const BYTE*)program);
-    engine_report_version(program,version,sizeof(version));engine_report_sha256(path,hash,&bytes);
-    snprintf(text,sizeof(text),"%s: program=%.80ls version=%s bytes=%llu built=0x%08lx image=0x%lx sha256=%s",title,name,version,
-        (unsigned long long)bytes,nt?(unsigned long)nt->FileHeader.TimeDateStamp:0ul,nt?(unsigned long)nt->OptionalHeader.SizeOfImage:0ul,hash);
+    engine_report_version(program,id->version,sizeof(id->version));engine_report_sha256(path,id->sha256,&id->bytes);
+    id->built=nt?(unsigned long)nt->FileHeader.TimeDateStamp:0ul;id->image=nt?(unsigned long)nt->OptionalHeader.SizeOfImage:0ul;
+    return 1;
+}
+static void engine_report_identity_line(EngineReportLine line,const char *title,const EngineIdentity *id){
+    char text[400];
+    snprintf(text,sizeof(text),"%s: program=%s version=%s bytes=%llu built=0x%08lx image=0x%lx sha256=%s",title,id->program,id->version,
+        (unsigned long long)id->bytes,id->built,id->image,id->sha256);
     line(text);
 }
-/* How close the program is to each supported engine. "detail" adds the places and the sections. */
-static void engine_report_compare(EngineReportLine line,EngineReportLine detail){
+static void engine_report_program(EngineReportLine line,const char *title){
+    EngineIdentity id;if(engine_report_identify(&id))engine_report_identity_line(line,title,&id);
+}
+/* How close the program is to each supported engine. "detail" adds the places and the sections.
+ * "summary", when given, receives the counts alone, for the engine report. */
+static void engine_report_compare_into(EngineReportLine line,EngineReportLine detail,char *summary,size_t summary_size){
     const BYTE *base=(const BYTE*)GetModuleHandleW(NULL);char text[400];
     const IMAGE_NT_HEADERS64 *nt=engine_report_headers(base);
     if(!nt){line("Engine comparison: the program is not a 64-bit Windows executable.");return;}
@@ -106,10 +118,12 @@ static void engine_report_compare(EngineReportLine line,EngineReportLine detail)
         if(detail){snprintf(text,sizeof(text),"Section %s: rva=0x%zx size=0x%zx flags=0x%lx%s",name,start,size,(unsigned long)s->Characteristics,code?" searched":"");detail(text);}
         if(code)engine_report_scan(base+start,size,start,hits,groups);
     }
-    int used=snprintf(text,sizeof(text),"Controller functions found (complete sets, 1 expected; then single button/axis/disconnect starts):");
+    static const char prefix[]="Controller functions found (complete sets, 1 expected; then single button/axis/disconnect starts):";
+    int used=snprintf(text,sizeof(text),"%s",prefix);
     for(size_t f=0;f<ENGINE_REPORT_FORKS&&used>0&&(size_t)used<sizeof(text);++f)
         used+=snprintf(text+used,sizeof(text)-(size_t)used,"%s %s %u (%u/%u/%u)",f?",":"",engine_report_forks[f].name,groups[f],hits[f][0].count,hits[f][1].count,hits[f][2].count);
     line(text);
+    if(summary&&summary_size)lstrcpynA(summary,text+sizeof(prefix),(int)summary_size);
     if(detail)for(size_t f=0;f<ENGINE_REPORT_FORKS;++f)for(int p=0;p<ENGINE_REPORT_PARTS;++p)for(unsigned i=0;i<hits[f][p].count&&i<ENGINE_REPORT_PLACES;++i){
         snprintf(text,sizeof(text),"%s %s start at rva 0x%llx",engine_report_forks[f].name,engine_report_part[p],(unsigned long long)hits[f][p].place[i]);detail(text);
     }

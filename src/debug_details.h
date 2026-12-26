@@ -81,9 +81,16 @@ static DWORD WINAPI debug_engine_worker(void *known){
             (unsigned long long)kyty.button,(unsigned long long)kyty.first,(unsigned long long)kyty.second);
         return 0;
     }
-    engine_report_program(debug_normal_line,"Unrecognized engine");
-    if(southpaw_input_is_host())southpaw_input_describe(debug_normal_line);
-    else engine_report_compare(debug_normal_line,detail);
+    EngineIdentity id;int named=engine_report_identify(&id);
+    if(named)engine_report_identity_line(debug_normal_line,"Unrecognized engine",&id);
+    if(southpaw_input_is_host()){southpaw_input_describe(debug_normal_line);return 0;}
+    char summary[400]="";
+    engine_report_compare_into(debug_normal_line,detail,summary,sizeof(summary));
+    /* Plain Kyty runs every game, so its builds are not UFC 6 engines; the overlay works there through
+     * the Vulkan layer. Everything else unrecognized (PORTHEON updates, KytyPS5-UFC6 updates, new forks)
+     * is reported once, so support can be added before people find out the hard way. */
+    if(named&&!(!lstrcmpiA(id.program,"kyty_emulator.exe")&&!kyty_fork_host()))
+        log_line(engine_ping_send(&id,summary,UFC6_OVERLAY_VERSION,GetPrivateProfileIntW(L"Menu",L"EngineReports",1,settings_path)!=0));
     return 0;
 }
 static void debug_engine_start(int known){

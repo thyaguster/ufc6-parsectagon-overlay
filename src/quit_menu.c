@@ -766,6 +766,9 @@ static BOOL CALLBACK find_window(HWND w, LPARAM unused) {
     }
     return TRUE;
 }
+#if !defined(QUIT_MENU_TEST) && !defined(UFC4_OVERLAY)
+#include "engine_ping.h"
+#endif
 #include "debug_details.h"
 static HFONT render_font(HFONT f){int role=f==font_title?0:f==font_small?2:f==font_stat_label?3:f==font_stat_value?4:1;HFONT scaled=font_sets[frame_font_index][role];return scaled?scaled:f;}
 static void text(HDC dc, HFONT f, const wchar_t *str, RECT r, COLORREF color, UINT flags) {
