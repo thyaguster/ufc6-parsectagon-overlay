@@ -1,9 +1,9 @@
 ﻿{
-    "version":  "0.9.103",
+    "version":  "0.9.104",
     "parsec_engine_sha256":  "d65bb89742d4fbaa6d57fde7a97eab7ed34ff4e6b5b0ae2213d6476d19c7c049",
     "engine_revision":  "3309ab23f",
     "engine_sha256":  "8df294a9c7ef98b1db975f0b9b1628dc061764f3035349d9bff7e1d7af846752",
-    "dll_sha256":  "2d375354a501bb435d7e812be39b1dc1fbdbbf7b9d39d31629b1f1f6dd869abd",
+    "dll_sha256":  "1989aee1d6f55ea9156e923358efa59f5008400814877562f89fe0ffda56cac4",
     "previous_dll_sha256":  [
                                 "dccc774294f60e3dbec5792dcb2f8e42de0cec7c4b8ec1e1b3fd1743541ee575",
                                 "2c261b3743af1db6f605c95a8f1ccd03bd48cf34c8dcab378f5feb4751ddd0de",
@@ -47,6 +47,7 @@
                                 "38803c637dcccc1a370e351f07c0efd1bd76ccd49e470fd99b3e5e53974eaa15",
                                 "f482758e1e9b4edc2b7865aa9cbe5a570a077841ef1b7abebfcf3b642f7836c9",
                                 "67e5d77bd4940d9b53936909e0ed1181979bd219e6cfbda75e97b3b7b79ebb2b",
+                                "2d375354a501bb435d7e812be39b1dc1fbdbbf7b9d39d31629b1f1f6dd869abd",
                                 "7a4025583614f94e755c96042016ad6a74d74155ac6476d4a866502473bb2c15",
                                 "171535c3a80ed2f5240b836763d06234cdb2fa0816e3fc3beb9e3502f5320d58",
                                 "fc39b61cc69e0c256e154a83fcc0017933272c71795cab258aaadf3ada507e41",
@@ -86,8 +87,8 @@
                            "target":  "libwinpthread-1.dll"
                        },
     "companion_files":  {
-                            "ufc6_menu_config.exe":  "0c4fe8e8be41fdde8b76d0417d9a5611b454ca431632bc96c270eebf9b5b16bb",
-                            "ufc6_menu_icons.exe":  "3a9baee1b619ebf9fbfc9adf41cdcb5993f41a7af3e9b739e8b18ae5cd356c44",
+                            "ufc6_menu_config.exe":  "9617da0189d23e0749289462b656ebe9ae0abb63878cf6992fe2a2b729a9fc00",
+                            "ufc6_menu_icons.exe":  "2eaacaacf7855e99c2ca2a2df285d9ac3e73a54caa6a12b86c52c920b2c4cd9b",
                             "libwinpthread-1.dll":  "c25bab4e37ae86226c5dbc7a3db81699c42e3e17342ec0a5af5f73b1c33c6dca",
                             "ufc6_menu_layer.dll":  "8e1ddd0852bd200d50392cb977740bab754666d3d68713d58227d62dc586916c",
                             "ufc6_menu_layer.json":  "fa421f6728660cb96b2a895084b9613eccb2061ac98b5d375ba872be2a18e39c",
@@ -95,6 +96,13 @@
                         },
     "previous_companion_sha256":  {
                                       "ufc6_menu_config.exe":  [
+                                                                   "7983c255e63b195d69c99433f7a5a28231c63efa5d499ab43819187b58c064f0",
+                                                                   "f88d155d89fd0f79f047c2850969872b773681592e3d4564115b7a14f92f9b33",
+                                                                   "d416688e27a9e2216b4e96772b1c6a56e7c2d7e0533f6f05f011ebc4682ed5e9",
+                                                                   "fd9b4ddb3dbffba792b59cd439cd7cb49be9afaf1a677276d43e6e8d8bfb5c75",
+                                                                   "cc7b7f115a0ceb23fb0a1b77976a51440888d023341fc6899227f729cd3d95cb",
+                                                                   "c14ec3ec4a25eed356f1a00a86a53d1561681e906d7e7248d8451edfea866746",
+                                                                   "0c4fe8e8be41fdde8b76d0417d9a5611b454ca431632bc96c270eebf9b5b16bb",
                                                                    "0cedd7fcdebc7e35fe984c2b9369ba912d116b15fd4912131b0f2b643d5840bd",
                                                                    "6427eba943457e9b5a7916a7ca8f320158296daf37a3418f3c2c27981640bcf4",
                                                                    "52bafba3f2439572cbfacc18358072fe5277dc92ddd4771e4045d1aa86d63575",
@@ -182,6 +190,7 @@
                                       "ufc6_menu_icons.exe":  [
                                                                   "c15a1fe33f684fbc73be0bad5da032c4a8cb17ad14301134176bf923584d1d42",
                                                                   "e14e61e0576ed9dec6265edb74a94d93c3b89f54c5f244a253e2af5c2fe46c4b",
+                                                                  "3a9baee1b619ebf9fbfc9adf41cdcb5993f41a7af3e9b739e8b18ae5cd356c44",
                                                                   "9b06b756f91138c7d6ae64d67a588a2481ddc53d09c3bb8f3a557b98aecc08a5",
                                                                   "38da027cf0ce9d9888f2ce99bc9f65e9a92a5ace32406151128560fd1671aafc",
                                                                   "e591aaa4360c08af9a17dc58b1984ae9f71cd8341f416f037f81c469c6c49e85",
@@ -198,13 +207,14 @@
                                   },
     "shortcut":  "Hold LB + RB + Menu for 800 ms",
     "new_engine":  {
-                       "version":  "0.9.103",
+                       "version":  "0.9.104",
                        "engine_sha256":  "bce3ac68236eac2e350fa5a6aa83f01d2b218e7e8aea9d0202cdf6ee3b4c1b89",
-                       "dll_sha256":  "2d375354a501bb435d7e812be39b1dc1fbdbbf7b9d39d31629b1f1f6dd869abd",
+                       "dll_sha256":  "1989aee1d6f55ea9156e923358efa59f5008400814877562f89fe0ffda56cac4",
                        "previous_dll_sha256":  [
                                                    "b849688f39793ccb20a9a37c0bcb7f15f0b32f01a43454ee4be31381132a0061",
                                                    "52817b4b81d30eee7946c2baf39b3b8d7c9180c93cf9888d280ed03717d92e46",
                                                    "198471ed7cee778658f814b0798d140f891c898965f6e12f4d9d1f747489d2b8",
+                                                   "2d375354a501bb435d7e812be39b1dc1fbdbbf7b9d39d31629b1f1f6dd869abd",
                                                    "7a4025583614f94e755c96042016ad6a74d74155ac6476d4a866502473bb2c15",
                                                    "171535c3a80ed2f5240b836763d06234cdb2fa0816e3fc3beb9e3502f5320d58",
                                                    "fc39b61cc69e0c256e154a83fcc0017933272c71795cab258aaadf3ada507e41",
@@ -462,8 +472,8 @@
                                                "ufc6_menu_layer.dll":  "8e1ddd0852bd200d50392cb977740bab754666d3d68713d58227d62dc586916c",
                                                "ufc6_menu_layer.json":  "fa421f6728660cb96b2a895084b9613eccb2061ac98b5d375ba872be2a18e39c",
                                                "ufc6_menu_restart.exe":  "5be190591d1776dd130468c348223be6ae4d2520bd7c54e69e9229d4cb03757a",
-                                               "ufc6_menu_icons.exe":  "3a9baee1b619ebf9fbfc9adf41cdcb5993f41a7af3e9b739e8b18ae5cd356c44",
-                                               "ufc6_menu_config.exe":  "0c4fe8e8be41fdde8b76d0417d9a5611b454ca431632bc96c270eebf9b5b16bb"
+                                               "ufc6_menu_icons.exe":  "2eaacaacf7855e99c2ca2a2df285d9ac3e73a54caa6a12b86c52c920b2c4cd9b",
+                                               "ufc6_menu_config.exe":  "9617da0189d23e0749289462b656ebe9ae0abb63878cf6992fe2a2b729a9fc00"
                                            },
                        "previous_companion_sha256":  {
                                                          "winmm.dll":  [
@@ -484,6 +494,13 @@
                                                                                        "c8137dcb97ecdd0a46062ee68d77cc150e59b40d468ef071c301c8d25484740d"
                                                                                    ],
                                                          "ufc6_menu_config.exe":  [
+                                                                                      "7983c255e63b195d69c99433f7a5a28231c63efa5d499ab43819187b58c064f0",
+                                                                                      "f88d155d89fd0f79f047c2850969872b773681592e3d4564115b7a14f92f9b33",
+                                                                                      "d416688e27a9e2216b4e96772b1c6a56e7c2d7e0533f6f05f011ebc4682ed5e9",
+                                                                                      "fd9b4ddb3dbffba792b59cd439cd7cb49be9afaf1a677276d43e6e8d8bfb5c75",
+                                                                                      "cc7b7f115a0ceb23fb0a1b77976a51440888d023341fc6899227f729cd3d95cb",
+                                                                                      "c14ec3ec4a25eed356f1a00a86a53d1561681e906d7e7248d8451edfea866746",
+                                                                                      "0c4fe8e8be41fdde8b76d0417d9a5611b454ca431632bc96c270eebf9b5b16bb",
                                                                                       "0cedd7fcdebc7e35fe984c2b9369ba912d116b15fd4912131b0f2b643d5840bd",
                                                                                       "6427eba943457e9b5a7916a7ca8f320158296daf37a3418f3c2c27981640bcf4",
                                                                                       "52bafba3f2439572cbfacc18358072fe5277dc92ddd4771e4045d1aa86d63575",
@@ -659,6 +676,7 @@
                                                                                  ],
                                                          "ufc6_menu_icons.exe":  [
                                                                                      "ad11bdcc4229dae7e91c9571d22f1ecf0ebd58075b0b8fe50aa35962100c19e7",
+                                                                                     "3a9baee1b619ebf9fbfc9adf41cdcb5993f41a7af3e9b739e8b18ae5cd356c44",
                                                                                      "9b06b756f91138c7d6ae64d67a588a2481ddc53d09c3bb8f3a557b98aecc08a5",
                                                                                      "38da027cf0ce9d9888f2ce99bc9f65e9a92a5ace32406151128560fd1671aafc",
                                                                                      "e591aaa4360c08af9a17dc58b1984ae9f71cd8341f416f037f81c469c6c49e85",
@@ -690,7 +708,7 @@
                                                      }
                    },
     "ufc4":  {
-                 "version":  "0.9.103",
+                 "version":  "0.9.104",
                  "core_file":  "winmm.dll",
                  "dll_sha256":  "724b3087190292d582b3d29a3c9a9d800a350e5d5cf75a043681253333337396",
                  "previous_dll_sha256":  [
@@ -702,12 +720,12 @@
                                              "fcb282c84f8e3608fc8338624b222e9b25b52b8da1812902f033695c3191e808"
                                          ],
                  "companion_files":  {
-                                         "ufc4_actions_core.dll":  "502bb7423c46dd84e4af7009c87ac056f16ae4b2d6fe369ab6e856082363cd1c",
+                                         "ufc4_actions_core.dll":  "2b25a92216d2aeeddf40b3ff282567d86ab65e6e2ed1d81fab2b59157f3496a4",
                                          "ufc4_actions_layer.dll":  "e7a58925fdac6d9f49c0e9c6943c1dbf6822d920c4090a1ab2dfe98571fd1c8f",
                                          "ufc4_actions_layer.json":  "cb0e5c84a9a183737408756909d050d1994285dad0439688e1a246d49bd0f81a",
                                          "ufc4_actions_restart.exe":  "02dc790a4bc6a954d64caaf28f57cc5f516419b68a0f01d9a3b010d00c9c484d",
-                                         "ufc4_fight_report_watcher.exe":  "48b61c0f9edb199328ea592d9e642c3f1c2a168550e2dc3e8330e5c6be94fec7",
-                                         "ufc6_menu_config.exe":  "0c4fe8e8be41fdde8b76d0417d9a5611b454ca431632bc96c270eebf9b5b16bb"
+                                         "ufc4_fight_report_watcher.exe":  "cece43acaf408c327897b91713b5fc54f8a08450e4e6df38f4d26cd7680f0cf5",
+                                         "ufc6_menu_config.exe":  "9617da0189d23e0749289462b656ebe9ae0abb63878cf6992fe2a2b729a9fc00"
                                      },
                  "previous_companion_sha256":  {
                                                    "ufc4_actions_restart.exe":  [
@@ -719,6 +737,7 @@
                                                                                    "a9aac724bb953f2ed8d7f7866b640f11ae358499dd7a04684672a527bd8a2509"
                                                                                ],
                                                    "ufc4_actions_core.dll":  [
+                                                                                 "502bb7423c46dd84e4af7009c87ac056f16ae4b2d6fe369ab6e856082363cd1c",
                                                                                  "47fbe5116e947fd64bded5c5609e14ead490b68d9dcd4ac94d4a3b8408487796",
                                                                                  "9343dfc074f56ecd3c5369f3501918d38402bffd38ca00ffdb1f7c5f904ba5f8",
                                                                                  "89d8f363682b02a6ac87156b25fedb9505bad0a6956ddd6c8b0dcf002ee40783",
@@ -813,6 +832,13 @@
                                                                                  "8186e0dc83cc2248e7bf7eef57e2e5ddd9cef565b5d1f7ee544944d117356738"
                                                                              ],
                                                    "ufc4_fight_report_watcher.exe":  [
+                                                                                         "cc1c754371b78d8b5500a673ec4614e6789e5fbd2fd25c906163b37fce84a5ef",
+                                                                                         "7af75dbadfd99f6a80918117d92607b4623c7f96cf161e8e93e46d6db7e36240",
+                                                                                         "8bc881169ce058a3626753f14052016c1cc4d411c4040ae4a8a5fa1cf59850f0",
+                                                                                         "a4430717c1f413fa81be376fd70699f5d474a362652e8836317c751d726b11f5",
+                                                                                         "af6770af7af4e8bf8c9e9423bc4709e07f396a20d8be3e2d18849054ba6381d2",
+                                                                                         "80752793dfd5b4cbcbe610f99446988ab0820854d336de488d0bf1c6694e0786",
+                                                                                         "48b61c0f9edb199328ea592d9e642c3f1c2a168550e2dc3e8330e5c6be94fec7",
                                                                                          "a5a9f72f39a741596a41870751ee4f921add37ad76ab6b6946494be2792b2b22",
                                                                                          "767b863a03394ee7a8e85182a300580f28e7344dc7d5bd2945df8dd685b8b48a",
                                                                                          "3224d8399e2c82557ce6f1129a71c64b8042d8d5cdade0034325df911b766e8d",
@@ -948,6 +974,13 @@
                                                                                   "30812cc0496cbd606817f628f01893f01c6254507eb6dc86850af290e384dc3f"
                                                                               ],
                                                    "ufc6_menu_config.exe":  [
+                                                                                "7983c255e63b195d69c99433f7a5a28231c63efa5d499ab43819187b58c064f0",
+                                                                                "f88d155d89fd0f79f047c2850969872b773681592e3d4564115b7a14f92f9b33",
+                                                                                "d416688e27a9e2216b4e96772b1c6a56e7c2d7e0533f6f05f011ebc4682ed5e9",
+                                                                                "fd9b4ddb3dbffba792b59cd439cd7cb49be9afaf1a677276d43e6e8d8bfb5c75",
+                                                                                "cc7b7f115a0ceb23fb0a1b77976a51440888d023341fc6899227f729cd3d95cb",
+                                                                                "c14ec3ec4a25eed356f1a00a86a53d1561681e906d7e7248d8451edfea866746",
+                                                                                "0c4fe8e8be41fdde8b76d0417d9a5611b454ca431632bc96c270eebf9b5b16bb",
                                                                                 "0cedd7fcdebc7e35fe984c2b9369ba912d116b15fd4912131b0f2b643d5840bd",
                                                                                 "6427eba943457e9b5a7916a7ca8f320158296daf37a3418f3c2c27981640bcf4",
                                                                                 "52bafba3f2439572cbfacc18358072fe5277dc92ddd4771e4045d1aa86d63575",

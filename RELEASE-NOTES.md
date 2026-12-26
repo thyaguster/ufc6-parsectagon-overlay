@@ -1,3 +1,9 @@
+## v0.9.104 — 2026-12-26
+
+### Added
+- **Unrecognized engine reports:** when the overlay or setup finds a UFC 6 engine it does not recognize (for example after a PORTHEON or KytyPS5-UFC6 update), it tells parsectagon.cc once, so the developer hears about it right away instead of waiting for people to report that the overlay broke. Only the program's file name, size, file version and SHA-256, the overlay version and which controller functions were found are sent: no folders, names or accounts. Each engine is sent once per PC. Add `EngineReports=0` under `[Menu]` in `ufc6-quit-menu.ini` to turn it off.
+- **Report engine... button in setup:** appears when setup finds an unrecognized engine and opens a GitHub issue with the engine's details filled in, so you can add which version you have.
+
 ## v0.9.103 — 2026-12-26
 
 ### Added
