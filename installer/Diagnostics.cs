@@ -11,6 +11,30 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 namespace UFC6OverlaySetup {
+ /* What setup did, kept for support reports: "I can't install" reports are otherwise missing the folder
+    the person chose and what setup told them. One line per event, at most 256 KiB plus one older copy.
+    Folders are written as their last two parts only, and every other path is redacted. */
+ public static class SetupLog {
+  internal static string PathOverride; // tests
+  public static string FilePath{get{return PathOverride??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"UFC 6 Parsectagon Overlay","setup.log");}}
+  const long MaxBytes=256*1024;
+  static readonly object Gate=new object();
+  public static string Folder(string path){
+   if(string.IsNullOrWhiteSpace(path))return "(none)";
+   string[] parts=path.Trim().TrimEnd('\\','/').Split(new[]{'\\','/'},StringSplitOptions.RemoveEmptyEntries);
+   return parts.Length<=2?"...\\"+parts.Last():"...\\"+parts[parts.Length-2]+"\\"+parts[parts.Length-1];
+  }
+  public static void Write(string message){
+   try{
+    lock(Gate){
+     string file=FilePath;Directory.CreateDirectory(Path.GetDirectoryName(file));
+     if(File.Exists(file)&&new FileInfo(file).Length>MaxBytes){string old=file+".old";if(File.Exists(old))File.Delete(old);File.Move(file,old);}
+     string text=Diagnostics.Redact(message??"").Replace("\r\n","\n").Replace("\n","\r\n    ");
+     File.AppendAllText(file,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+"  "+text+"\r\n",new UTF8Encoding(false));
+    }
+   }catch{ /* A log must never stop setup. */ }
+  }
+ }
  public static class Diagnostics {
   public static readonly string[] Files={"UFC 6.exe","UFC 6 Parsec.exe","UFC 6 novo.exe","version.dll","libwinpthread-1.dll","winmm.dll","ufc6_pthread_original.dll","ufc6_menu_layer.dll","ufc6_menu_layer.json","ufc6_menu_restart.exe","ufc6_menu_icons.exe","ufc6_menu_config.exe"};
   static readonly string[] Logs={"ufc6-quit-menu.log","ufc6-quit-menu-vulkan.log"};
@@ -49,8 +73,8 @@ namespace UFC6OverlaySetup {
    }catch(Exception e){row["status"]="unavailable: "+e.GetType().Name;}
    return row;
   }
-  static string Tail(string folder,string name){
-   string path=Path.Combine(folder,name);
+  static string Tail(string folder,string name){return TailFile(Path.Combine(folder,name));}
+  static string TailFile(string path){
    if(!File.Exists(path))return "Log is missing.\n";
    if(Linked(path))return "Linked log was skipped.\n";
    try{
@@ -122,11 +146,13 @@ namespace UFC6OverlaySetup {
     });
    }
    if(engines.Count==0)throw new IOException("No UFC 6 engine folders were found.");
+   bool setupLog=File.Exists(SetupLog.FilePath);
+   if(setupLog)allLogs.Add("setup/setup.log",TailFile(SetupLog.FilePath));
    var report=new {
     format=2,createdUtc=DateTime.UtcNow.ToString("o"),reporterVersion=version,windows=Environment.OSVersion.VersionString,is64BitOS=Environment.Is64BitOperatingSystem,
     runtimeSnapshot=new{rendererAtExport=renderer,requestedProcessId=pid},
-    engines=engines,missingEngines=portheon?new[]{"bin","novo"}.Where(name=>!foundNames.Contains(name)).ToArray():new string[0],
-    privacy="Only component fingerprints, selected runtime/module information, bounded overlay logs (including the debug log when it was turned on) and filtered Vulkan-loader messages. Paths are redacted. No saves, screenshots, launcher arguments, account names or game content are collected."
+    engines=engines,setupLog=setupLog,missingEngines=portheon?new[]{"bin","novo"}.Where(name=>!foundNames.Contains(name)).ToArray():new string[0],
+    privacy="Only component fingerprints, selected runtime/module information, bounded overlay logs (including the debug log when it was turned on), setup's own log and filtered Vulkan-loader messages. Paths are redacted. No saves, screenshots, launcher arguments, account names or game content are collected."
    };
    string token=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,8);
    string output=Path.Combine(destination,"UFC6-support-"+token+".zip"),temp=output+".partial";

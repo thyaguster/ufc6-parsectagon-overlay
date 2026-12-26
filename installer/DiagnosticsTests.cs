@@ -5,6 +5,7 @@ namespace UFC6OverlaySetup {
   static void Require(bool condition,string message){if(!condition)throw new Exception(message);}
   public static string Run(){
    string root=Path.Combine(Path.GetTempPath(),"UFC6 support tests "+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+   string savedLog=SetupLog.PathOverride;SetupLog.PathOverride=Path.Combine(root,"setup-log","setup.log");
    try{
     string game=Path.Combine(root,"game"),bin=Path.Combine(game,"bin"),destination=Path.Combine(root,"reports");Directory.CreateDirectory(bin);
     File.WriteAllText(Path.Combine(bin,"UFC 6.exe"),"fixture engine");File.WriteAllText(Path.Combine(bin,"version.dll"),"fixture core");
@@ -52,8 +53,18 @@ namespace UFC6OverlaySetup {
     Require(rejected&&!Directory.Exists(Path.Combine(bin,"_SaveData","reports")),"Reports must not be written inside game or save folders.");
     Require(!Directory.GetFiles(destination,"*.partial").Any(),"Completed reports must leave no partial file.");
     Require(Diagnostics.Redact(@"failure at \\PrivateServer\PrivateShare\file").Contains("[network path]"),"Network paths must be redacted.");
-    return "PASS: both-engine and unknown-fork diagnostics, debug log, distinct bounded logs, allowlist, path redaction, missing logs/components, distinct verified archives, save/argument exclusion and game-folder write rejection.";
-   }finally{if(!Path.GetFullPath(root).StartsWith(Path.GetFullPath(Path.GetTempPath()),StringComparison.OrdinalIgnoreCase))throw new IOException("Unsafe fixture path.");Directory.Delete(root,true);}
+    Require(SetupLog.Folder(@"C:\Users\PrivateName\Games\UFC6\bin")==@"...\UFC6\bin"&&SetupLog.Folder("")=="(none)","Setup log folders must keep only their last two parts.");
+    int before;using(var zip=ZipFile.OpenRead(Diagnostics.Export(bin,destination,"test")))before=zip.Entries.Count;
+    SetupLog.Write("Install finished.\nError at C:\\Users\\PrivateName\\setup.tmp");
+    using(var zip=ZipFile.OpenRead(Diagnostics.Export(bin,destination,"test"))){
+     var entry=zip.GetEntry("logs/setup/setup.log");Require(zip.Entries.Count==before+1&&entry!=null,"Reports must include setup's log when it exists.");
+     using(var reader=new StreamReader(entry.Open())){string text=reader.ReadToEnd();Require(text.Contains("Install finished.")&&!text.Contains("PrivateName"),"Setup's log must be included with paths redacted.");}
+     using(var reader=new StreamReader(zip.GetEntry("report.json").Open()))Require(reader.ReadToEnd().Contains("\"setupLog\":true"),"The report must say that setup's log is included.");
+    }
+    File.WriteAllText(SetupLog.PathOverride,new string('x',300*1024));SetupLog.Write("after rotation");
+    Require(File.Exists(SetupLog.PathOverride+".old")&&new FileInfo(SetupLog.PathOverride).Length<1024,"Setup's log must rotate past its size cap.");
+    return "PASS: both-engine and unknown-fork diagnostics, debug log, distinct bounded logs, allowlist, path redaction, missing logs/components, distinct verified archives, setup log inclusion, redaction and rotation, save/argument exclusion and game-folder write rejection.";
+   }finally{SetupLog.PathOverride=savedLog;if(!Path.GetFullPath(root).StartsWith(Path.GetFullPath(Path.GetTempPath()),StringComparison.OrdinalIgnoreCase))throw new IOException("Unsafe fixture path.");Directory.Delete(root,true);}
   }
  }
 }

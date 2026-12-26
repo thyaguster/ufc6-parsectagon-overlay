@@ -544,6 +544,8 @@ namespace UFC6OverlaySetup {
             busy = true; string path6 = folder.Text; string path4 = folder4.Text;
             chkUfc6.Enabled = chkUfc4.Enabled = folder.Enabled = folder4.Enabled = browse.Enabled = browse4.Enabled = check.Enabled = updates.Enabled = support.Enabled = configure.Enabled = install.Enabled = remove.Enabled = false;
             status.Text = removal.HasValue ? (repair ? "Repairing overlay…" : "Applying changes…") : "Checking engines and installed files…"; UseWaitCursor = true;
+            string action = removal.HasValue ? (removal.Value ? "Remove" : repair ? "Repair" : "Install") : "Check";
+            SetupLog.Write(action + ": " + (do6 ? "UFC 6 " + SetupLog.Folder(path6) : "") + (do6 && do4 ? ", " : "") + (do4 ? "UFC 4 " + SetupLog.Folder(path4) : ""));
             var worker = new BackgroundWorker();
             worker.DoWork += delegate(object sender,DoWorkEventArgs e) {
                 var msgs = new List<string>();
@@ -564,7 +566,11 @@ namespace UFC6OverlaySetup {
                 chkUfc4.Enabled = manager.Ufc4Engine != null;
                 folder.Enabled = browse.Enabled = chkUfc6.Checked;
                 folder4.Enabled = browse4.Enabled = chkUfc4.Checked && manager.Ufc4Engine != null;
-                if (e.Error != null) { status.Text = e.Error.Message + "\r\n\r\nIf Windows denies access, close the game first. For a protected game folder, right-click this setup and choose Run as administrator."; }
+                if (e.Error != null) {
+                    SetupLog.Write(action + " failed: " + e.Error.GetType().Name + ": " + e.Error.Message);
+                    support.Enabled = do6; // a failed install is exactly when a support report is needed
+                    status.Text = e.Error.Message + "\r\n\r\nIf Windows denies access, close the game first. For a protected game folder, right-click this setup and choose Run as administrator.";
+                }
                 else {
                     var values = (object[])e.Result;
                     var state6 = (Inspection)values[0];
@@ -578,6 +584,7 @@ namespace UFC6OverlaySetup {
                         if (state4 != null) sum.Add("[UFC 4]\r\n" + state4.Summary(manager.Ufc4Engine));
                         status.Text = string.Join("\r\n\r\n", sum);
                     }
+                    SetupLog.Write(action + " finished:\r\n" + status.Text);
                     support.Enabled = (state6 != null);
                     configure.Enabled = (state6 != null || state4 != null);
                     bool rep6 = state6 != null && (state6.PortheonReplaced || state6.SiblingPortheonReplaced) && state6.HardConflicts.Count == 0;
@@ -658,10 +665,13 @@ namespace UFC6OverlaySetup {
         [STAThread] public static int Main(string[] args) {
             try {
                 if (args.Length == 2 && args[0] == "--self-test") { SelfTests.Run(args[1]); return 0; }
-                if (args.Length == 2 && args[0] == "--install") { Bundled().ApplyAll(args[1],false,false); return 0; }
-                if (args.Length == 2 && args[0] == "--repair") { Bundled().ApplyAll(args[1],false,true); return 0; }
+                if (args.Length == 2 && (args[0] == "--install" || args[0] == "--repair")) {
+                    var silent = Bundled(); SetupLog.Write("Setup v" + silent.Version + " " + args[0] + " " + SetupLog.Folder(args[1]) + " on " + Environment.OSVersion.VersionString);
+                    SetupLog.Write(args[0] + " finished: " + silent.ApplyAll(args[1],false,args[0] == "--repair")); return 0;
+                }
                 Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
                 var manager = Bundled();
+                if (args.Length == 0 || args[0] == "--folder") SetupLog.Write("Setup v" + manager.Version + " opened on " + Environment.OSVersion.VersionString + (Environment.Is64BitOperatingSystem ? " (64-bit)" : ""));
                 using (var form = new SetupForm(manager)) {
                     if(args.Length==2&&args[0]=="--folder")form.Shown+=delegate{form.SelectFolder(args[1]);};
                     else if(args.Length!=0&&!(args.Length==2&&args[0]=="--preview"))throw new ArgumentException("Use --folder with the UFC 6 folder.");
@@ -672,6 +682,7 @@ namespace UFC6OverlaySetup {
                 return 0;
             } catch (Exception error) {
                 if (args.Length == 2 && args[0] == "--self-test") { File.WriteAllText(args[1],"FAIL: " + error); return 1; }
+                SetupLog.Write("Setup stopped: " + error.GetType().Name + ": " + error.Message);
                 MessageBox.Show(error.Message,"UFC 6 Parsectagon Overlay Setup",MessageBoxButtons.OK,MessageBoxIcon.Error); return 1;
             }
         }
