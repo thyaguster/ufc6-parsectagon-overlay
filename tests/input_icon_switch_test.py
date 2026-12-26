@@ -10,6 +10,7 @@ import sys
 import time
 
 from overlay_ini import ini_text
+import worker_sync
 
 u = c.WinDLL('user32')
 k = c.WinDLL('kernel32')
@@ -22,14 +23,12 @@ k.GetModuleHandleW.restype = w.HMODULE
 u.PeekMessageW.argtypes = [c.POINTER(w.MSG), w.HWND, w.UINT, w.UINT, w.UINT]
 u.DestroyWindow.argtypes = [w.HWND]
 
+_dispatch=worker_sync.message_pump(u,w,c)
+
+
 def pump(seconds=.1):
-    deadline = time.monotonic() + seconds
-    msg = w.MSG()
-    while time.monotonic() < deadline:
-        while u.PeekMessageW(c.byref(msg), None, 0, 0, 1):
-            u.TranslateMessage(c.byref(msg))
-            u.DispatchMessageW(c.byref(msg))
-        time.sleep(.005)
+    """Wait, then let the menu's worker thread catch up (see worker_sync.py)."""
+    worker_sync.pump(core,seconds,_dispatch)
 
 window = u.CreateWindowExW(0, 'STATIC', 'XInput opening fixture', 0,
                           0, 0, 570, 372, None, None, k.GetModuleHandleW(None), None)

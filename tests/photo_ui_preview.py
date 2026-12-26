@@ -7,6 +7,7 @@ import time
 
 from menu_pages import P,S
 from overlay_ini import ini_text
+import worker_sync
 
 parser=argparse.ArgumentParser()
 parser.add_argument("folder",type=Path)
@@ -60,13 +61,12 @@ u.TranslateMessage.argtypes=[c.POINTER(w.MSG)]
 u.DestroyWindow.argtypes=[w.HWND]
 
 
+_dispatch=worker_sync.message_pump(u,w,c)
+
+
 def pump(seconds=.2):
-    until=time.monotonic()+seconds
-    msg=w.MSG()
-    while time.monotonic()<until:
-        while u.PeekMessageW(c.byref(msg),None,0,0,1):
-            u.TranslateMessage(c.byref(msg));u.DispatchMessageW(c.byref(msg))
-        time.sleep(.005)
+    """Wait, then let the menu's worker thread catch up (see worker_sync.py)."""
+    worker_sync.pump(dll,seconds,_dispatch)
 
 
 window=u.CreateWindowExW(0,"STATIC","Hidden icon preview host",0,0,0,570,372,None,None,k.GetModuleHandleW(None),None)

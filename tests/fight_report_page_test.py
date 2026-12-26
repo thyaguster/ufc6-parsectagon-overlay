@@ -6,6 +6,7 @@ import tempfile
 import time
 from pathlib import Path
 from PIL import Image
+import worker_sync
 
 root = Path(__file__).resolve().parent.parent
 ci = root / ".build" / "controller-ci"
@@ -26,14 +27,12 @@ cls = WNDCLASSW(0, c.cast(proc, c.c_void_p), 0, 0, app, None, None, None, None, 
 u32.RegisterClassW(c.byref(cls))
 hwnd = u32.CreateWindowExW(0, "Ufc6FightReportTestHost", "FightReport", 0x00CF0000, 100, 100, 1280, 720, None, None, app, None)
 
+_dispatch=worker_sync.message_pump(u32,w,c)
+
+
 def pump(sec=0.05):
-    end = time.time() + sec
-    msg = w.MSG()
-    while time.time() < end:
-        while u32.PeekMessageW(c.byref(msg), None, 0, 0, 1):
-            u32.TranslateMessage(c.byref(msg))
-            u32.DispatchMessageW(c.byref(msg))
-        time.sleep(0.008)
+    """Wait, then let the menu's worker thread catch up (see worker_sync.py)."""
+    worker_sync.pump(dll,sec,_dispatch)
 
 def press(btn, wait=0.06):
     dll.MenuTestButton(btn, 1)

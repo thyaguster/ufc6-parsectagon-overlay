@@ -7,6 +7,10 @@ __declspec(dllexport) void MenuTestStart(HWND owner) {
     test_mode = 1; game_window = owner; original_button = fake_button; original_axis = fake_axis;original_disconnect=fake_disconnect;
     HANDLE h = CreateThread(NULL,0,worker,NULL,0,NULL); if (h) CloseHandle(h);
 }
+/* Worker timer ticks started so far. Posted messages (MenuTestToggle) are handled before the
+   next tick, so once two more ticks have started, one whole tick ran after them. -1 when the worker
+   is not running: before MenuTestStart, or after the host window is gone (the worker then stops). */
+__declspec(dllexport) int MenuTestWorkerTicks(void){return test_mode&&IsWindow(game_window)?(int)InterlockedCompareExchange(&test_worker_ticks,0,0):-1;}
 __declspec(dllexport) void MenuTestButton(uint32_t button,int down) {hooked_button((void*)1,1,button,down != 0);}
 __declspec(dllexport) void MenuTestButtonDevice(int id,uint32_t button,int down){hooked_button((void*)1,id,button,down!=0);}
 __declspec(dllexport) void MenuTestPlayers(int primary,int secondary){EnterCriticalSection(&lock);test_primary_id=primary;test_secondary_id=secondary;refresh_native_players();LeaveCriticalSection(&lock);}

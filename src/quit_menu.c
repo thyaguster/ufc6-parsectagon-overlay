@@ -123,6 +123,8 @@ static wchar_t performance_bin[LAUNCH_PATH];
 #ifdef QUIT_MENU_TEST
 static PerformanceSettings test_performance_saved={.crowd_off=1,.drs_off=1,.render_scale=133};
 static int test_performance_saves,test_performance_restarts;
+/* Counts worker timer ticks so tests can wait for the worker instead of guessing a delay. */
+static volatile LONG test_worker_ticks;
 #endif
 static BindingLatch pad_bindings[BIND_COUNT][20],key_bindings[BIND_COUNT];
 static uint64_t next_theme_read;
@@ -1811,6 +1813,9 @@ static DWORD WINAPI worker(void *unused) {
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
         if (msg.message == WM_TIMER) {
             if (!IsWindow(game_window)) break;
+#ifdef QUIT_MENU_TEST
+            InterlockedIncrement(&test_worker_ticks);
+#endif
             live_cheats_sparring_clock_tick();
             if(!test_mode&&GetTickCount64()>=next_online_check){
                 next_online_check=GetTickCount64()+300;

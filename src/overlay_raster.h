@@ -140,4 +140,9 @@ __declspec(dllexport) BOOL Ufc6RenderMenu(void *destination,uint32_t size){
 }
 #ifdef QUIT_MENU_TEST
 __declspec(dllexport) void MenuTestAsyncRaster(int enabled){raster_async=enabled!=0;}
+/* 1 when the drawing thread has handled the newest request and its frame has been taken. */
+__declspec(dllexport) int MenuTestRasterIdle(void){
+    AcquireSRWLockShared(&raster_lock);int idle=raster_done==raster_request.sequence&&!raster_fresh;ReleaseSRWLockShared(&raster_lock);
+    return idle;
+}
 #endif

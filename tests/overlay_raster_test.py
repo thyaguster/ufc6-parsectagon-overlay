@@ -5,6 +5,7 @@ from pathlib import Path
 import statistics
 import sys
 import time
+import worker_sync
 
 folder=Path(sys.argv[1]).resolve()
 (folder/"ufc6-quit-menu.test.ini").write_text("[Menu]\nButtonIcons=Xbox\nUIScale=100\n")
@@ -20,11 +21,12 @@ dll.Ufc6MenuFrameId.restype=c.c_uint64
 VIEW=(2560,1440)
 
 
+_dispatch=worker_sync.message_pump(u,w,c)
+
+
 def pump(seconds):
-    until=time.monotonic()+seconds;msg=w.MSG()
-    while time.monotonic()<until:
-        while u.PeekMessageW(c.byref(msg),None,0,0,1):u.DispatchMessageW(c.byref(msg))
-        time.sleep(.002)
+    """Wait, then let the menu's worker thread catch up (see worker_sync.py)."""
+    worker_sync.pump(dll,seconds,_dispatch)
 
 
 def present(view=VIEW):
@@ -42,10 +44,13 @@ def present(view=VIEW):
 def settle(view=VIEW):
     """Keep presenting until the thread has nothing newer to show."""
     last=0;steady=0;frame=None
-    for _ in range(400):
+    # A time limit, not a count: on a busy PC the drawing thread can take seconds.
+    until=time.monotonic()+20
+    while time.monotonic()<until:
         frame,_cost=present(view);identity=dll.Ufc6MenuFrameId()
-        steady=steady+1 if frame and identity==last else 0;last=identity
-        if steady>=12:return frame
+        # Idle: the thread drew the state this frame was asked for and nothing newer is waiting.
+        steady=steady+1 if frame and identity==last and dll.MenuTestRasterIdle() else 0;last=identity
+        if steady>=3:return frame
         time.sleep(.004)
     raise AssertionError("The drawing thread did not settle")
 
@@ -75,7 +80,7 @@ try:
     assert identity and dll.Ufc6MenuFrameId()==identity,"An unchanged menu must keep its frame id"
 
     # Closing hides at once. Reopening must not flash the previous contents.
-    dll.MenuTestToggle();pump(.2);assert present()[0] is None or not (dll.MenuTestSnapshot()>>8)&1
+    dll.MenuTestToggle();pump(.2);assert present()[0] is None or not (dll.MenuTestSnapshot()>>8)&1,("Toggle did not close the menu",hex(dll.MenuTestSnapshot()),dll.MenuTestWorkerTicks())
     until=time.monotonic()+6
     while present()[0] is not None and time.monotonic()<until:pump(.05)
     assert present()[0] is None,"A closed menu is still shown"
