@@ -21,6 +21,10 @@
 - The Vulkan overlay layer only loads inside the game, not in other Vulkan programs.
 - Updates keep only the 2 newest backups of each overlay file and remove backups of retired files, which frees disk space after many updates.
 
+## Controller Icons v1.1.3 — 2026-12-26
+
+- Controller icons installer: the Discord button opens the new invite; the old one had expired. It now reads the current invite from `links.json` on GitHub, so a later change needs no update, and falls back to the built-in invite.
+
 ## Controller Icons v1.1.2 — 2026-12-22
 
 - Controller icons installer: optional **Replace existing modifications** for UFC 5/6. Saves the existing icon state before replacing compatible third-party icons; Restore returns to that state. Stock backups remain supported.
