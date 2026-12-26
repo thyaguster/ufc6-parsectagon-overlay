@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.9.103 — 2026-12-26
+
+### Added
+- **Setup log in support reports:** setup now remembers what it checked, installed, repaired or removed, and any error it showed. Support reports include this log, with folder paths removed, so "setup won't install" reports show what happened.
+
+### Fixed
+- The **Support report...** button in setup stays available after a failed install, so you can still export a report.
+
 ## v0.9.102 — 2026-12-26
 
 ### Fixed
