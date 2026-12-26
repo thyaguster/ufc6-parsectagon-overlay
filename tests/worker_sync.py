@@ -44,14 +44,19 @@ def message_pump(user32, wintypes, ctypes):
 
 
 def pump(dll, seconds, dispatch):
-    """Dispatch messages for `seconds`, then return after a worker tick that ran later, so
-    anything the worker had to handle is done.
+    """Return after a worker tick that ran later than the call, so anything the worker had
+    to handle is done.
 
-    Waits of 0.3 s or more time button holds (shortcuts and recordings need 300 to 800 ms),
-    so they start counting at a worker tick that saw the buttons: a button pressed before
-    pump(dll, .7, ...) counts as held for at least 0.7 s however late the worker runs.
-    Shorter waits count from the call, to keep the many single presses quick."""
-    if seconds >= .3:
+    Waits under 0.3 s only settle a press or a toggle, and that tick is all they need, so
+    they skip the delay (it is used only while the worker is not running).
+    Waits of 0.3 s or more time button holds or timeouts (shortcuts and recordings need 300
+    to 800 ms), so they also wait that long, counted from a worker tick that saw the buttons:
+    a button pressed before pump(dll, .7, ...) counts as held for at least 0.7 s however late
+    the worker runs."""
+    if seconds < .3:
+        if wait_worker(dll, dispatch):
+            return
+    else:
         wait_worker(dll, dispatch)
     until = time.monotonic() + seconds
     while time.monotonic() < until:
